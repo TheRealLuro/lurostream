@@ -1,0 +1,21 @@
+# Private: recordings, transcripts, profile, trained voices
+/data/
+/recordings/
+/private/
+/models/
+/checkpoints/
+
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.mp4
+*.mov
+*.safetensors
+*.gguf
+*.pt
+
+.env
+.venv/
+__pycache__/
+.pytest_cache/
