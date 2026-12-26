@@ -1,20 +1,23 @@
-# Stage 1 design: voice and brain
+# Stage 1 design: hub, voice and brain
 
 Date: 2026-12-26
-Status: waiting for owner review
+Status: revision 2, waiting for owner review
 
 ## Goal
 
 An autonomous digital twin of the owner that reads a live stream chat, picks messages, and answers out loud in
 the owner's own voice, mood and personality, in real time, on one PC. Personal use, not public yet.
 
-Stage 1 ends when it can run a private test stream against a **fake chat** with voice only (no avatar, no game).
+Everything runs from one Windows app, the **hub**, where the owner collects data, trains the models, compares results
+and runs the twin.
+
+Stage 1 ends when the hub can run a private test stream against a **fake chat** with voice only (no avatar, no game).
 
 ### Stages
 
-1. **Voice and brain** (this spec)
-2. PC control and games: mouse, keyboard, game adapters
-3. Face, body and outfits in Blender
+1. **Hub, voice and brain** (this spec)
+2. PC control and games: mouse, keyboard, first game
+3. Face, body and outfits, shown live in the hub
 4. Live sync: lip-sync, gestures, OBS output
 
 Each later stage gets its own spec.
@@ -24,7 +27,7 @@ Each later stage gets its own spec.
 - Microphone input, speech recognition in the live loop, or being interrupted. Nobody talks to it.
 - Mouse and keyboard control, or a real game.
 - The avatar.
-- Real Twitch, YouTube or TikTok chat.
+- Real TikTok, Twitch or YouTube chat.
 - An on-stream AI label. This is off while testing is private. Turning it on is a go-live requirement (see
   "Before going public").
 
@@ -38,7 +41,8 @@ RTX 5070 12 GB, Ryzen 7 7700X, 31 GB RAM, Windows 11. The desktop already uses a
 | Qwen3-TTS 1.7B CustomVoice, half precision | ~4.5 GB | One third-party project, GTX 1060 |
 | **Stage 1 total** | **~8 GB** | Limit for this stage |
 
-Quantizing the voice model is how we win back room for Blender and a game later.
+Quantizing the voice model is how we win back room for the avatar and a game later. The hub never trains and runs
+live at the same time.
 
 ## Models
 
@@ -94,8 +98,10 @@ minimum per mood was found; the split below is our estimate, to be adjusted afte
 
 | Fake chat message type | Replies |
 |---|---|
-| Normal chat: questions, jokes, stories, opinions | ~300 |
-| Game suggestions and commands | ~40 |
+| Normal chat: questions, jokes, stories, opinions | ~240 |
+| Gifts, follows, likes and shares: thanks and reactions | ~40 |
+| Game moments ("a kraken just smashed the ice", "you got jailed") | ~40 |
+| Game suggestions | ~20 |
 | Trolls and rude messages | ~30 |
 | Political bait, dodged the owner's own way | ~30 |
 
@@ -111,29 +117,56 @@ minimum per mood was found; the split below is our estimate, to be adjusted afte
 
 ## Components
 
-Each is a separate module with one job.
+### The hub
 
-1. **Recorder.** Local web page: scrolling fake chat, current situation, level meter. Marks which message is being
-   answered. Saves 48 kHz mono WAV plus an event log. Warns on clipping, noise and low level. Shows minutes left per mood.
-2. **Dataset builder.** Cuts clips, transcribes them with faster-whisper, and gives the owner a page to fix text,
-   change a mood or reject a clip. Exports the voice set, the chat/reply set and the held-out set.
-3. **Voice trainer.** Runs the LoRA recipe, saves every epoch, and renders the same test lines from each for comparison.
+One Rust program, `lurostream.exe`, built with Bevy (3D engine) and egui (interface).
+
+| Tab | What it does | Stage |
+|---|---|---|
+| **Collect** | Fake live chat, current situation, level meter. Records 48 kHz mono WAV and marks which message is being answered. Warns on clipping, noise and low level. Shows minutes left per mood. | 1 |
+| **Data** | Every clip in one list: play, fix the text, change the mood, reject. Photo checklists for face, body and outfits. | 1 |
+| **Train** | Start, stop and resume training. Progress, loss chart, VRAM use, saved versions. | 1 |
+| **Compare** | Same lines from several versions side by side, plus the blind tests. | 1 |
+| **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
+| **Games** | Game setup and controls. | 2 |
+| **Avatar** | Model, skeleton, expressions and outfits. | 3 |
+
+- The interface is Rust; the models are not. Voice training and speech run in Python, and Luro runs in `llama-server`,
+  because that is where working code for these models exists. The hub starts, watches and stops them as separate
+  processes, so a crash in one does not take down the app.
+- Bevy is used from the start because it draws rigged models with face shapes in the same window. The hub only redraws
+  on change unless a 3D view is open, to save GPU.
+
+### Data storage
+
+Plain files under `E:\lurostream\data`, one folder per session (audio, events, transcript), plus a SQLite index
+for search and progress. If the index is lost, the hub rebuilds it from the files. Rejected clips are marked, not
+deleted. Each trained version records exactly which clips it used.
+
+### Modules behind the tabs
+
+Each has one job and can be tested alone.
+
+1. **Session recorder.** Captures audio and events.
+2. **Dataset builder.** Cuts clips, transcribes with faster-whisper, exports the voice set, the chat/reply set and the
+   held-out set.
+3. **Voice trainer.** Runs the LoRA recipe, saves every epoch, renders the same test lines from each.
 4. **Voice engine.** `speak(text, mood) -> audio stream`. Hides which speed-up is in use.
-5. **Brain.** `reply(message, context) -> {mood, text, game_action}`. Holds the profile, similar past replies and
-   an editable memory file.
+5. **Brain.** `reply(event, context) -> {mood, text}`. Holds the profile, similar past replies and an editable memory
+   file.
 6. **Filter.** Checks input and output (below).
-7. **Chat source.** `next_messages()`. Stage 1 has the fake chat; a real platform later uses the same interface.
+7. **Event source.** `next_events()`: comments, gifts, follows, likes, shares and game moments. Stage 1 has a fake
+   source modelled on TikTok LIVE; a real one later uses the same interface.
 8. **Permission gate.** Decides which tools a request may use, based on who sent it.
-9. **Director.** The main loop: picks a message, drops stale ones, fills silence when chat is slow, never lets two
-   replies overlap. Shows chat, reply, mood and timings on a status page.
+9. **Director.** The main loop: picks an event, drops stale ones, fills silence when chat is slow, never lets two
+   replies overlap.
 
 ### Live flow
 
-fake chat -> Director picks a message -> topic check -> Luro writes the whole reply -> filter -> voice engine
-streams audio
+fake events -> Director picks one -> topic check -> Luro writes the whole reply -> filter -> voice engine streams audio
 
-Luro writes about 40 tokens per reply. At its measured 131 tokens per second that is about 0.3 seconds, so the
-whole reply can be checked before any of it is spoken.
+Luro writes about 40 tokens per reply. At its measured 131 tokens per second that is about 0.3 seconds, so the whole
+reply can be checked before any of it is spoken.
 
 ## Personality and filter
 
@@ -149,15 +182,14 @@ The prompt sets the style. The code enforces the blocks, because the model was m
 
 ## Permissions
 
-| Source | Game tools | PC tools |
+| Source | PC tools | Effect on the game |
 |---|---|---|
-| Owner, typed in the local console | yes | yes |
-| Chat | yes | **never** |
+| Owner, typed in the hub | yes | full |
+| Chat and gifts | **never** | Can suggest moves. Gift effects are applied by the game's own integration, not by the twin. |
 
 - The gate is code, not a prompt. A reply triggered by chat is generated without PC tools available at all.
 - Chat text is never copied into an owner turn, so a chat message cannot borrow the owner's permissions.
 - Stage 1 PC tools: open an app or site from an allowed list, web search, media and volume, timers.
-- Stage 1 game tools: the adapter interface plus a dummy game for tests. Games will change, so each is an adapter.
 - One hotkey stops all speech and tools immediately.
 
 ## Speed plan
@@ -197,7 +229,7 @@ The blind test and mood test use the held-out recordings.
 
 ## Testing
 
-- Automatic tests for the filter, permission gate, Director and dataset builder, using stand-in models.
+- Automatic tests for the filter, permission gate, Director, dataset builder and index rebuild, using stand-in models.
 - A benchmark script for delay, speed and VRAM, run after every speed change.
 - Listening tests run by the owner.
 
@@ -208,17 +240,54 @@ from git. Nothing is uploaded, including to rented GPUs, without the owner's exp
 
 ## Build order
 
-1. **Speed test** of the untrained 1.7B CustomVoice on the RTX 5070. If it cannot reach real time after the speed
-   plan, revisit the model choice before recording anything.
-2. Recorder, then the owner records session 1.
-3. Dataset builder and a first training run on session 1, to catch problems early.
-4. Brain, filter, permission gate and Director, while sessions 2 and 3 are recorded.
-5. Full training run, live loop, "done means" checks.
+Stage 1 is built as three parts, each with its own plan and each usable alone.
+
+**Part A: prove it, then collect**
+1. Speed test of the untrained 1.7B CustomVoice on the RTX 5070. If it cannot reach real time after the speed plan,
+   revisit the model choice before recording anything.
+2. Hub shell with Collect and Data. The owner records session 1.
+
+**Part B: train**
+3. Train and Compare tabs. First training run on session 1, to catch problems early.
+4. Sessions 2 and 3, then the full run.
+
+**Part C: go live, privately**
+5. Brain, filter, permission gate, Director and the Live tab, then the "done means" checks.
 
 ## Before going public
 
-- Turn on a visible AI label and check the current rules of the platform used.
+- Turn on a visible AI label and check the current platform rules. HypeMyStream currently supports TikTok only, and
+  secondary sources say TikTok expects a label on realistic AI content.
 - Re-run the filter and permission checks against real chat.
+- Get HypeMyStream's answer on AI play (stage 2).
+
+## Stage 2 notes: HypeMyStream games
+
+Read from hypemystream.com on 2026-12-26.
+
+- HMS originals such as Ice Breaker run inside the HMS Windows app and need Pro (GBP 9.99 for the first month, then
+  GBP 19.99 a month). Ice Breaker lists 44 events that viewers trigger with TikTok gifts, follows, shares and likes,
+  not with chat text. Kick, Twitch and YouTube are listed as coming soon.
+- **Blocker:** section 7 of the terms forbids using the service through "scripts, bots, automated tools", and section 11
+  gives automated tools as an example of what can get an account closed at once without a refund. An AI pressing keys inside the HMS app
+  plausibly counts. The owner asks HypeMyStream for written permission before the twin plays an HMS original.
+- No tampering with, scraping or driving the HMS app without that permission.
+- While waiting: supported third-party games that the owner owns, in single-player or own sessions. The twin controls
+  the game, and the owner sets up HMS by hand. Each game's own rules still apply.
+- HMS advertises webhooks that respond to live activity. If they can reach this PC, the twin can use them to know which
+  gift caused what. Unverified.
+- Luro is too slow to steer. Simple games like Ice Breaker need a small, fast controller, with Luro doing the talking.
+
+## Stage 3 notes: 3D tools
+
+| Job | Tool | Why |
+|---|---|---|
+| Show the twin live | Bevy, inside the hub | Supports skeletons, face shapes and transparent windows. No Blender running. |
+| Fit the skeleton, clothes and hair movement | BoneDry (MIT) | Small Rust tool made for AI agents. Imports GLB, binds skin, exports lip-sync face shapes. To be tested on a realistic human. |
+| Props, stage and hard accessories | Sculta, formerly Forma (GPL-3.0) | Small and good for AI agents. Run as a separate program. |
+| Build the head and body from photos | Decided in stage 3 | Sculta is for solid shapes. It drops skeletons, skin weights, face shapes and animation, and leaves organic sculpting to other tools. |
+
+Blender stays installed as a one-time editing fallback and is never part of the live loop.
 
 ## Later stages: what the owner will need to capture
 
@@ -238,3 +307,8 @@ Not needed for stage 1. The amounts are estimates, to be confirmed in the stage 
 - https://github.com/Hajimi0721owo/qwen3-tts-turbo
 - https://github.com/nari-labs/nari-qwen3-tts
 - https://huggingface.co/therealluro/Luro-Nemotron-3.5-Bolt-E4B-Heretic-GGUF
+- https://github.com/bevyengine/bevy
+- https://github.com/wrong-nebula/sculta
+- https://github.com/wrong-nebula/bonedry
+- https://hypemystream.com/games/hms-ice-breaker-remote/
+- https://hypemystream.com/terms/
