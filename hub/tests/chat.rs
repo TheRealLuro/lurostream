@@ -1,0 +1,101 @@
+use hub::chat::{BUNDLED, ChatBank, Planner};
+use hub::library::{Library, LineInfo};
+use hub::model::*;
+use std::collections::HashSet;
+
+fn setup() -> (tempfile::TempDir, Library, ChatBank) {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = Library::open(dir.path()).unwrap();
+    (dir, lib, ChatBank::parse(BUNDLED).unwrap())
+}
+
+fn target(lib: &mut Library, id: &str, change: impl FnOnce(&mut Targets)) {
+    let mut g = lib.group(id).unwrap().clone();
+    change(&mut g.targets);
+    lib.update_group(g).unwrap();
+}
+
+#[test]
+fn the_bundled_chat_covers_the_recording_plan() {
+    let bank = ChatBank::parse(BUNDLED).unwrap();
+    for r in Reaction::ALL {
+        let list = &bank.messages[&r];
+        assert!(list.len() >= r.target_lines() as usize, "{}: {}", r.name(), list.len());
+        assert_eq!(list.iter().collect::<HashSet<_>>().len(), list.len(), "{} repeats", r.name());
+    }
+    assert_eq!(bank.scenes.len(), MOODS.len());
+}
+
+#[test]
+fn mistakes_in_an_edited_chat_file_are_explained() {
+    let e = ChatBank::parse("[names]\nbob\n[banana]\nhi").unwrap_err().to_string();
+    assert!(e.contains("Line 4") && e.contains("banana"), "{e}");
+    assert!(ChatBank::parse("[names]\nbob").is_err());
+}
+
+#[test]
+fn only_reactions_that_are_still_needed_come_up() {
+    let (_dir, mut lib, bank) = setup();
+    for r in Reaction::ALL {
+        let need = if r == Reaction::Troll { 5 } else { 0 };
+        target(&mut lib, &r.group_id(), |t| t.lines = need);
+    }
+    let mut p = Planner::new(bank, &lib, 7);
+    assert!((0..20).all(|_| p.next_event(&lib).reaction == Reaction::Troll));
+}
+
+#[test]
+fn chat_continues_when_every_target_is_met() {
+    let (_dir, mut lib, bank) = setup();
+    for r in Reaction::ALL {
+        target(&mut lib, &r.group_id(), |t| t.lines = 0);
+    }
+    let mut p = Planner::new(bank, &lib, 7);
+    let kinds: HashSet<Reaction> = (0..200).map(|_| p.next_event(&lib).reaction).collect();
+    assert!(kinds.len() > 1);
+}
+
+#[test]
+fn messages_do_not_repeat_until_a_type_runs_out() {
+    let (_dir, mut lib, bank) = setup();
+    for r in Reaction::ALL {
+        target(&mut lib, &r.group_id(), |t| t.lines = (r == Reaction::Gift) as u32);
+    }
+    let total = bank.messages[&Reaction::Gift].len();
+    let mut p = Planner::new(bank, &lib, 3);
+    let first: HashSet<String> = (0..total).map(|_| p.next_event(&lib).text).collect();
+    assert_eq!(first.len(), total);
+    p.next_event(&lib);
+}
+
+#[test]
+fn answered_messages_stay_used_after_a_restart() {
+    let (_dir, mut lib, bank) = setup();
+    for r in Reaction::ALL {
+        target(&mut lib, &r.group_id(), |t| t.lines = if r == Reaction::Suggestion { 100 } else { 0 });
+    }
+    let all = bank.messages[&Reaction::Suggestion].clone();
+    let (kept_back, answered) = all.split_last().unwrap();
+    for text in answered {
+        lib.add_line(&[0.1; 480], 48_000, LineInfo {
+            groups: vec![Reaction::Suggestion.group_id()],
+            chat_message: text.clone(),
+            ..Default::default()
+        }).unwrap();
+    }
+    assert_eq!(&Planner::new(bank, &lib, 9).next_event(&lib).text, kept_back);
+}
+
+#[test]
+fn the_next_scene_uses_a_different_mood_that_still_needs_minutes() {
+    let (_dir, mut lib, bank) = setup();
+    for m in MOODS {
+        target(&mut lib, &mood_group_id(m), |t| t.minutes = if ["hype", "chill"].contains(&m) { 5.0 } else { 0.0 });
+    }
+    let mut p = Planner::new(bank, &lib, 5);
+    for _ in 0..10 {
+        let s = p.next_scene(&lib, Some("hype"));
+        assert_eq!(s.mood, "chill");
+        assert!(!s.situation.is_empty());
+    }
+}

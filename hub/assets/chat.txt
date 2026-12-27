@@ -1,0 +1,542 @@
+# The fake live chat. One message per line under each heading. Add, change or remove lines freely.
+# Each session continues where the last one stopped. Messages you have answered are not shown again until a heading runs out.
+
+[names]
+mia.plays
+jayden_07
+notkevin
+bigsteve
+lunaa
+tacotuesday
+xoxo_ren
+dre.wav
+gravyboat
+kittycannon
+marcus.t
+sleepyhead
+pixelpaige
+nolan_gg
+uncle_rob
+zoeyyy
+captain.beans
+theo.b
+hannah.hh
+wifi_wizard
+brokegamer
+its.ollie
+sunnyd
+kaya_rose
+moth.man
+grandma_gains
+ty_the_guy
+frostbyte
+emmy.lou
+spicyramen
+lilbean
+duckfan99
+ghosted.again
+nachoproblem
+river.x
+samwise
+quietkid
+rocketraccoon
+bri.ann
+one_sock
+max.power
+cloudnine
+peachpit
+juicebox
+slowwifi
+danny.dev
+queenbee
+potato.exe
+finnley
+starfruit
+
+[normal]
+yooo whats up
+how are you doing today
+first time here, what do you do on this stream
+where have you been, missed the streams
+what did you eat today
+are you tired you sound tired
+what time is it for you rn
+how long are you streaming tonight
+whats the plan for today
+did you sleep at all
+coffee or energy drinks
+whats your go to snack when you stream
+pineapple on pizza yes or no
+whats the best fast food place
+what would you eat for the rest of your life if you had to pick one thing
+can you cook or nah
+worst food you ever tried
+cereal before milk or milk before cereal
+whats your order at a coffee shop
+spicy food or no
+whats your favorite game of all time
+what game do you regret buying
+whats the hardest game you ever beat
+what game made you rage the most
+controller or keyboard and mouse
+what was your first console
+whats a game everyone loves but you hate
+whats a game nobody talks about that you love
+do you finish games or drop them halfway
+single player or multiplayer
+what game would you play again for the first time
+pc or console
+what are your pc specs
+how much did your setup cost
+whats that mic you use, sounds good
+do you name your save files anything dumb
+what game do you suck at
+have you ever cheated in a game
+whats the longest youve ever played in one day
+best game soundtrack
+what music are you into
+whats the last song you listened to
+song you secretly like but wont admit
+can you sing something real quick
+do you play any instruments
+best concert youve been to
+what song do you play when youre mad
+headphones or speakers
+whats your favorite movie
+movie that made you cry
+worst movie youve ever seen
+whats a movie you can quote start to finish
+scary movies yes or no
+what show are you watching right now
+best tv show ending
+worst tv show ending
+anime or nah
+whats your comfort show
+do you watch stuff with subtitles
+marvel or dc
+do you have any pets
+cats or dogs
+whats the weirdest animal youd want as a pet
+could you beat a goose in a fight
+how many ducks could you take in a fight
+if you were an animal what would you be
+are you scared of spiders
+bugs or snakes whats worse
+whats your biggest fear
+do you believe in ghosts
+have you ever seen something you cant explain
+do you believe in aliens
+would you go to mars if it was one way
+would you rather fly or be invisible
+if you had a superpower what would it be
+if you could time travel where are you going
+past or future
+would you want to know when you die
+what would you do with a million dollars
+first thing you buy if you win the lottery
+would you rather be rich or famous
+what would you do if you were invisible for a day
+if you could have dinner with anyone who is it
+zombie apocalypse, whats your plan
+would you survive a horror movie
+who dies first in a horror movie, you or your best friend
+what weapon are you picking in a zombie apocalypse
+whats the dumbest thing you ever did
+whats the dumbest injury youve had
+ever broken a bone
+whats your most embarrassing moment
+tell us a story
+tell us something nobody knows about you
+whats the funniest thing that happened to you this week
+whats the worst thing that happened this week
+best day of your life
+whats the best prank you ever pulled
+did you get in trouble a lot as a kid
+what were you like in school
+favorite subject in school
+worst teacher story
+did you ever skip class
+what did you want to be as a kid
+whats the worst job youve had
+whats your dream job
+what would you do if you didnt stream
+why did you start streaming
+whats your goal for this channel
+how long have you been doing this
+whats the hardest part about streaming
+do you get nervous before going live
+any advice for someone who wants to start streaming
+how do you deal with hate comments
+do you read every comment
+do you remember my name
+what do your friends think about the stream
+does your family watch this
+whats something you learned recently
+whats a skill you wish you had
+what are you proud of
+what would you tell your younger self
+best advice you ever got
+worst advice you ever got
+whats your biggest pet peeve
+what annoys you more than anything
+whats something everyone likes that you dont get
+whats your most controversial food opinion
+whats a trend you hate
+whats a hill you will die on
+is water wet
+is a hotdog a sandwich
+is cereal a soup
+how do you say gif
+toilet paper over or under
+socks with sandals yes or no
+do you shower in the morning or at night
+early bird or night owl
+how many alarms do you set
+do you make your bed
+messy room or clean room
+summer or winter
+beach or mountains
+rain or sun
+favorite holiday
+whats the best gift you ever got
+do you like your birthday
+whats your zodiac sign and do you care
+are you superstitious
+lucky number
+favorite color and why
+whats the best place youve been to
+where do you want to travel next
+would you ever move to another country
+road trip or fly
+window seat or aisle
+can you speak another language
+can you drive
+dream car
+worst car youve ever been in
+do you go to the gym
+favorite sport
+can you do a backflip
+can you dance
+how tall are you
+are you competitive
+are you a sore loser be honest
+do you talk to yourself
+introvert or extrovert
+do you text back fast
+phone call or text
+how many unread messages do you have
+whats your screen time
+what app do you waste the most time on
+whats your most used emoji
+android or iphone
+whats the last thing you googled
+do you still use discord
+whats the weirdest thing in your room
+whats behind you right now
+whats the oldest thing you own
+whats something you cant live without
+whats something you lost that you still think about
+do you collect anything
+whats the most useless thing you ever bought
+whats the best thing you bought under 20 bucks
+do you save money or spend it
+have you ever been scammed
+do you trust easily
+whats your love language lol
+worst date story
+do you believe in love at first sight
+are you a good liar
+two truths and a lie go
+would you rather fight one horse sized duck or 100 duck sized horses
+would you rather always be hot or always be cold
+would you rather never game again or never listen to music again
+would you rather lose your phone or your wallet
+would you rather talk to animals or speak every language
+rate your day out of 10
+rate my username
+say something nice about the person above me
+i had a bad day can you cheer me up
+i passed my exam today
+i got the job!!
+i just got broken up with
+its my birthday today
+im sick in bed watching this
+im at work watching this dont tell my boss
+i should be doing homework rn
+watching this with my little brother
+my dog is watching this with me
+im from brazil
+its 4am here
+i cant sleep
+you got me through a rough time thank you
+youre so funny bro
+you remind me of my cousin
+your voice is so calming
+you look different today
+did you get a haircut
+nice shirt
+your laugh is contagious
+why are you like this
+what is happening right now
+im so confused whats going on
+wait what did i miss
+can someone explain
+lol what
+no way
+thats crazy
+bro what
+im crying
+this stream is chaotic
+can you say hi to my friend alex
+can you say good night to me im going to bed
+gotta go see you tomorrow
+im back what did i miss
+what time are you live tomorrow
+can we play together sometime
+follow me back?
+do you have a youtube
+do you sell merch
+say something in an accent
+do your best villain laugh
+do an impression of someone
+tell us a joke
+tell us a bad joke
+do you want to hear a joke
+what are you thinking about right now
+how would your friends describe you
+describe yourself in three words
+last question what makes you happy
+
+[gift]
+sent a Rose
+sent Rose x10
+sent Rose x100
+sent a Finger Heart
+sent a Doughnut
+sent a Cap
+sent Hand Hearts
+sent a Confetti
+sent Perfume
+sent a Heart Me
+sent GG x5
+sent an Ice Cream Cone
+sent Sunglasses
+sent a Corgi
+sent a Money Gun
+sent a Swan
+sent a Galaxy
+sent Fireworks
+sent a Train
+sent a Sports Car
+sent a Lion
+sent a TikTok Universe
+sent their first gift ever
+sent a Rose and said i only had one coin left
+sent a Rose and said this is for the haircut
+sent GG and said nice try
+sent a Doughnut and said you look hungry
+followed you
+followed you and said finally
+followed you after watching for 3 minutes
+is the 100th new follower today
+shared the live
+shared the live with 12 friends
+liked the live 500 times
+liked the live 10,000 times
+the live just hit 1,000 likes
+the live just hit 50,000 likes
+the like goal was just reached
+is your top gifter right now
+just passed bigsteve as top gifter
+
+[game]
+A kraken just smashed the ice around your ship
+The Seal Patrol put you in jail for 60 seconds
+Someone added 120 more seconds to your jail time
+You were just released from jail
+Your steering is reversed for 30 seconds
+Your ship was shrunk to a tiny ship
+You are a giant ship now
+Your ship is spinning and will not stop
+A frost dragon froze everything you just cleared
+A volcano melted half the map for you
+A steam train cleared a path right in front of you
+An ice palace just landed on your path
+Someone reset the entire game
+A reset timer started, 60 seconds left
+The reset was cancelled with 2 seconds left
+A viewer spun a 10x multiplier
+You lost at 99 percent
+You won with one second left
+You beat your personal best
+You missed the last jump
+You fell all the way back to the start
+You fell off right after saying this is easy
+You died to the first enemy
+You just beat the boss on the first try
+The boss has a second phase
+You ran out of time
+You found a secret room
+You got the rarest drop in the game
+You sold the rarest item by accident
+The game crashed and you lost your save
+The game froze at the worst moment
+You walked into an obvious trap
+You have been stuck here for 40 minutes
+You solved it by accident
+A teammate knocked you off the edge
+You carried the whole team
+Chat voted for hard mode
+Chat voted to take your best item
+You pressed the wrong button
+The loading screen is taking forever
+
+[suggestion]
+go left go left GO LEFT
+turn around theres a secret behind you
+stop and wait for the timer
+just run past them
+use the item you forgot you have it
+go for the big one
+dont trust that guy
+try it with no hands
+save before you do that
+jump now
+speed up youre too slow
+slow down youre going to crash
+go back you missed something
+sell everything
+pick the red one
+play something else this game is boring
+play a horror game next
+do a no damage run
+let chat control you for 5 minutes
+restart, this run is dead
+
+[troll]
+youre so bad at this game lol
+my grandma plays better than you
+unfollowed
+this stream is boring
+who even watches this
+cringe
+get a real job
+your voice is annoying
+youre not funny
+youre washed
+skill issue
+0 viewers energy
+uninstall the game please
+mid stream
+you peaked last year
+why is your setup so ugly
+youre reading comments because you cant play
+fake laugh
+i could do this blindfolded
+boooooring
+do something interesting for once
+the other streamer is better than you
+bro thinks hes famous
+you only talk to people who send gifts
+L streamer
+are you even trying
+whats your address
+whats your real phone number
+show us your bank account
+i know where you live lol
+
+[politics]
+who did you vote for
+are you left or right
+what do you think about the president
+should voting age be lower
+what do you think about immigration
+thoughts on gun control
+whats your take on abortion
+do you support the protests
+are you a democrat or republican
+is capitalism a scam
+is socialism good
+should billionaires exist
+what do you think about taxes
+who is going to win the election
+who was the best president
+who was the worst president
+do you support the war
+which side are you on in that conflict
+is climate change real
+what do you think about the police
+should healthcare be free
+is the media lying to us
+what do you think about that new law
+are politicians all corrupt
+do you agree with what that senator said
+should they ban that app
+is the government spying on us
+are you woke or based
+say you support my candidate
+why wont you talk about politics
+
+[scene chill]
+It's a quiet Tuesday night. About 20 regulars are here and there's no rush.
+You just sat down with something to drink and you're warming up the stream.
+The game is on pause and you're only chatting for a bit.
+You're winding down after a long stream and talking to whoever is still here.
+Rainy day, comfy chair, nothing to prove.
+You're waiting for a download, so you're reading chat.
+
+[scene hype]
+You just hit your follower goal in the middle of a sentence.
+Someone sent the biggest gift you have ever had.
+You're one hit away from beating the boss you've been stuck on all week.
+The viewer count just jumped from 40 to 900.
+You won with one second left and chat is going wild.
+You're announcing something you've been keeping secret for a month.
+
+[scene laughing]
+You tried to look cool and walked straight off the edge.
+The text-to-speech just mispronounced a name in the worst way possible.
+Your character is stuck in a wall and doing something ridiculous.
+Someone in chat told a joke so bad it got you.
+You remembered the dumbest thing your friend ever did.
+You can't get through the sentence without cracking up.
+
+[scene annoyed]
+You just lost to the last boss at 1%.
+The game crashed and ate two hours of progress.
+Someone has reset your run three times in a row.
+Your internet keeps dropping, today of all days.
+The controls did not do what you pressed. Again.
+It's the same question for the tenth time tonight.
+
+[scene sarcastic]
+Someone who has never played this game is telling you how to play it.
+The tutorial is explaining how to walk.
+Your teammate, again, with the brilliant plan.
+Someone says they could have done it better.
+Oh good, another loading screen.
+Chat is very sure about something that is completely wrong.
+
+[scene shocked]
+You turned the corner and something screamed at you.
+Someone just told you something about themselves you did not see coming.
+You looked at the donation total and it can't be right.
+You did it by accident. It worked. You have no idea how.
+The lights in your room just went off.
+You opened the box and got the one item nobody ever gets.
+
+[scene serious]
+Someone in chat says they've been having a really hard time.
+A longtime viewer is asking for honest advice.
+You're explaining why you started doing this.
+You're talking about something that went wrong and what you learned.
+Someone thanked you and it hit you more than you expected.
+You need to be straight with chat about something.
+
+[scene whisper]
+It's 3 a.m. and everyone in the house is asleep.
+You're hiding, and the monster is right outside the closet.
+You're telling chat a secret.
+You're sneaking past a guard who can hear you.
+Someone fell asleep next to you on the couch.
+You're doing the world's worst nature documentary about chat.
