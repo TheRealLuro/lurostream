@@ -367,6 +367,33 @@ counts as wrong for all of them.
   - **Stopping:** the end of a line counts 5 times as much as any other moment in training.
   - **8 rounds** instead of 12.
 
+**My voice 2, same day:** 130 clips, about 25 minutes, 8 rounds in about 10 minutes, close to 11 GB of graphics memory in use.
+
+The owner asked for scores from 0 to 1 against their own recordings. `voice_score.py` does that for every new voice: 1 is what
+the owner's own recordings get against each other, 0 is what the model's built-in speakers get. Each voice says 8 new lines
+once and the 8 unused answers four times.
+
+| Voice | All | Voice | Range | Melody | Energy | Pace | Words | Cosine |
+|---|---|---|---|---|---|---|---|---|
+| 1B, "Talking fast." | 0.92 | 0.99 | 0.65 | 1.00 | 1.00 | 0.88 | 0.99 | 0.856 |
+| **My voice 2** | **0.98** | 0.99 | 1.00 | 1.00 | 1.00 | 0.88 | 1.00 | 0.854 |
+| Chance variation | | 0.05 | 0.09 | 0.12 | 0.09 | | | |
+
+- Cosine is WeSpeaker ResNet34: the owner gets 0.860 and other speakers 0.198. WavLM, used before, gave strangers up to 0.86,
+  which hid the differences.
+- The older checks agree: 2.5% wrong words against 8.7% for 1B, 3.41 syllables a second against the owner's 3.45, and none of
+  88 short lines ran over 2.5x its usual length (4.5% over 1.6x). A lower temperature (0.7) did not help.
+- **Checked on altered copies of the owner's clips:** 25% slower gives pace 0.80; flattened pitch gives range 0.21 and melody 0;
+  6 semitones up gives range 0; hiss gives voice 0.54 and energy 0; a cut ending gives words 0.76. Untouched ones get 0.99.
+- **Left out because they do not work:** rhythm (strangers score like the owner) and mood. A mood test seemed to work (0.47,
+  chance 0.14) until whole scenes were left out of its training (0.35), so it partly recognised the recording session.
+- **What is left to improve is pace.** Line by line it runs from 30% too fast to 16% too slow, which evens out. Two causes, seen
+  on 8 lines: the voice pauses in other places than the owner, and with long pauses taken out it still says 6 of the 8 lines
+  faster (6% to 28%). About half of the training clips (68 of 132) have a pause over 0.6 s, and the text does not reliably show
+  where. Writing those pauses into the training text is the next thing to try, measured with this scorecard.
+- "Personality" here means delivery: range, melody, energy and pace. Choice of words is Luro's part and needs its own test.
+- 8 unused answers are few. More recordings make both the voice and these scores better.
+
 First sound in the tables is the voice model alone. Whisper heard the right words in every line. The first line after starting
 takes about 15 s, so the Live tab must warm up before it says it is ready.
 

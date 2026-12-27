@@ -96,22 +96,51 @@ pub fn next_name(data: &Path) -> String {
 
 /// The same lines spoken by several voices.
 #[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
 pub struct Comparison {
     /// The folder the sound files are in.
     #[serde(skip)]
     pub dir: PathBuf,
-    pub voices: BTreeMap<String, Score>,
+    /// The scores of each voice from 0 (somebody else) to 1 (the owner), by the names in `PARTS`.
+    pub voices: BTreeMap<String, BTreeMap<String, f32>>,
+    /// Plain cosine similarity to the owner, also for "you" and "somebody else".
+    pub cosine: BTreeMap<String, f32>,
+    /// How much a score varies by chance.
+    pub give: BTreeMap<String, f32>,
     pub lines: Vec<Line>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+/// What `voice_score.py` scores, and what each means.
+pub const PARTS: [(&str, &str, &str); 7] = [
+    ("all", "Overall", "The average of the scores to the right."),
+    ("voice", "Voice", "Whether it is you who is speaking."),
+    ("range", "Range", "How high and low the pitch goes, and how often."),
+    ("melody", "Melody", "How the pitch glides up and down from moment to moment."),
+    ("energy", "Energy", "How loudness moves, from quiet to loud."),
+    ("pace", "Pace", "Your speed on the same lines. 0.90 is 10% off."),
+    ("words", "Words", "How clearly the words come out, next to your own recordings."),
+];
+
+/// One line next to the owner's recording of it. Speed 0.1 is 10% faster, pitch 1 is a semitone higher.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default)]
-pub struct Score {
-    pub like: f32,
-    pub wrong_words: f32,
-    /// Syllables a second on the owner's own answers, and what the owner does.
-    pub pace: f32,
-    pub own_pace: f32,
+pub struct Beside {
+    pub speed: f32,
+    pub pitch: f32,
+}
+
+impl Beside {
+    pub fn describe(self) -> String {
+        let mut found = Vec::new();
+        let percent = (self.speed.abs() * 100.0).round();
+        if percent >= 5.0 {
+            found.push(format!("{percent}% {}", if self.speed > 0.0 { "faster" } else { "slower" }));
+        }
+        if self.pitch.abs() >= 1.0 {
+            found.push(format!("{:.0} semitones {}", self.pitch.abs(), if self.pitch > 0.0 { "higher" } else { "lower" }).replace("1 semitones", "1 semitone"));
+        }
+        if found.is_empty() { "about the same speed and pitch as you".into() } else { found.join(", ") + " than you" }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -121,6 +150,8 @@ pub struct Line {
     /// The owner saying it, when this is one of their own answers.
     pub real: Option<String>,
     pub takes: BTreeMap<String, String>,
+    #[serde(default)]
+    pub beside: BTreeMap<String, Beside>,
 }
 
 impl Comparison {

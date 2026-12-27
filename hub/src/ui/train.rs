@@ -2,7 +2,7 @@
 use super::{HubApp, theme};
 use crate::library::write_json;
 use crate::model::{MOODS, Status, mood_group_id};
-use crate::train::{Comparison, End, Training, next_name};
+use crate::train::{PARTS, Comparison, End, Training, next_name};
 use crate::voice::trained;
 use egui::{RichText, ScrollArea, Ui, vec2};
 use std::collections::BTreeMap;
@@ -20,6 +20,8 @@ pub struct TrainState {
     /// The voice picked for each line.
     votes: BTreeMap<usize, String>,
     show_names: bool,
+    /// Scroll down to the result, which has just been opened.
+    jump: bool,
 }
 
 struct Material {
@@ -187,6 +189,11 @@ impl HubApp {
                         self.play_button(ui, "the real you", c.dir.join(real));
                     }
                 });
+                if self.train.show_names {
+                    for (name, beside) in &line.beside {
+                        ui.label(theme::small(format!("{name}: {}", beside.describe())));
+                    }
+                }
             });
             ui.add_space(6.0);
         }
@@ -199,6 +206,7 @@ impl HubApp {
             ui.horizontal(|ui| {
                 if ui.add_enabled(voted > 0, theme::primary("Show the result")).on_disabled_hover_text("Pick at least one first.").clicked() {
                     self.train.show_names = true;
+                    self.train.jump = true;
                     let picks: Vec<_> = self.train.votes.iter().map(|(i, v)| (&c.lines[*i].text, v)).collect();
                     let saved = write_json(&c.dir.join("picks.json"), &picks);
                     self.check(saved);
@@ -207,32 +215,58 @@ impl HubApp {
             });
             return;
         }
-        theme::card(ui).show(ui, |ui| {
+        let result = theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(theme::bold("Result"));
-            egui::Grid::new("scores").num_columns(6).spacing(vec2(26.0, 8.0)).show(ui, |ui| {
-                for head in ["", "Your picks", "Match", "Wrong words", "Pace", ""] {
-                    ui.label(theme::small(head));
+            ui.label(theme::small("1.00 is as close as you are to yourself, and 0.00 is somebody else."));
+            ui.add_space(4.0);
+            egui::Grid::new("scores").num_columns(PARTS.len() + 3).spacing(vec2(18.0, 8.0)).show(ui, |ui| {
+                ui.label("");
+                ui.label(theme::small("Your picks"));
+                for (_, head, meaning) in PARTS {
+                    ui.label(theme::small(head)).on_hover_text(meaning);
                 }
+                ui.label(theme::small("Cosine")).on_hover_text("Plain cosine similarity to your voice.");
                 ui.end_row();
-                for (name, s) in &c.voices {
+                let number = |ui: &mut Ui, n: Option<&f32>| ui.label(n.map_or("-".to_owned(), |n| format!("{n:.2}")));
+                for (name, scores) in &c.voices {
                     ui.label(theme::bold(name));
                     ui.label(self.train.votes.values().filter(|v| *v == name).count().to_string());
-                    ui.label(format!("{:.0}%", s.like * 100.0));
-                    ui.label(format!("{:.0}%", s.wrong_words * 100.0));
-                    ui.label(format!("{:.0}% of yours", s.pace / s.own_pace.max(0.1) * 100.0));
+                    for (part, ..) in PARTS {
+                        number(ui, scores.get(part));
+                    }
+                    number(ui, c.cosine.get(name));
+                    ui.end_row();
+                }
+                if !c.give.is_empty() {
+                    ui.label(theme::small("Give or take")).on_hover_text("How much a score varies by chance. Smaller differences mean nothing.");
+                    ui.label("");
+                    for (part, ..) in PARTS {
+                        ui.label(theme::small(c.give.get(part).map_or(String::new(), |n| format!("{n:.2}"))));
+                    }
+                    ui.end_row();
+                }
+            });
+            if let (Some(you), Some(other)) = (c.cosine.get("you"), c.cosine.get("somebody else")) {
+                ui.label(theme::small(format!("Your own recordings have a cosine of {you:.2}, and somebody else {other:.2}.")));
+            }
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                for name in c.voices.keys() {
                     if self.settings.voice == *name {
-                        ui.label(RichText::new("In use").color(theme::ACCENT));
+                        ui.label(RichText::new(format!("{name} is in use")).color(theme::ACCENT));
                     } else if ui.button(format!("Use {name}")).clicked() {
                         self.settings.voice = name.clone();
                         self.save_settings();
                         self.look_for_voices();
                     }
-                    ui.end_row();
                 }
             });
-            ui.label(theme::small("The match also hears your mic and room, so your own picks count more."));
+            ui.label(theme::small("The scores also hear your mic and room, so your own picks count more."));
         });
+        if std::mem::take(&mut self.train.jump) {
+            result.response.scroll_to_me(Some(egui::Align::Max));
+        }
     }
 
     fn play_button(&mut self, ui: &mut Ui, label: &str, file: PathBuf) {

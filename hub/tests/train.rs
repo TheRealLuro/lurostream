@@ -1,4 +1,4 @@
-use hub::train::{Comparison, End, Training, next_name};
+use hub::train::{Beside, Comparison, End, Training, next_name};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -72,14 +72,22 @@ fn the_newest_comparison_is_used_and_its_order_is_mixed_but_steady() {
         std::fs::create_dir_all(&at).unwrap();
         let lines: Vec<_> = (0..40).map(|i| serde_json::json!({ "mood": "chill", "text": format!("Line number {i}"), "real": null,
             "takes": { "a": "listen/a/1.wav", "b": "listen/b/1.wav" } })).collect();
-        let json = serde_json::json!({ "voices": { "a": { "like": 0.95 }, "b": {} }, "lines": lines });
+        let json = serde_json::json!({ "voices": { "a": { "all": 0.95 }, "b": {} }, "lines": lines });
         let file = std::fs::File::create(at.join("compare.json")).unwrap();
         serde_json::to_writer(&file, &json).unwrap();
         file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
     }
     let c = Comparison::latest(dir.path()).unwrap();
-    assert!(c.dir.ends_with("My voice 2") && c.voices["a"].like == 0.95 && c.lines.len() == 40);
+    assert!(c.dir.ends_with("My voice 2") && c.voices["a"]["all"] == 0.95 && c.lines.len() == 40);
     let first_is_a = (0..40).filter(|i| c.pair(*i).unwrap()[0] == "a").count();
     assert!((10..=30).contains(&first_is_a), "{first_is_a} of 40");
     assert_eq!(c.pair(3), c.pair(3));
+}
+
+#[test]
+fn a_line_says_how_it_differs_from_the_owner() {
+    let say = |speed, pitch| Beside { speed, pitch }.describe();
+    assert_eq!(say(-0.12, 1.2), "12% slower, 1 semitone higher than you");
+    assert_eq!(say(0.3, -2.6), "30% faster, 3 semitones lower than you");
+    assert_eq!(say(0.02, 0.4), "about the same speed and pitch as you");
 }

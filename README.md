@@ -32,7 +32,8 @@ The button runs `workers/voice_make.py`, which calls these in order. Each also w
 | `voice_check.py` | Listens to each clip and leaves out those whose text does not match the sound. |
 | `voice_train.py` | Trains on this PC. Mixes in the model's own speakers from `models/voice-anchors`, so that it keeps its moods. |
 | `voice_pack.py` | Turns the result into one file for the live voice, `data/voices/<name>.gguf`. |
-| `voice_try.py` | Speaks test lines with each voice and scores them. |
+| `voice_try.py` | Speaks the test lines with each voice. |
+| `voice_score.py` | Scores each voice from 0 (somebody else) to 1 (you) against your own recordings, also line by line. |
 
 Everything about one voice is in `data/voices/made/<name>`.
 

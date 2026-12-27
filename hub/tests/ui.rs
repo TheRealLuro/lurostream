@@ -387,10 +387,13 @@ fn a_new_voice_is_trained_and_compared_without_names() {
     let made = data.join("voices/made/My voice 2");
     std::fs::create_dir_all(&made).unwrap();
     let takes = serde_json::json!({ "My voice 1B": "a.wav", "My voice 2": "b.wav" });
-    let line = |mood: &str, text: &str, real: Option<&str>| serde_json::json!({ "mood": mood, "text": text, "real": real, "takes": takes });
+    let line = |mood: &str, text: &str, real: Option<&str>| serde_json::json!({ "mood": mood, "text": text, "real": real, "takes": takes,
+        "beside": if real.is_some() { serde_json::json!({ "My voice 1B": { "speed": 0.11, "pitch": 2.0 }, "My voice 2": { "speed": -0.02, "pitch": 0.3 } }) } else { serde_json::json!({}) } });
     std::fs::write(made.join("compare.json"), serde_json::json!({
-        "voices": { "My voice 1B": { "like": 0.955, "wrong_words": 0.04, "pace": 3.5, "own_pace": 4.0 },
-                    "My voice 2": { "like": 0.968, "wrong_words": 0.03, "pace": 3.9, "own_pace": 4.0 } },
+        "voices": { "My voice 1B": { "all": 0.88, "voice": 0.95, "range": 0.71, "melody": 0.93, "energy": 0.9, "pace": 0.85, "words": 0.97 },
+                    "My voice 2": { "all": 0.93, "voice": 0.98, "range": 0.86, "melody": 0.95, "energy": 0.91, "pace": 0.88, "words": 0.99 } },
+        "cosine": { "you": 0.86, "somebody else": 0.2, "My voice 1B": 0.83, "My voice 2": 0.85 },
+        "give": { "voice": 0.05, "range": 0.09, "melody": 0.1, "energy": 0.08 },
         "lines": [line("hype", "Let's go! We actually did it!", None), line("chill", "Honestly, it depends on the game.", None),
                   line("annoyed", "Mods, ban that guy.", Some("c.wav"))] }).to_string()).unwrap();
     h.state_mut().use_for_training(None);
@@ -406,11 +409,12 @@ fn a_new_voice_is_trained_and_compared_without_names() {
     h.get_by_label("3 of 3 picked");
     shot(&mut h, "train-compare");
     h.get_by_label("Show the result").click();
-    h.run_steps(3);
+    h.run_steps(20);
     assert!(std::fs::read_to_string(made.join("picks.json")).unwrap().contains("Mods, ban that guy."));
+    h.get_by_label("My voice 1B: 11% faster, 2 semitones higher than you");
     h.get_by_label("Use My voice 2").click();
     h.run_steps(3);
-    h.get_by_label("In use");
+    h.get_by_label("My voice 2 is in use");
     shot(&mut h, "train-result");
     assert!(std::fs::read_to_string(data.join("settings.json")).unwrap().contains("My voice 2"));
 }

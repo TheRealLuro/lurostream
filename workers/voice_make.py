@@ -68,6 +68,8 @@ def main(data, name, *older):
     part.replace(voice)  # only a finished voice shows up in the Live tab
     tell(0.9, "Speaking the test lines", AFTER // 2)
     finish(run("voice_try.py", folder, *(f"{Path(v).stem}={v}:me{'+fast' if Path(v).stem in SLOW else ''}" for v in (*older, voice))))
+    tell(0.96, "Comparing it with your own recordings", 60)
+    finish(run("voice_score.py", folder))
     print(json.dumps({"done": True}), flush=True)
 
 
