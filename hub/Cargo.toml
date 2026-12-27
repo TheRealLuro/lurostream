@@ -1,0 +1,37 @@
+[package]
+name = "lurostream"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "hub"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lurostream"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+chrono = "0.4"
+cpal = "0.18"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
+hound = "3.5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rfd = "0.18"
+rodio = { version = "0.23", default-features = false, features = ["playback", "wav"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
+tempfile = "3"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = true
