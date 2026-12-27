@@ -11,5 +11,6 @@ uv run --quiet --script $here/dress.py $model $work $work/av/shirt_in.npz $work/
 uv run --quiet --script $here/paint.py $work &&
 uv run --quiet --script $here/scan.py $model $work $work/match/match.npz $work/marks.npz $work/av/scan.png 116 143 110 &&
 uv run --quiet --script $here/light.py $work/av/hero.npz $work/av/scan.png $work/av/skin.png $work/av/relief.png &&
+uv run --quiet --script $here/tone.py $work/av/hero.npz $work/av/skin.png $work/av/skin_tone.png $work/av/irises.json &&
 uv run --quiet --script $here/shirt.py $model $work $work/av/shirt.npz 85 greytshirt $work/av/greytshirt.png &&
 uv run --quiet --script $here/export.py $model $work "$out"

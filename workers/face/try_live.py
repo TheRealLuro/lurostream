@@ -3,13 +3,14 @@
 # dependencies = ["numpy>=2", "soundfile"]
 # ///
 """Runs the live picture the way the hub does and saves what a viewer would see and hear.
-try_live.py <looks dir> <you.npz> <out.mp4> <wav>=<look>=<mood> ...   prints the waits and the speed"""
+try_live.py <looks dir> <you.npz> <out.mp4> <wav>=<look>=<mood> ...   prints the waits and the speed
+Also saves <out.mp4>.face: the mesh's 72 face controls of every picture, for `twin_shot act`."""
 import base64, json, pathlib, struct, subprocess, sys, threading, time
 import numpy as np, soundfile as sf
 looks, you, out = sys.argv[1:4]; here = pathlib.Path(__file__).parent; root = here.parent.parent; RATE = 24000
 log = open(out+".log", "w"); p = subprocess.Popen(["uv", "run", "--quiet", "--script", str(here/"live.py"), str(root/"tools/ditto"), str(root/"models/ditto").replace("\\", "/"), looks, you], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
 say = lambda **m: (p.stdin.write((json.dumps(m)+"\n").encode()), p.stdin.flush())
-P, S, came, ready = {}, {}, {}, threading.Event(); info = {}; problem = []
+P, S, came, acting, ready = {}, {}, {}, {}, threading.Event(); info = {}; problem = []
 def read():
     while (h := p.stdout.read(5)) and len(h) == 5:
         d = p.stdout.read(struct.unpack("<I", h[1:])[0])
@@ -18,7 +19,7 @@ def read():
             if m.get("ready"): info.update(m); ready.set()
             elif "starts" in m: S[m["id"]] = (m["starts"], time.perf_counter())
             else: problem.append(m); ready.set()
-        else: n = struct.unpack("<I", d[:4])[0]; came[n] = time.perf_counter(); P[n] = d[8+72*4:]
+        else: n = struct.unpack("<I", d[:4])[0]; came[n] = time.perf_counter(); P[n] = d[8+72*4:]; acting[n] = d[8:8+72*4]
     ready.set()
 threading.Thread(target=read, daemon=True).start(); t0 = time.perf_counter(); ready.wait(170)
 if problem or not info: print("PROBLEM", problem); print(open(out+".log").read()[-1500:]); p.kill(); sys.exit(1)
@@ -48,7 +49,7 @@ for k, item in enumerate(sys.argv[4:], 1):
     while k not in S: show(seconds=.04)
     at, when = S[k]; need = int(np.ceil(len(x)/RATE*25)); track.append((at, x)); show(until=at+need); c = [came[n] for n in range(at+3, at+need)]
     print(f"{pathlib.Path(wav).name} {look} {mood}: {len(x)/RATE:.1f} s of speech; first moving picture after {came[at]-t:.2f} s; drawn at {(len(c)-1)/(c[-1]-c[0]):.1f} a second; {late} of {need} late; begins at picture {at}", flush=True); show(seconds=.5)
-ff.stdin.close(); ff.wait(); a = np.zeros(int((shown+1)/25*RATE), np.float32)
+open(out+".face", "wb").write(b"".join(acting[i] for i in range(shown+1))); ff.stdin.close(); ff.wait(); a = np.zeros(int((shown+1)/25*RATE), np.float32)
 for at, x in track: s = int(at/25*RATE); a[s:s+len(x)] += x[:len(a)-s]
 sf.write(out+".a.wav", a, RATE); subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out+".v.mp4", "-i", out+".a.wav", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", out])
 u = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip(); print("graphics memory in use on the whole card:", u); p.kill()

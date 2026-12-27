@@ -34,6 +34,8 @@ struct Header {
     arrays: HashMap<String, Array>,
     eye: [f32; 3],
     outfits: HashMap<String, [f32; 3]>,
+    #[serde(default)]
+    irises: [[f32; 3]; 2],
 }
 
 /// Position, turn (x y z w) and size of a joint.
@@ -52,6 +54,8 @@ pub struct Avatar {
     /// Every hair, 48 bytes each: the triangle it grows from, where in it, how long, which way, a random number, its place on the skin picture.
     pub strands: Vec<u8>,
     pub eye: [f32; 3],
+    /// Where each iris is on the skin picture, and its radius there. Zero in older files.
+    pub irises: [[f32; 3]; 2],
     /// Collar colour of each outfit; its cloth is `<name>.jpg`.
     pub outfits: Vec<(String, [f32; 3])>,
     pub poses: Vec<Pose>,
@@ -174,6 +178,7 @@ impl Avatar {
             points,
             parts: head.parts,
             stride: head.stride,
+            irises: head.irises,
             eye: head.eye,
             outfits,
             params: head.params,

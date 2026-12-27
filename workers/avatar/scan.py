@@ -11,7 +11,7 @@
 """Wraps the owner's own photos round the head the way games scan a real person: one sharp photo from the front, one from each side.
 Every photo is first pinned to the mesh by its 478 face points, so pores, beard, lids and lips land where the mesh has them. Nothing is averaged.
 scan.py <mhr_model.pt> <work> <match.npz> <marks.npz> <out.png> <front photo> <other photo> ...   (photos by their number in fit2.npz)"""
-import json, sys, time
+import json, os, sys, time
 import cv2, numpy as np, torch
 from pictures import fill, join
 R = 4096
@@ -55,4 +55,6 @@ if __name__ == "__main__":
     lead = np.clip((clean[0]-.45)/.25, 0, 1); lead = lead*lead*(3-2*lead); share = [np.maximum(lead, 1e-4*(clean[0] > 0))]
     rest = np.maximum(sum(w**4 for w in clean[1:]), 1e-9) if len(clean) > 1 else 1
     share += [(1-lead)*w**4/rest*(w > 0) for w in clean[1:]]; have = (sum(share) > 1e-5).astype(np.float32); pics = [fill(p, (w > 0).astype(np.float32)) for p, w in zip(pics, clean)]; full = join(pics, [s+1e-7 for s in share]); full = fill(np.clip(full, 0, 1), have)
-    cv2.imwrite(out, (full[..., ::-1]*255).round().astype(np.uint8)); cv2.imwrite(out.replace(".png", "_have.png"), (have*255).astype(np.uint8)); print(f"painted {have[ids >= 0].mean()*100:.0f}% of the whole body's skin in {time.time()-t0:.0f} s")
+    cv2.imwrite(out, (full[..., ::-1]*255).round().astype(np.uint8)); cv2.imwrite(out.replace(".png", "_have.png"), (have*255).astype(np.uint8)); print(f"painted {have[ids >= 0].mean()*100:.0f}% of the whole body's skin in {time.time()-t0:.0f} s", flush=True)
+    # everything is saved. The graphics libraries can crash while they are unloaded (0xc0000409), and rebuild.sh would then stop here
+    if os.name == "nt": import ctypes; k = ctypes.WinDLL("kernel32"); k.GetCurrentProcess.restype = ctypes.c_void_p; k.TerminateProcess(ctypes.c_void_p(k.GetCurrentProcess()), 0)

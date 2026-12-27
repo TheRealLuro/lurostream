@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const SIZE: [i32; 2] = [1920, 1080];
+const SIZE: [i32; 2] = [2560, 1440];
 const DARK: [f32; 3] = [0.17, 0.185, 0.21];
 const GREEN: [f32; 3] = [0.0, 1.0, 0.0];
 /// Windows plays sound a little after it is handed over.
@@ -152,6 +152,11 @@ impl HubApp {
             real.looks = Some(found);
         }
         !self.twin.model && !self.twin.real.look.is_empty()
+    }
+
+    /// Shows the 3D model in place of the real picture.
+    pub fn show_model(&mut self) {
+        self.twin.model = true;
     }
 
     /// Tests use this to show pictures without a graphics card.

@@ -1,9 +1,11 @@
 //! Draws the avatar without the hub, for pictures, videos and speed checks.
 //! twin_shot <data folder> <out folder> stills
-//! twin_shot <data folder> <out folder> look <mood> <pose> <distance> <around> ...   (close stills, as many as wanted)
+//! twin_shot <data folder> <out folder> look <mood> <pose> <distance> <around> ...   (close stills, as many as wanted; TWIN_GREEN=1 for a green screen)
 //! twin_shot <data folder> <out folder> hub       (the whole window; use a copy of the data folder)
 //! twin_shot <data folder> <out folder> talk <line or .wav> ...  (starts the real voice and Luro, without sound)
+//!   hub and talk show the real picture, or the 3D model with TWIN_MODEL=1
 //! twin_shot <data folder> <out folder> say <voice.wav> <mood> <outfit>
+//! twin_shot <data folder> <out folder> act <clip.mp4.face> <outfit> <picture>=<mood> ...   (the face controls try_live.py saved; 50 pictures a second. TWIN_HEIGHT=2160 draws it in 4K, TWIN_ONLY=400 saves one picture)
 use eframe::glow::HasContext;
 use hub::avatar::{Avatar, Performer, mood_pose, mouth};
 use hub::stage::{Shot, Stage, folder};
@@ -28,7 +30,7 @@ impl eframe::App for App {
                 stage.draw(&gl, &a, &f, outfit, &Shot { far, around, clay, ..Default::default() }, [1280, 720]).unwrap();
                 stage.pixels(&gl).unwrap().save(out.join(format!("{i}.png"))).unwrap();
             }
-            for size in [[1280, 720], [1920, 1080]] {
+            for size in [[1280, 720], [1920, 1080], [3840, 2160]] {
                 unsafe { gl.finish() };
                 let start = Instant::now();
                 for _ in 0..240 {
@@ -43,9 +45,29 @@ impl eframe::App for App {
                 p.gesture(&q[1], 99.0);
                 p.mood = q[0].clone();
                 let f = (0..150).map(|_| p.step(&a, 1.0 / 60.0, None)).last().unwrap();
-                stage.draw(&gl, &a, &f, "greytshirt", &Shot { far: q[2].parse().unwrap(), around: q[3].parse().unwrap(), ..Default::default() }, [1600, 1000]).unwrap();
+                let mut shot = Shot { far: q[2].parse().unwrap(), around: q[3].parse().unwrap(), ..Default::default() };
+                if std::env::var_os("TWIN_GREEN").is_some() { shot.back = [0.0, 1.0, 0.0] }
+                stage.draw(&gl, &a, &f, "greytshirt", &shot, [1600, 1000]).unwrap();
                 stage.pixels(&gl).unwrap().save(out.join(format!("look{i}.png"))).unwrap();
             }
+        } else if self.0[2] == "act" {
+            let raw = std::fs::read(&self.0[3]).unwrap();
+            let faces: Vec<std::sync::Arc<[f32]>> = raw.chunks_exact(72 * 4).map(|c| c.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()).collect();
+            let turns: Vec<(usize, &str)> = self.0[5..].iter().map(|t| t.split_once('=').unwrap()).map(|(n, m)| (n.parse().unwrap(), m)).collect();
+            let set = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<usize>().ok());
+            let (tall, only) = (set("TWIN_HEIGHT").unwrap_or(1080) as i32, set("TWIN_ONLY"));
+            for i in 0..only.map_or(faces.len() * 2, |n| n + 1) {
+                if let Some((_, mood)) = turns.iter().find(|t| t.0 * 2 == i) {
+                    p.mood = mood.to_string();
+                    p.gesture(mood_pose(mood), 2.2);
+                }
+                p.follow = Some(faces[i / 2].clone());
+                let f = p.step(&a, 1.0 / 50.0, None);
+                if only.is_some_and(|n| n != i) { continue; }
+                stage.draw(&gl, &a, &f, &self.0[4], &Shot::default(), [tall * 16 / 9, tall]).unwrap();
+                image::DynamicImage::from(stage.pixels(&gl).unwrap()).to_rgb8().save(out.join(format!("{i:05}.jpg"))).unwrap();
+            }
+            println!("{} frames", faces.len() * 2);
         } else {
             let mut wav = hound::WavReader::open(&self.0[3]).unwrap();
             let rate = wav.spec().sample_rate;
@@ -129,6 +151,7 @@ fn main() {
             let mut app = hub::ui::HubApp::new(&cc.egui_ctx, lib);
             app.use_for_live(None, vec![]);
             app.wake();
+            if std::env::var_os("TWIN_MODEL").is_some() { app.show_model() }
             let now = Instant::now();
             Ok(Box::new(Talk { app, args, step: 0, since: now, was: "asleep", frames: 0, slow: 0.0, last: now, shot: false }))
         })).unwrap();
@@ -137,7 +160,11 @@ fn main() {
     if args[2] == "hub" {
         let options = eframe::NativeOptions { renderer: eframe::Renderer::Glow, viewport: egui::ViewportBuilder::default().with_inner_size([1320.0, 860.0]), ..Default::default() };
         let lib = hub::library::Library::open(args[0].as_ref()).unwrap();
-        eframe::run_native("twin_shot", options, Box::new(move |cc| Ok(Box::new(Window(hub::ui::HubApp::new(&cc.egui_ctx, lib), 0, args[1].clone().into()))))).unwrap();
+        eframe::run_native("twin_shot", options, Box::new(move |cc| {
+            let mut app = hub::ui::HubApp::new(&cc.egui_ctx, lib);
+            if std::env::var_os("TWIN_MODEL").is_some() { app.show_model() }
+            Ok(Box::new(Window(app, 0, args[1].clone().into())))
+        })).unwrap();
         return;
     }
     eframe::run_native("twin_shot", eframe::NativeOptions { renderer: eframe::Renderer::Glow, viewport: egui::ViewportBuilder::default().with_inner_size([320.0, 200.0]), ..Default::default() }, Box::new(|_| Ok(Box::new(App(args))))).unwrap();
