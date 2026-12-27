@@ -1,0 +1,89 @@
+// One practice game of Dropper: start somewhere, play until the drop ends, be told how it went.
+import { start } from "./load.mjs";
+import { controls } from "./quiet.mjs";
+import { dice } from "./page.mjs";
+import { Dropper, SENSES, ACTIONS, EVERY } from "../play/dropper.mjs";
+import { Viewers } from "../play/viewers.mjs";
+
+const FRAME = 1 / 60, FRAMES = Math.round(EVERY / FRAME);
+export { SENSES, ACTIONS };
+/** How often each kind of crowd turns up in practice. The hard ones come most, because that is where it still fails. */
+const MIX = [["none", 0.05], ["normal", 0.15], ["busy", 0.2], ["raid", 0.3], ["storm", 0.3]];
+/** How each level has been going, shared by the games in this process. Levels it fails come up more often. */
+const going = new Float32Array(100).fill(0.5);
+/** What came out of a try, beside the reward. */
+export const EXTRA = ["ended", "won", "passed", "clean", "level", "seconds", "jolt"];
+/** The one that says how good a try was. Training keeps the player that does best on it. */
+export const SCORE = "won";
+
+function pickCrowd(random) {
+  let at = random();
+  for (const [name, share] of MIX) if ((at -= share) <= 0) return name;
+  return "storm";
+}
+function pickLevel(random) {
+  for (;;) { const l = Math.floor(random() * going.length); if (random() < 1.05 - going[l]) return l; }
+}
+
+export class Practice {
+  constructor(seed, { crowd = "mixed", place = 0.6 } = {}) {
+    this.random = dice(seed ^ 0x5bd1e995);
+    Object.assign(this, start("dropper", { seed }));
+    this.me = new Dropper(this.tap, controls(this.page));
+    this.crowd = crowd;
+    this.share = place;
+    this.extra = new Float32Array(EXTRA.length);
+    this.me.rest();
+    this.begin();
+  }
+  /** `level` and `crowd` can be fixed for a test. Practice picks them, and often starts part of the way down. */
+  begin({ level, crowd, place } = {}) {
+    const { tap, random } = this;
+    tap.calm();
+    this.level = level ?? pickLevel(random);
+    tap.go(this.level);
+    const kind = crowd ?? (this.crowd === "mixed" ? pickCrowd(random) : this.crowd);
+    this.viewers = new Viewers("dropper", { crowd: kind, random });
+    this.me.rest();
+    if (place ?? (level === undefined && random() < this.share)) {
+      const out = Math.sqrt(random()) * 9, turn = random() * 2 * Math.PI;
+      tap.place(Math.floor(random() * (tap.plan.layers.length - 1)), Math.cos(turn) * out, Math.sin(turn) * out);
+    }
+    this.extra.fill(0);
+    this.settle();
+  }
+  /** Runs the parts where there is nothing to decide: the countdown before a drop, or a paused game. */
+  settle() { for (let n = 0; this.tap.mode !== "falling" && n < 4000; n++) this.frame(); }
+  frame() {
+    // Trolls like to strike when the drop is going well.
+    for (const g of this.viewers.wait(FRAME, this.tap.me.next / this.tap.plan.layers.length)) this.tap.gift(g);
+    this.me.frame(FRAME);
+    this.page.refresh(1000 * FRAME);
+  }
+  step(action) {
+    const { tap, me, extra } = this;
+    const level = tap.level, body = tap.me, old = [me.hand.want[0], me.hand.want[1]];
+    me.act(action);
+    let reward = 0, passed = 0;
+    for (let f = 0; f < FRAMES; f++) {
+      const was = body.next;
+      this.frame();
+      if (tap.me === body && body.next > was) {
+        passed += body.next - was;
+        // A clean pass keeps the whole body inside the gap. Clipping the edge is allowed, but looks like luck.
+        if (body.next === was + 1 && tap.passes(tap.plan.layers[was], body.x, body.z, body.ot)) { reward += 0.25; extra[3]++; }
+      }
+      if (tap.mode !== "falling" || tap.me !== body) break;
+    }
+    const jolt = Math.hypot(me.hand.want[0] - old[0], me.hand.want[1] - old[1]);
+    reward += passed - 0.12 * jolt * jolt - 0.01 * Math.hypot(me.hand.want[0], me.hand.want[1]);
+    extra[2] += passed; extra[4] = level + 1; extra[5] += EVERY; extra[6] += jolt;
+    let ended = 0;
+    if (tap.mode === "dead") { reward -= 4; ended = 1; }
+    else if (tap.mode === "won") { reward += 3; ended = 1; extra[1] = 1; }
+    else if (tap.mode !== "falling" || tap.me !== body) this.settle(); // a viewer moved it to another level
+    extra[0] = ended;
+    if (ended) going[tap.level] += 0.03 * (extra[1] - going[tap.level]);
+    return { reward, ended };
+  }
+}

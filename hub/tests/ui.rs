@@ -1,0 +1,428 @@
+//! Clicks through the real window without opening one. Set HUB_SHOTS to a folder to also save pictures.
+use egui_kittest::{Harness, kittest::Queryable};
+use hub::chat::{BUNDLED, ChatBank, ChatEvent, Planner, Turn};
+use hub::library::{Library, LineInfo};
+use hub::model::*;
+use hub::session::{Input, Session};
+use hub::audio::Speaker;
+use hub::ui::{HubApp, Tab};
+use hub::voice::Voice;
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+struct FakeMic(Rc<Cell<bool>>);
+
+impl Input for FakeMic {
+    fn sample_rate(&self) -> u32 { 48_000 }
+    fn level(&self) -> f32 { 0.25 }
+    fn seconds(&self) -> f32 { 754.0 }
+    fn error(&self) -> Option<String> { None }
+    fn begin_take(&self) { self.0.set(true) }
+    fn end_take(&self) -> Option<Vec<f32>> { self.0.take().then(|| tone(4.2)) }
+    fn take_seconds(&self) -> Option<f32> { self.0.get().then_some(4.2) }
+    fn stop(self: Box<Self>) -> anyhow::Result<()> { Ok(()) }
+}
+
+fn tone(seconds: f32) -> Vec<f32> {
+    (0..(48_000.0 * seconds) as usize)
+        .map(|i| if i % 24_000 < 18_000 { (i as f32 * 0.05).sin() * 0.3 } else { 0.0 }).collect()
+}
+
+fn photo(dir: &Path, n: u32) -> PathBuf {
+    let path = dir.join(format!("IMG_{n:04}.jpg"));
+    let (w, h) = if n % 3 == 0 { (800, 500) } else { (500, 800) };
+    image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x * 255 / w) as u8, (n * 37 % 255) as u8, (y * 255 / h) as u8]))
+        .save(&path).unwrap();
+    path
+}
+
+fn sample_library(dir: &Path) -> Library {
+    let mut lib = Library::open(&dir.join("data")).unwrap();
+    let hoodie = lib.add_group(GroupKind::Other, "Black hoodie", Targets { photos: 12, videos: 1, ..Default::default() }).unwrap();
+    lib.add_group(GroupKind::Other, "Suit", Targets { photos: 12, videos: 1, ..Default::default() }).unwrap();
+    let photos: Vec<PathBuf> = (0..7).map(|n| photo(dir, n)).collect();
+    assert_eq!(lib.import_files(&photos, &[hoodie]).added.len(), 7);
+    for (i, (mood, reaction, message, text)) in [
+        ("hype", Reaction::Gift, "sent a Galaxy", "No way! A galaxy? You are insane, thank you so much!"),
+        ("hype", Reaction::GameGood, "You won with one second left", ""),
+        ("chill", Reaction::Normal, "coffee or energy drinks", "Coffee. Always coffee."),
+        ("annoyed", Reaction::Troll, "skill issue", ""),
+    ].into_iter().enumerate() {
+        let id = lib.add_line(&tone(3.0 + i as f32), 48_000, LineInfo {
+            groups: vec![mood_group_id(mood), reaction.group_id()],
+            chat_user: "lunaa".into(),
+            chat_message: message.into(),
+            warnings: if i == 1 { vec!["Background noise between words.".into()] } else { vec![] },
+            ..Default::default()
+        }).unwrap();
+        lib.set_text(&id, text, false).unwrap();
+    }
+    lib
+}
+
+fn app(dir: &Path) -> Harness<'static, HubApp> {
+    let lib = sample_library(dir);
+    let mut h = Harness::builder().with_size([1320.0, 860.0]).wgpu()
+        .build_eframe(move |cc| HubApp::new(&cc.egui_ctx, lib));
+    h.state_mut().use_for_live(None, vec![speaker("Headphones (USB)", true)]);
+    h.run_steps(3);
+    h
+}
+
+fn start_fake_session(h: &mut Harness<'static, HubApp>) {
+    let app = h.state_mut();
+    let planner = Planner::new(ChatBank::parse(BUNDLED).unwrap(), &app.lib, 42);
+    app.session = Some(Session::new("test".into(), Box::new(FakeMic(Default::default())), planner, &app.lib));
+    let s = app.session.as_mut().unwrap();
+    s.set_mood("hype");
+    s.turn = Turn::new(vec![event("frostbyte", "sent a Galaxy", Reaction::Gift)]);
+    h.run_steps(3);
+}
+
+fn event(user: &str, text: &str, reaction: Reaction) -> ChatEvent {
+    ChatEvent { user: user.into(), text: text.into(), reaction }
+}
+
+/// Scrolls to something if needed, then clicks it, as a person would.
+fn click(h: &mut Harness<'static, HubApp>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(8);
+    h.get_by_label(label).click();
+    h.run_steps(3);
+}
+
+fn shot(h: &mut Harness<'static, HubApp>, name: &str) {
+    let Ok(dir) = std::env::var("HUB_SHOTS") else { return };
+    // Previews are made in the background.
+    for _ in 0..20 {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        h.run_steps(1);
+    }
+    h.render().unwrap().save(Path::new(&dir).join(format!("{name}.png"))).unwrap();
+}
+
+#[test]
+fn collect_records_answers_with_the_keyboard() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Collect");
+    shot(&mut h, "collect-start");
+    start_fake_session(&mut h);
+    let before = h.state().lib.items().count();
+
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    assert!(h.state().session.as_ref().unwrap().is_answering());
+    shot(&mut h, "collect-recording");
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    assert_eq!(h.state().lib.items().count(), before + 1);
+    assert!(h.query_by_label("Sounds clean").is_some());
+    shot(&mut h, "collect-saved");
+
+    h.key_press(egui::Key::Num4);
+    h.run_steps(2);
+    assert_eq!(h.state().session.as_ref().unwrap().scene.mood, "annoyed");
+
+    h.key_press(egui::Key::R);
+    h.run_steps(2);
+    assert_eq!(h.state().session.as_ref().unwrap().scene.mood, "hype");
+    assert_eq!(h.state().lib.items().filter(|i| i.status == Status::Rejected).count(), 1);
+
+    h.state_mut().session.as_mut().unwrap().turn = Turn {
+        mood: Some("shocked".into()),
+        ..Turn::new(vec![event("mia.plays", "reset the entire game", Reaction::GameBad)])
+    };
+    h.run_steps(2);
+    shot(&mut h, "collect-game");
+
+    // Of three messages, one is answered and the other two are remembered.
+    h.state_mut().session.as_mut().unwrap().turn = Turn::new(vec![
+        event("mia.plays", "whats a hill you will die on", Reaction::Opinion),
+        event("cloudnine", "whats the plan for today", Reaction::Normal),
+        event("bri.ann", "are microtransactions ruining games", Reaction::Opinion),
+    ]);
+    h.run_steps(2);
+    shot(&mut h, "collect-choose");
+    h.key_press(egui::Key::W);
+    h.run_steps(2);
+    assert!(h.state().session.as_ref().unwrap().is_answering());
+    // The session goes on while another tab is open.
+    h.state_mut().tab = Tab::Checklist;
+    h.run_steps(2);
+    h.state_mut().tab = Tab::Collect;
+    h.run_steps(2);
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    let id = h.state().session.as_ref().unwrap().last.as_ref().unwrap().item_id.clone();
+    let line = h.state().lib.item(&id).unwrap().line.clone().unwrap();
+    assert_eq!((line.chat_message.as_str(), line.passed_over.len()), ("whats the plan for today", 2));
+
+    h.get_by_label("End session").click();
+    h.run_steps(2);
+    assert!(h.state().session.is_none());
+}
+
+/// Presses a button that may be outside the visible part.
+fn press(h: &mut Harness<'static, HubApp>, role: egui::accesskit::Role, label: &str) {
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run_steps(8);
+    h.get_by_role_and_label(role, label).click();
+    h.run_steps(3);
+}
+
+#[test]
+fn the_checklist_leads_to_what_is_missing_and_counts_by_itself() {
+    use egui::accesskit::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    assert_eq!(h.state().tab, Tab::Checklist);
+    // The sample has four answers, so the mic test is done and part 1 is next.
+    h.get_by_label("Record part 1 of 3");
+    h.get_by_label("0:18 / 18:20");
+    h.get_by_label("0:07 / 7:00");
+    // The next step must not push the list out of sight.
+    assert!(h.get_by_role_and_label(Role::Button, "Hide Voice and personality").rect().top() < 330.0);
+    shot(&mut h, "checklist-voice");
+
+    // A new answer shows up without pressing anything.
+    let groups = vec![mood_group_id("hype"), Reaction::Normal.group_id()];
+    h.state_mut().lib.add_line(&tone(5.0), 48_000, LineInfo { groups, ..Default::default() }).unwrap();
+    h.run_steps(2);
+    h.get_by_label("0:12 / 7:00");
+
+    press(&mut h, Role::Button, "Hide Voice and personality");
+    press(&mut h, Role::Button, "Show Set up");
+    h.set_size(egui::vec2(1000.0, 640.0));
+    h.run_steps(4);
+    h.get_by_label("Microphone for OBS").scroll_to_me();
+    h.run_steps(8);
+    shot(&mut h, "checklist-small-window");
+    h.set_size(egui::vec2(1320.0, 860.0));
+    h.run_steps(4);
+
+    press(&mut h, Role::Button, "Show Voice and personality");
+    press(&mut h, Role::Button, "Listen");
+    assert_eq!(h.state().tab, Tab::Data);
+    let id = h.state().lib.items().find(|i| i.line.as_ref().is_some_and(|l| l.needs_listen())).unwrap().id.clone();
+    press(&mut h, Role::Button, &format!("Open line {id}"));
+    press(&mut h, Role::Button, "Sounds fine, keep it");
+    h.get_by_label("None left.");
+
+    click(&mut h, "Checklist");
+    press(&mut h, Role::Button, "Record");
+    assert_eq!(h.state().tab, Tab::Collect);
+}
+
+#[test]
+fn a_new_group_can_be_made_and_filled() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Data");
+    assert_eq!(h.state().tab, Tab::Data);
+    shot(&mut h, "data-everything");
+
+    press(&mut h, egui::accesskit::Role::Button, "Show Your own groups");
+    press(&mut h, egui::accesskit::Role::Button, "New group");
+    h.get_by_label("Name").type_text("Red jacket");
+    h.run_steps(2);
+    shot(&mut h, "data-new-group");
+    h.get_by_label("Create").click();
+    h.run_steps(3);
+    let id = "other-red-jacket";
+    assert_eq!(h.state().lib.group(id).unwrap().name, "Red jacket");
+
+    let files = vec![photo(dir.path(), 50), photo(dir.path(), 51), dir.path().join("missing.jpg")];
+    h.state_mut().start_import(files, id);
+    h.run_steps(6);
+    assert_eq!(h.state().lib.counts(id).photos, 2);
+    assert!(h.query_by_label_contains("missing.jpg").is_some());
+}
+
+#[test]
+fn photos_and_lines_open_and_can_be_regrouped_and_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    h.state_mut().tab = Tab::Data;
+    h.run_steps(2);
+    press(&mut h, egui::accesskit::Role::Button, "Show Your own groups");
+    click(&mut h, "Open Black hoodie");
+    click(&mut h, "Open IMG_0003.jpg");
+    shot(&mut h, "data-group");
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Groups").click();
+    h.run_steps(3);
+    // The list on the left has a Suit too, so take the one in the menu.
+    h.get_all_by_label("Suit").last().unwrap().click();
+    h.run_steps(3);
+    assert_eq!(h.state().lib.counts("other-suit").photos, 1);
+    assert_eq!(h.state().lib.counts("other-black-hoodie").photos, 7);
+    h.get_by_label("Reject").click();
+    h.run_steps(2);
+    assert_eq!(h.state().lib.counts("other-black-hoodie").photos, 6);
+
+    h.state_mut().open_group("voice-hype");
+    h.run_steps(2);
+    let id = h.state().lib.items_in("voice-hype")[0].id.clone();
+    h.get_by_label(&format!("Open line {id}")).click();
+    h.run_steps(3);
+    assert!(h.query_by_label("What you said").is_some());
+    shot(&mut h, "data-lines");
+}
+
+/// Stands in for the voice: "speaks" at once and makes no sound.
+fn silent_voice(dir: &Path) -> Voice {
+    let code = "import sys,json\nprint(json.dumps({'ready':True}),flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n if 'id' in r: print(json.dumps({'id':r['id'],'done':True,'first':0.02,'seconds':3.4}),flush=True)";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    Voice::start_with(cmd, dir.join("voice.log")).unwrap()
+}
+
+fn speaker(name: &str, is_default: bool) -> Speaker {
+    Speaker { id: name.into(), name: name.into(), is_default }
+}
+
+#[test]
+fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    h.state_mut().use_for_live(None, vec![speaker("Headphones (USB)", true)]);
+    click(&mut h, "Live");
+    h.get_by_label("Not set up yet");
+    shot(&mut h, "live-no-cable");
+
+    // A trained voice shows up by itself and is picked first.
+    std::fs::create_dir_all(dir.path().join("data/voices")).unwrap();
+    std::fs::write(dir.path().join("data/voices/My voice 1.gguf"), "x").unwrap();
+    h.state_mut().look_for_voices();
+    h.run_steps(2);
+    use egui::accesskit::Role;
+    h.get_by_role_and_label(Role::ComboBox, "Voice");
+    h.get_by_value("My voice 1");
+    h.get_by_label("Talk faster").click();
+    h.run_steps(2);
+    assert!(std::fs::read_to_string(dir.path().join("data/settings.json")).unwrap().contains("\"fast_voice\": true"));
+    h.get_by_label("Talk faster").click();
+    h.run_steps(2);
+    shot(&mut h, "live-trained");
+
+    h.state_mut().use_for_live(Some(silent_voice(dir.path())), vec![
+        speaker("Headphones (USB)", true),
+        speaker("CABLE Input (VB-Audio Virtual Cable)", false),
+    ]);
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+        if h.query_by_label("Ready").is_some() { break; }
+    }
+    h.get_by_label("CABLE Output");
+    h.get_by_label("Line").click();
+    h.run_steps(2);
+    h.get_by_label("Line").type_text("No way, a galaxy?");
+    h.run_steps(2);
+    click(&mut h, "Hype");
+    click(&mut h, "Speak");
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+        if h.query_by_label("3.4 s long, first sound after 0.02 s").is_some() { break; }
+    }
+    h.get_by_label("3.4 s long, first sound after 0.02 s");
+    shot(&mut h, "live-spoken");
+}
+
+#[test]
+fn luro_reacts_to_the_fake_chat_and_the_voice_says_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    h.state_mut().use_for_live(Some(silent_voice(dir.path())), vec![speaker("Headphones (USB)", true)]);
+    click(&mut h, "Live");
+    h.get_by_label("Start Luro");
+    let code = "import sys,json\nprint(json.dumps({'ready':True}),flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n print(json.dumps({'id':r['id'],'mood':'annoyed','speed':'fast','text':'Yo... Is that legal?'}),flush=True)";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    h.state_mut().use_for_reacting(Some(hub::brain::Brain::start_with(cmd, dir.path().join("luro.log")).unwrap()));
+    let until = |h: &mut Harness<'_, HubApp>, label: &str| {
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+            if h.query_by_label(label).is_some() { return; }
+        }
+        panic!("never saw {label}");
+    };
+    until(&mut h, "Ready");
+    until(&mut h, "Answer it");
+    click(&mut h, "Another one");
+    click(&mut h, "Answer it");
+    until(&mut h, "Yo... Is that legal?");
+    until(&mut h, "3.4 s long, first sound after 0.02 s");
+    shot(&mut h, "live-react");
+
+    // Without the voice the answer is only shown.
+    click(&mut h, "Turn voice off");
+    click(&mut h, "Answer it");
+    until(&mut h, "Start the voice to hear it");
+    click(&mut h, "Turn Luro off");
+    h.get_by_label("Start Luro");
+}
+
+#[test]
+fn a_new_voice_is_trained_and_compared_without_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    let data = dir.path().join("data");
+    h.get_by_label("Train").click();
+    h.run_steps(3);
+    h.get_by_label("Train My voice 1");
+    h.get_by_label("2 answers have no text yet and will be left out.");
+    assert!(h.query_by_label("Which one sounds more like you?").is_none());
+
+    let mut worker = std::process::Command::new("python");
+    worker.args(["-I", "-c", "import time;print('{\"share\":0.45,\"doing\":\"Learning your voice, round 6 of 12\",\"left\":410}',flush=True);time.sleep(60)"]);
+    let running = hub::train::Training::start_with(worker, "My voice 2", data.join("training.log")).unwrap();
+    h.state_mut().use_for_training(Some(running));
+    let start = std::time::Instant::now();
+    while h.query_by_label("about 7 min left").is_none() && start.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run_steps(1);
+    }
+    h.get_by_label("Learning your voice, round 6 of 12");
+    shot(&mut h, "train-running");
+    h.get_by_label("Stop training").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Stop training").is_none());
+
+    let made = data.join("voices/made/My voice 2");
+    std::fs::create_dir_all(&made).unwrap();
+    let takes = serde_json::json!({ "My voice 1B": "a.wav", "My voice 2": "b.wav" });
+    let line = |mood: &str, text: &str, real: Option<&str>| serde_json::json!({ "mood": mood, "text": text, "real": real, "takes": takes,
+        "beside": if real.is_some() { serde_json::json!({ "My voice 1B": { "speed": 0.11, "pitch": 2.0 }, "My voice 2": { "speed": -0.02, "pitch": 0.3 } }) } else { serde_json::json!({}) } });
+    std::fs::write(made.join("compare.json"), serde_json::json!({
+        "voices": { "My voice 1B": { "all": 0.88, "voice": 0.95, "range": 0.71, "melody": 0.93, "energy": 0.9, "pace": 0.85, "pauses": 0.31, "words": 0.97 },
+                    "My voice 2": { "all": 0.93, "voice": 0.98, "range": 0.86, "melody": 0.95, "energy": 0.91, "pace": 0.88, "pauses": 0.62, "words": 0.99 } },
+        "cosine": { "you": 0.86, "somebody else": 0.2, "My voice 1B": 0.83, "My voice 2": 0.85 },
+        "give": { "voice": 0.05, "range": 0.09, "melody": 0.1, "energy": 0.08 },
+        "lines": [line("hype", "Let's go! We actually did it!", None), line("chill", "Honestly, it depends on the game.", None),
+                  line("annoyed", "Mods, ban that guy.", Some("c.wav"))] }).to_string()).unwrap();
+    h.state_mut().use_for_training(None);
+    h.run_steps(3);
+    assert!(h.query_by_label("My voice 1B").is_none(), "the names must stay hidden");
+    h.get_by_label("Play the real you");
+    for line in 1..=3 {
+        h.get_by_label(&format!("Line {line}: the first is more like me")).click();
+        h.run_steps(2);
+    }
+    h.get_by_label("Line 2: the second is more like me").click();
+    h.run_steps(2);
+    h.get_by_label("3 of 3 picked");
+    shot(&mut h, "train-compare");
+    h.get_by_label("Show the result").click();
+    h.run_steps(20);
+    assert!(std::fs::read_to_string(made.join("picks.json")).unwrap().contains("Mods, ban that guy."));
+    h.get_by_label("My voice 1B: 11% faster, 2 semitones higher than you");
+    h.get_by_label("Use My voice 2").click();
+    h.run_steps(3);
+    h.get_by_label("My voice 2 is in use");
+    shot(&mut h, "train-result");
+    assert!(std::fs::read_to_string(data.join("settings.json")).unwrap().contains("My voice 2"));
+}

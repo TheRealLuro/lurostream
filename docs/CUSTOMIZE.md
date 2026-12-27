@@ -1,0 +1,20 @@
+# Make it yours
+
+| To change | Where | Note |
+|---|---|---|
+| The chat messages you answer while recording | `data/chat.txt`, or **Edit chat messages** in the hub | Starts as a copy of `hub/assets/chat.txt`. Add what your viewers really say |
+| Moods, and how the voice acts them | `workers/moods.json`, `MOODS` in `workers/brain.py`, and `MOODS` and `MOOD_GUIDE` in `hub/src/model.rs` | Keep the names the same everywhere. A mood needs about 5 minutes of recording |
+| How many answers of each kind | `target_lines` in `hub/src/model.rs` | The Checklist follows |
+| How it should behave in chat | `RULES` in `workers/brain.py` | It copies the recordings more than the instructions |
+| What it must not say | `UNSAFE` in `workers/corpus.py`, and `brain.py` | Only politics and a few threats are handled. Add your own blocks in code, before anything is spoken |
+| Another language model | set `BRAIN_MODEL` to a `.gguf` file | Any chat model that llama.cpp runs. Then check `workers/wording_score.py` |
+| Another language | `workers/voice.py`, `voice_train.py`, `transcribe.py`, `voice_check.py`, `spoken.py` | Not tried. Qwen3-TTS speaks ten languages, but `spoken.py` (numbers as words) and `voice_check.py` are English only |
+| What counts as slow or fast talking | `SLOW` and `FAST` in `workers/timing.py` | Syllables a second. Set them so that about a quarter of your answers lie on either side |
+| Which comments get picked | `Settings` in `workers/picker.py` | Stream delay, how much gifts count, how often trolls get an answer |
+| The game | `games/lib/<name>.mjs` | See [TRAINING.md](TRAINING.md) |
+| How human a player moves | `Hand`, `Key` and `Notice` in `games/play/hand.mjs` | A higher `pace` is snappier. 0.25 s is a normal reaction |
+| What viewers can do | `EVENTS` in `games/play/viewers.mjs`, or your own list | See the starter game |
+| A smaller graphics card | `qwen-talker-1.7b-customvoice-Q4_K_M.gguf` and a smaller language model | For speaking. Training a voice needs 12 GB |
+
+Questions to ask somebody before you start: which part do they want, which game, is there a video card, whose voice is it and did they agree,
+will it be public, and what must it never say?

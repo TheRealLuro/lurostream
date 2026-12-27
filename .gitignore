@@ -1,0 +1,32 @@
+# Private: recordings, transcripts, profile, trained voices
+/data/
+/recordings/
+/private/
+/models/
+/checkpoints/
+
+# Downloaded programs
+/tools/
+
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.mp4
+*.mov
+*.safetensors
+*.gguf
+*.pt
+
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Build output
+target/
+*.exe
+/pictures/
+
+# Trained players are models: they stay on this PC. Make them with games/train.py.
+/games/players/

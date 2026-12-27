@@ -1,0 +1,51 @@
+# Games
+
+A harness that trains players for games, with four games in it: `starter` (tiny, no download) and three from Hype My Stream's local version:
+`dropper`, `strimmer` and `leaf-blower`. To add your own, read [docs/TRAINING.md](../docs/TRAINING.md).
+
+**Trained players are not included.** Train one first, and it lands in `games/players/`.
+
+## The starter game
+
+    node games/check.mjs starter
+    uv run --script games/train.py starter --minutes 1.5
+    node games/try.mjs starter
+
+## The three real games
+
+    node games/get.mjs                                                      # once: downloads the games and checks them
+    uv run --script games/train.py dropper --minutes 15
+    uv run --script games/train.py strimmer --minutes 20 --each 16
+    node games/try.mjs dropper games/players/dropper.json random --crowd storm
+    node games/watch.mjs dropper --crowd normal                             # watch the player in the real game
+
+`--crowd` is none, quiet, normal, busy, raid or storm: a donation about every 20, 8, 3, 1.2 or 0.9 seconds. Storm is
+the worst case, nearly all trolls with large gifts. `--skip "Restart Game,Reset Timer"` leaves events out. H hides the
+panel. While it runs, http://127.0.0.1:7410/_facts has every number, and
+http://127.0.0.1:7410/gift?giftName=Push&username=someone sends an event. Only this PC can reach it.
+
+What each event does, and what a player should do about it, is in [EVENTS.md](EVENTS.md). How good our players got is in
+[HANDOFF.md](../HANDOFF.md). In short: Dropper and Strimmer learn well, Leaf Blower does not yet.
+
+## How it works
+
+| | |
+|---|---|
+| `lib/<game>.mjs` | The practice game: starting a try, the reward, the score. This is what the trainer talks to |
+| `play/<game>.mjs` | Turns the game into numbers. `facts()` has everything by name: position, rotation on each axis, speed, steps, points, dangers, events and their seconds left. `sense()` is the part the player sees |
+| `play/hand.mjs` | Why it moves like a person: a hand with weight, keys that stay down for a moment, 0.25 s to notice a surprise |
+| `play/viewers.mjs` | The pretend crowd, with the app's own gifts and limits |
+| `play/brain.mjs` | Runs a trained player |
+| `lib/load.mjs`, `lib/page.mjs`, `taps/` | Run the game's own script with the drawing taken out, a stand-in for the browser, and readable names for the game's inner values |
+| `serve.mjs`, `train.py` | Many games at once, and the trainer (PPO) that learns from them |
+| `watch.mjs`, `watch/` | The same player in the real game on screen, with ordinary mouse and key events |
+
+## Checking
+
+    node --test games/tests/harness.test.mjs games/tests/play.test.mjs           # the harness, the smooth hand, the crowd
+    node --test games/tests/events.test.mjs                                      # all 97 events, against the real games
+    node --test games/tests/same.test.mjs games/tests/same-walk.test.mjs         # on screen = drawing off. Needs trained players
+    node games/score.mjs player storm                                            # Dropper on every level, and how smoothly it moves
+    node games/marathon.mjs storm games/players/dropper.json 1 "Restart Game,Reset Timer"     # Dropper from level 1 to 100
+
+The game files are not in git: the code is MIT, but the artwork keeps its owners' terms.
