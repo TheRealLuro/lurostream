@@ -35,6 +35,7 @@ ANCHORS = ROOT / "models/voice-anchors"
 ME = "me"
 RANK, ALPHA, LR, SPEAKER_LR, BATCH = 16, 32, 2.5e-5, 4e-4, 8
 LONGEST = 360  # frames, 28.8 seconds
+SPEEDS = {"": "", "slow": " Talking slowly.", "fast": " Talking fast."}  # the same words as in voice.py
 STOP = 5  # how much more the end of a line counts than any other moment, so the voice learns not to go on after it
 
 
@@ -121,7 +122,7 @@ def main(folder, epochs=24, save_every=6):
         codes = r["codes"].to(dev).long()
         n = len(codes)
         with torch.amp.autocast("cuda", dtype=half):
-            before, pad = prompt(r["text"], instruct, r["speaker"])
+            before, pad = prompt(r.get("said") or r["text"], instruct, r["speaker"])
             p = before.shape[1]
             heard = pad.expand(-1, n, -1) + sound(codes[:, 0]).unsqueeze(0)
             finer = talker.code_predictor.get_input_embeddings()
@@ -142,7 +143,7 @@ def main(folder, epochs=24, save_every=6):
     def check():
         for d in drops:
             d.eval()
-        both = [loss_of(r, moods[r["mood"]]) for r in test]
+        both = [loss_of(r, moods[r["mood"]] + SPEEDS[r.get("speed", "")]) for r in test]
         for d in drops:
             d.train()
         # The third number is how sure the voice is that the line is over when it is over, from 0 to 1.
@@ -159,8 +160,8 @@ def main(folder, epochs=24, save_every=6):
         seen, stock = [], []
         for i, r in enumerate(train, 1):
             # Sometimes without the instruction, so the voice also holds when there is none.
-            bare = r["speaker"] == ME and random.random() < 0.10
-            coarse, fine, stop, n = loss_of(r, "" if bare else moods[r["mood"]])
+            bare = r["speaker"] == ME and random.random() < 0.10  # and sometimes without the speed: then it is the usual one
+            coarse, fine, stop, n = loss_of(r, "" if bare else moods[r["mood"]] + (SPEEDS[r.get("speed", "")] if random.random() < 0.8 else ""))
             ((coarse + (STOP - 1) * stop / (n + 1) + 0.5 * fine) / BATCH).backward()
             (seen if r["speaker"] == ME else stock).append((coarse.item(), fine.item()))
             if i % BATCH == 0 or i == len(train):

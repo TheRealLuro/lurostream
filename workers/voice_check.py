@@ -10,12 +10,14 @@
 # [tool.uv.sources]
 # torch = { index = "pytorch" }
 # ///
-"""Finds clips whose text does not match the sound, and keeps them out of training. A voice that learns from text with missing
-last words learns to go on talking after the line.
+"""Compares the text of every clip with its sound.
+
+Clips whose text does not match stay out of training. A voice that learns from text with missing last words learns to go on
+talking after the line. The others get "said", the text with "..." where the owner really pauses, and "speed" (see timing.py).
 
 Listens with a second, literal speech model (NVIDIA Parakeet CTC, CC-BY-4.0), which writes every sound and does not tidy up.
 Usage: uv run --script workers/voice_check.py <folder made by voice_clips.py>
-Adds "skip" with the reason to clips.json. Everything runs on this PC.
+Adds "skip" with the reason, or "said" and "speed", to clips.json. Everything runs on this PC.
 """
 import difflib
 import json
@@ -24,8 +26,8 @@ import sys
 from pathlib import Path
 
 from spoken import spoken
+from timing import listener, mark, speed, talking
 
-MODEL = "nvidia/parakeet-ctc-0.6b"
 AGREE = 0.70  # share of letters that must match; slang and laughs never reach 1
 
 
@@ -51,26 +53,25 @@ def problem(text, heard):
 def main(folder):
     import soundfile as sf
     import soxr
-    import torch
-    from transformers import AutoModelForCTC, AutoProcessor
 
     sys.stdout.reconfigure(encoding="utf-8")
     folder = Path(folder)
     clips = json.loads((folder / "clips.json").read_text(encoding="utf-8"))
-    device = "cuda:0" if torch.cuda.is_available() else "cpu"
-    processor = AutoProcessor.from_pretrained(MODEL)
-    model = AutoModelForCTC.from_pretrained(MODEL, dtype=torch.float32).to(device).eval()
+    listen = listener()
     for c in clips:
         x, rate = sf.read(folder / c["audio"], dtype="float32")
-        inputs = processor(soxr.resample(x, rate, 16000), sampling_rate=16000, return_tensors="pt").to(device)
-        with torch.no_grad():
-            c["heard"] = processor.batch_decode(model.generate(**inputs), skip_special_tokens=True)[0]
-        c.pop("skip", None)
-        if why := problem(c["text"], c["heard"]):
+        c["heard"], found = listen(soxr.resample(x, rate, 16000), c["text"])
+        for old in ("skip", "said", "speed"):
+            c.pop(old, None)
+        if why := problem(c["text"], c["heard"]) or (None if found else "too short for its text"):
             c["skip"] = why
             print(f"left out {c['id']}: {why} | text: {c['text'][-60:]}")
+            continue
+        c["pauses"] = [round(p, 2) for p in found[0]]
+        c["said"] = spoken(mark(c["text"], found[0]))
+        c["speed"] = speed(talking(c["text"], *found))
     (folder / "clips.json").write_text(json.dumps(clips, indent=1, ensure_ascii=False), encoding="utf-8")
-    print(sum("skip" in c for c in clips), "of", len(clips), "left out")
+    print(sum("skip" in c for c in clips), "of", len(clips), "left out;", sum(c.get("said", "").count("...") for c in clips), "pauses marked")
 
 
 if __name__ == "__main__":

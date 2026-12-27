@@ -4,7 +4,7 @@
 # ///
 """Speaks lines and sends the sound back while it is still being made. Needs about 3.4 GB of graphics memory.
 
-Reads one JSON request per line: {"id": 1, "text": "...", "mood": "hype", "fast": true} or {"stop": true}, which drops everything
+Reads one JSON request per line: {"id": 1, "text": "...", "mood": "hype", "speed": "fast"} or {"stop": true}, which drops everything
 that is being said or waiting.
 Writes one JSON answer per line: {"ready": true}, then per line {"id", "rate", "pcm"} pieces (16-bit mono, base64) and
 {"id", "done": true, "first", "seconds"}, or {"id", "error"}.
@@ -19,6 +19,7 @@ import threading
 import time
 from pathlib import Path
 
+from pacing import Pacer, Tempo, parts
 from spoken import spoken
 
 # Whatever the engine prints goes to the log, so it cannot break the answers.
@@ -27,8 +28,11 @@ os.dup2(2, 1)
 sys.stdin.reconfigure(encoding="utf-8")
 
 
-# The first trained voice talks about a fifth slower than its owner. This brings it back without changing how it sounds.
-FAST = " Talking fast."
+# The same words as in training.
+SPEEDS = {"slow": " Talking slowly.", "fast": " Talking fast."}
+# Spoken in parts, a voice talks slower than usual. One step faster and a slight speed-up of the sound make up for that.
+IN_PARTS = {"slow": "", "normal": SPEEDS["fast"], "fast": SPEEDS["fast"]}
+SPEED_UP = 1.1
 
 
 def send(**message):
@@ -40,6 +44,25 @@ def longest(text):
     """The most sound pieces (12.5 a second) a line may take: about twice what slow speech needs. A voice that was trained
     too long can go on talking nonsense after the line, and this cuts it off."""
     return min(600, 60 + 2 * len(text))
+
+
+def paced(tts, text, voice, mood, speed, cancel):
+    """Speaks the text with a real pause at every "..."."""
+    split = parts(text)
+    if len(split) < 2:
+        text = " ".join(split) or text
+        yield from tts.stream(text=text, speaker=voice, instruct=mood + SPEEDS.get(speed, ""), max_new_tokens=longest(text), cancel_event=cancel)
+        return
+    pacer = tempo = None
+    for part in split:
+        if cancel.is_set():
+            return
+        for piece, rate in tts.stream(text=part, speaker=voice, instruct=mood + IN_PARTS[speed], max_new_tokens=longest(part), cancel_event=cancel):
+            pacer, tempo = pacer or Pacer(rate), tempo or Tempo(rate, SPEED_UP)
+            if len(piece := tempo.feed(pacer.feed(piece))):
+                yield piece, rate
+        if pacer and len(end := tempo.feed(pacer.part_done(), last=part is split[-1])):
+            yield end, rate
 
 
 def main(talker, tokenizer, voice):
@@ -73,8 +96,7 @@ def main(talker, tokenizer, voice):
         id, start, first, made = request["id"], time.perf_counter(), None, 0.0
         text = spoken(request["text"])
         try:
-            for piece, rate in tts.stream(text=text, speaker=voice, instruct=moods[request["mood"]] + (FAST if request.get("fast") else ""),
-                                          max_new_tokens=longest(text), cancel_event=cancel):
+            for piece, rate in paced(tts, text, voice, moods[request["mood"]], request.get("speed", "normal"), cancel):
                 if cancel.is_set():
                     break
                 first = first or time.perf_counter() - start

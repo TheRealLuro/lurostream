@@ -5,7 +5,7 @@
 """Speaks the same lines with several versions of a voice, for listening to and for voice_score.py.
 
 Half of the lines are new, the other half are the owner's own answers that were kept out of training. Those are spoken several
-times, because one take says little about how a voice usually sounds.
+times, because one take says little about how a voice usually sounds, with a "..." where the owner paused. "+fast" is "Talk faster".
 Usage: uv run --script workers/voice_try.py <folder made by voice_clips.py> [--takes N] <name=file.gguf:speaker[+fast]> [...]
 Writes <folder>/listen/<name>/*.wav and <folder>/compare.json, which the hub shows.
 """
@@ -29,7 +29,7 @@ LINES = [
 ]
 
 
-def speak(gguf, speaker, lines, out, fast):
+def speak(gguf, speaker, lines, out):
     import numpy as np
     import soundfile as sf
 
@@ -38,8 +38,8 @@ def speak(gguf, speaker, lines, out, fast):
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
     assert json.loads(p.stdout.readline() or "{}").get("ready"), f"{gguf} did not start"
     files = []
-    for n, (mood, text) in enumerate(lines):
-        p.stdin.write(json.dumps({"id": n, "text": text, "mood": mood, "fast": fast}) + "\n")
+    for n, (mood, text, speed) in enumerate(lines):
+        p.stdin.write(json.dumps({"id": n, "text": text, "mood": mood, "speed": speed}) + "\n")
         p.stdin.flush()
         pcm = b""
         while "done" not in (m := json.loads(p.stdout.readline())):
@@ -60,7 +60,7 @@ def main(folder, *versions):
         del versions[at:at + 2]
     clips = json.loads((folder / "clips.json").read_text(encoding="utf-8"))
     lines = [{"mood": mood, "text": text, "real": None} for mood, text in LINES]
-    lines += [{"mood": c["mood"], "text": c["text"], "real": c["audio"]} for c in clips if c["test"] and not c.get("skip")]
+    lines += [{"mood": c["mood"], "text": c["text"], "real": c["audio"], "said": c.get("said") or c["text"]} for c in clips if c["test"] and not c.get("skip")]
     jobs = lines + [line for line in lines if line["real"]] * (takes - 1)
     for line in lines:
         line["takes"], line["all"] = {}, {}
@@ -68,9 +68,10 @@ def main(folder, *versions):
     for v in versions:
         name, where = v.split("=", 1)
         gguf, speaker = where.rsplit(":", 1)
-        speaker, fast = speaker.removesuffix("+fast"), speaker.endswith("+fast")
+        speaker, *how = speaker.split("+")
         names.append(name)
-        files = speak(gguf, speaker, [(j["mood"], j["text"]) for j in jobs], folder / "listen" / name, fast)
+        said = [(j["mood"], j.get("said", j["text"]), "fast" if "fast" in how else "normal") for j in jobs]
+        files = speak(gguf, speaker, said, folder / "listen" / name)
         for line, file in zip(jobs, files):
             file = file.relative_to(folder).as_posix()
             line["takes"].setdefault(name, file)

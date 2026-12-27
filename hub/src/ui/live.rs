@@ -1,12 +1,15 @@
-//! The Live screen. For now: type a line, hear it, and send it to OBS as a microphone.
+//! The Live screen: Luro reacts to the fake chat in the owner's words and voice, or says a typed line. OBS hears it as a microphone.
 use super::{HubApp, pressed, theme};
 use crate::audio::{Speaker, VoiceOut, speakers};
-use crate::model::MOODS;
+use crate::brain::{self, Brain};
+use crate::chat::{ChatBank, ChatEvent, Planner};
+use crate::model::{MOODS, Reaction};
 use crate::voice::{Event, Voice, trained};
 use egui::{Key, RichText, ScrollArea, Ui, vec2};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+const THINKING: &str = "Thinking";
 const CABLE_PAGE: &str = "https://vb-audio.com/Cable/#DownloadCable";
 
 #[derive(Default)]
@@ -21,9 +24,15 @@ pub struct LiveState {
     text: String,
     mood: usize,
     said: Vec<Said>,
+    brain: Option<Brain>,
+    /// Draws from the same fake chat as Collect.
+    planner: Option<Planner>,
+    event: Option<ChatEvent>,
 }
 
 struct Said {
+    /// What it is a reaction to, when Luro wrote it.
+    to: Option<String>,
     text: String,
     mood: &'static str,
     result: String,
@@ -34,6 +43,11 @@ impl HubApp {
     pub fn use_for_live(&mut self, voice: Option<Voice>, speakers: Vec<Speaker>) {
         self.live.voice = voice;
         self.live.speakers = Some(speakers);
+    }
+
+    /// Tests use this to answer without a graphics card.
+    pub fn use_for_reacting(&mut self, brain: Option<Brain>) {
+        self.live.brain = brain;
     }
 
     /// Looks again for trained voices, after training has made one.
@@ -54,7 +68,11 @@ impl HubApp {
             });
         });
         egui::CentralPanel::default().frame(frame(theme::BG)).show(ui, |ui| {
-            ScrollArea::vertical().show(ui, |ui| self.say_section(ui));
+            ScrollArea::vertical().show(ui, |ui| {
+                self.react_section(ui);
+                ui.add_space(20.0);
+                self.say_section(ui);
+            });
         });
     }
 
@@ -151,9 +169,119 @@ impl HubApp {
         }
     }
 
+    fn next_event(&mut self) {
+        if self.live.planner.is_none() {
+            let bank = self.chat_file().and_then(|f| ChatBank::parse(&std::fs::read_to_string(f)?));
+            let Some(bank) = self.check(bank) else { return };
+            self.live.planner = Some(Planner::new(bank, &self.lib, chrono::Local::now().timestamp_millis() as u64));
+        }
+        self.live.event = self.live.planner.as_mut().map(|p| p.next_event(&self.lib));
+    }
+
+    fn react_section(&mut self, ui: &mut Ui) {
+        ui.heading("React like me");
+        ui.label(theme::muted("Something happens in the fake chat, and Luro answers it the way you answered things like it."));
+        ui.add_space(8.0);
+        if self.live.event.is_none() {
+            self.next_event();
+        }
+        theme::card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let Some(event) = &mut self.live.event else { return };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::small(event.reaction.name()));
+                ui.label(RichText::new(&event.user).color(theme::ACCENT));
+            });
+            let label = ui.label(theme::small("What happens. You can change it."));
+            ui.add(egui::TextEdit::singleline(&mut event.text).desired_width(f32::INFINITY).char_limit(200)).labelled_by(label.id);
+            ui.add_space(4.0);
+            ui.horizontal(|ui| match &self.live.brain {
+                None => {
+                    let training = self.train.running.is_some();
+                    if ui.add_enabled(!training, theme::primary("Start Luro")).on_disabled_hover_text("Wait until the training is done.").clicked() {
+                        let started = Brain::start(self.lib.dir(), self.lib.dir().join("luro.log"));
+                        self.live.brain = self.check(started);
+                    }
+                    ui.label(theme::small("Uses about 3.5 GB of graphics memory."));
+                }
+                Some(b) if !b.ready => {
+                    ui.spinner();
+                    ui.label("Luro is waking up");
+                    if ui.button("Cancel").clicked() {
+                        self.live.brain = None;
+                    }
+                }
+                Some(_) => {
+                    let busy = self.live.said.last().is_some_and(|s| s.result == THINKING);
+                    if ui.add_enabled(!busy, theme::primary("Answer it").min_size(vec2(120.0, 34.0))).clicked() {
+                        self.react();
+                    }
+                    if ui.add(egui::Button::new("Another one").min_size(vec2(0.0, 34.0))).clicked() {
+                        self.next_event();
+                    }
+                    if ui.add(egui::Button::new("Turn Luro off").min_size(vec2(0.0, 34.0))).clicked() {
+                        self.live.brain = None;
+                    }
+                }
+            });
+        });
+    }
+
+    fn react(&mut self) {
+        let (Some(event), Some(brain)) = (self.live.event.clone(), &mut self.live.brain) else { return };
+        let sent = brain.react(self.live.said.len() as u64, &event);
+        if self.check(sent).is_some() {
+            let to = match event.reaction {
+                Reaction::GameBad | Reaction::GameGood if event.user.is_empty() => event.text,
+                _ => format!("{}: {}", event.user, event.text),
+            };
+            self.live.said.push(Said { to: Some(to), text: String::new(), mood: MOODS[0], result: THINKING.into() });
+        }
+    }
+
+    pub(super) fn run_brain(&mut self, ctx: &egui::Context) {
+        let Some(brain) = &mut self.live.brain else { return };
+        for event in brain.poll() {
+            match event {
+                brain::Event::Ready => {}
+                brain::Event::Reply(r) => {
+                    let mood = MOODS.iter().copied().find(|m| *m == r.mood).unwrap_or(MOODS[0]);
+                    let Some(s) = self.live.said.get_mut(r.id as usize) else { continue };
+                    (s.text, s.mood) = (r.text.clone(), mood);
+                    let speed = if self.settings.fast_voice { "fast" } else { &r.speed };
+                    let sent = match &mut self.live.voice {
+                        Some(voice) if voice.ready => {
+                            s.result = "Speaking".into();
+                            voice.say(r.id, &r.text, mood, speed)
+                        }
+                        _ => {
+                            s.result = "Start the voice to hear it".into();
+                            Ok(())
+                        }
+                    };
+                    self.check(sent);
+                }
+                brain::Event::Failed { id, why } => {
+                    if let Some(s) = self.live.said.get_mut(id as usize) {
+                        s.result = format!("No answer. {why}");
+                    }
+                }
+                brain::Event::Crashed(why) => {
+                    self.live.brain = None;
+                    for s in self.live.said.iter_mut().filter(|s| s.result == THINKING) {
+                        s.result = "No answer".into();
+                    }
+                    self.check::<()>(Err(anyhow::anyhow!("Luro stopped. {why}")));
+                    return;
+                }
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(if self.live.brain.as_ref().is_some_and(|b| b.ready) { 50 } else { 200 }));
+    }
+
     fn say_section(&mut self, ui: &mut Ui) {
-        ui.heading("Try the voice");
-        ui.label(theme::muted("Type a line and pick a mood. Your twin will read the chat by itself here once Luro is connected."));
+        ui.heading("Say a line");
+        ui.label(theme::muted("Type a line and pick a mood. Write ... where it should pause."));
         ui.add_space(8.0);
         let ready = self.live.voice.as_ref().is_some_and(|v| v.ready);
         theme::card(ui).show(ui, |ui| {
@@ -186,8 +314,13 @@ impl HubApp {
         ui.add_space(10.0);
         for s in self.live.said.iter().rev().take(20) {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(theme::title_case(s.mood)).color(theme::ACCENT));
-                ui.label(&s.text);
+                if let Some(to) = &s.to {
+                    ui.label(theme::muted(to));
+                }
+                if !s.text.is_empty() {
+                    ui.label(RichText::new(theme::title_case(s.mood)).color(theme::ACCENT));
+                    ui.label(&s.text);
+                }
                 ui.label(theme::small(&s.result));
             });
         }
@@ -203,9 +336,9 @@ impl HubApp {
         let text = self.live.text.trim().to_owned();
         let id = self.live.said.len() as u64;
         let Some(voice) = &mut self.live.voice else { return };
-        let sent = voice.say(id, &text, mood, self.settings.fast_voice);
+        let sent = voice.say(id, &text, mood, if self.settings.fast_voice { "fast" } else { "normal" });
         if self.check(sent).is_some() {
-            self.live.said.push(Said { text, mood, result: "Speaking".into() });
+            self.live.said.push(Said { to: None, text, mood, result: "Speaking".into() });
         }
     }
 

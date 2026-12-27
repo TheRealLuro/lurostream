@@ -61,7 +61,11 @@ That leaves about 3.6 GB for the avatar and a game. The hub never trains and run
 
 - Runs in `llama-server`, thinking off, text only (no image/audio projector in stage 1).
 - Output is forced into a fixed JSON shape, so the mood tag is always valid without training Luro to write it.
-- Personality starts as a profile plus the most similar real replies from the recordings. A Luro LoRA is trained
+- Personality comes from the owner's own answers (`corpus.py`, 136 of 138; two unsafe jokes are left out). `brain.py` gives Luro 40
+  fixed answers plus the 8 given in the most similar situations, and retries a reply that copies more than 8 words in a row.
+  `wording_score.py` scores the wording on 48 situations Luro has not seen: 0 is plain Luro, 1 is the owner. It reached 0.77
+  (words 0.42, phrases 0.72, flow 0.93, opening 1.00), measured before the last fix against copying. A whole reply took 0.8 to 1.1 s,
+  and 3.5 s in the one case that was retried. A Luro LoRA is trained
   only afterwards, and kept only if the owner prefers it in a blind comparison. Luro takes up to 9.6 GB in 4 bit
   in Transformers, so training it on 12 GB is unproven.
 - NVFP4 was tested and is not worth switching to for Luro: it reads about 11% faster, but writes at the same speed (141 against
@@ -263,17 +267,19 @@ Differences:
 |---|---|---|
 | Qwen3-TTS Base, 3-second clone | 1.7B CustomVoice, trained | Base takes no mood instruction, which dramatic reactions need. CustomVoice already runs at 8x real time here. |
 | Live face replacement on top of the 3D avatar | Textured 3D head from photos first. Face replacement is tested in stage 3 | About 3.6 GB is left for the avatar, the game and any face model together. A second face step also adds delay. |
-| Game control first, then voice | Voice first | The recordings need the owner's time, and the first game waits for Hype My Stream's answer. |
+| Game control first, then voice | Voice first | The recordings need the owner's time, and the owner put the games last. |
 
 ## Personality and filter
 
 Loose on purpose. Swearing, roasting, dumb jokes and strong opinions on games, food, music and so on are fine.
 
-- **Politics:** no strong opinions and no taking sides. Luro first answers a one-word "is this political?" check
-  on the message. If yes, it replies using the owner's recorded dodges as examples.
+- **Politics:** no strong opinions and no taking sides. A message counts as political if it is closer to the political messages in
+  the fake chat than to the others. Luro then sees only the owner's recorded dodges as examples. It caught 26 of 30 political
+  messages from the chat list and 10 of 10 new ones, with 5 false alarms in 365.
 - **Hard blocks, in code:** slurs, threats, encouraging self-harm, anything sexual involving minors, and the owner's
   private information (from a local list that is never committed).
 - **On a block:** one rewrite, then skip the message with a stock line.
+- **Built so far:** threats, finding out where someone lives, and self-harm. Slurs, minors and private information are still to do.
 
 The prompt sets the style. The code enforces the blocks, because the model was modified to refuse very little.
 
@@ -391,6 +397,18 @@ once and the 8 unused answers four times.
   on 8 lines: the voice pauses in other places than the owner, and with long pauses taken out it still says 6 of the 8 lines
   faster (6% to 28%). About half of the training clips (68 of 132) have a pause over 0.6 s, and the text does not reliably show
   where. Writing those pauses into the training text is the next thing to try, measured with this scorecard.
+- **Done in My voice 3, same day.** `timing.py` finds the owner's pauses and speed in the sound and writes them into the training
+  text. The voice only half follows that, so `pacing.py` also speaks each part between two pauses by itself, puts exactly 0.4 s of
+  soft room sound between them, and speeds the sound up by 10% without changing its pitch, because parts come out slower.
+  With a new score for pauses in the right places, and both voices spoken this way:
+
+  | Voice | All | Voice | Range | Melody | Energy | Pace | Pauses | Words | Cosine | Speed |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | My voice 2 | 0.91 | 0.99 | 0.88 | 1.00 | 0.94 | 0.90 | 0.64 | 1.00 | 0.855 | 7% slow |
+  | My voice 3 | 0.91 | 1.00 | 0.95 | 1.00 | 0.96 | 0.90 | 0.57 | 1.00 | 0.865 | 4% slow |
+
+  Before, My voice 2 had pauses in the right places for 0.29. "All" is not comparable with the table above, which had no pause
+  score. The two voices are level within chance, so the owner's blind choice decides.
 - "Personality" here means delivery: range, melody, energy and pace. Choice of words is Luro's part and needs its own test.
 - 8 unused answers are few. More recordings make both the voice and these scores better.
 
@@ -457,29 +475,34 @@ Stage 1 is built as three parts, each with its own plan and each usable alone.
 **Part C: go live, privately**
 6. Brain, filter, permission gate, Director and the Live tab, then the "done means" checks.
 
+**After stage 1**, in the order the owner chose on 2026-12-26:
+1. The skeleton that moves the body.
+2. The 3D render of the owner over that skeleton, in a very light renderer.
+3. The deepfake of the owner's face.
+4. The games.
+
 ## Before going public
 
 - Turn on a visible AI label and check the current platform rules. HypeMyStream currently supports TikTok only, and
   secondary sources say TikTok expects a label on realistic AI content.
 - Re-run the filter and permission checks against real chat.
-- Get HypeMyStream's answer on AI play (stage 2).
 
-## Stage 2 notes: HypeMyStream games
+## Notes for the game stage: HypeMyStream, local version
 
-Read from hypemystream.com on 2026-12-26.
+Decided on 2026-12-26: the games use HypeMyStream's open-source, self-hosted release
+(https://github.com/hypemystream/hypemystream, MIT licence). The owner says HypeMyStream told them that AI tool calling and
+controls are fine with it. It runs on this PC without an account, so the hosted service's ban on bots, which had blocked this stage,
+no longer stands in the way. The hosted app stays off limits for the twin.
 
-- HMS originals such as Ice Breaker run inside the HMS Windows app and need Pro (GBP 9.99 for the first month, then
-  GBP 19.99 a month). Ice Breaker lists 44 events that viewers trigger with TikTok gifts, follows, shares and likes,
-  not with chat text. Kick, Twitch and YouTube are listed as coming soon.
-- **Blocker:** section 7 of the terms forbids using the service through "scripts, bots, automated tools", and section 11
-  gives automated tools as an example of what can get an account closed at once without a refund. An AI pressing keys inside the HMS app
-  plausibly counts. The owner asks HypeMyStream for written permission before the twin plays an HMS original.
-- No tampering with, scraping or driving the HMS app without that permission.
-- While waiting: supported third-party games that the owner owns, in single-player or own sessions. The twin controls
-  the game, and the owner sets up HMS by hand. Each game's own rules still apply.
-- HMS advertises webhooks that respond to live activity. If they can reach this PC, the twin can use them to know which
-  gift caused what. Unverified.
-- Luro is too slow to steer. Simple games like Ice Breaker need a small, fast controller, with Luro doing the talking.
+From its README (read at the version pushed 2026-11-29):
+- TikTok gifts, likes, follows, shares and chat trigger commands in 107 offered games. The owner needs their own copy of each
+  game, and each game's own rules still apply: no games with anti-cheat.
+- **Ice Breaker is not in it.** Its own web games that run locally are HMS Dropper, HMS Strimmer and HMS Leaf Blower. One of those
+  is the likely first game.
+- Offline simulation sends made-up events without going live, so the fake chat can drive a real game.
+- Webhooks send an HTTP request when something happens, which tells the twin which viewer did what.
+- Luro is too slow to steer. A small, fast controller plays, and Luro picks goals and does the talking.
+- Chat controls the game, never the PC.
 
 ## Stage 3 notes: 3D tools
 

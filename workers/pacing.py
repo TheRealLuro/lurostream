@@ -1,0 +1,118 @@
+"""Makes a voice pause exactly where it should. A voice model only half follows directions about pauses, so the parts between "..."
+are spoken one by one with a real pause in between, and every other silence is kept as short as the owner's.
+"""
+import re
+
+import numpy as np
+
+SHORT = 0.2  # seconds: the longest silence without a "...". The owner's pauses from 0.35 s are the ones that get a "..."
+PAUSE = 0.4  # seconds, plus the soft end and start around it. The owner's usual pause is 0.5 s
+ROOM = 0.01  # the owner's room between words is about 37 dB softer than their voice. Pure silence sounds cut
+FRAME = 0.01
+
+
+def parts(text):
+    """The text between pauses. A part of one word would come out garbled, so it stays with the next one."""
+    found = [p.strip() for p in re.split(r"\.{3,}|…", text) if re.search(r"\w", p)]
+    out = []
+    for p in found:
+        if out and len(re.findall(r"[\w']+", out[-1])) < 2:
+            out[-1] = out[-1].rstrip(",.;:") + ", " + p
+        else:
+            out.append(p)
+    if len(out) > 1 and len(re.findall(r"[\w']+", out[-1])) < 2:
+        last = out.pop()
+        out[-1] = out[-1].rstrip(",.;:") + ", " + last
+    return [p if p[-1] in ".?!" else p.rstrip(",;:") + "." for p in out]
+
+
+class Pacer:
+    """Give it the sound piece by piece and play what comes back. Silence is held back until it is clear how long it gets."""
+
+    def __init__(self, rate, pause=PAUSE):
+        self.size, self.short, self.pause = int(rate * FRAME), int(rate * SHORT), int(rate * pause)
+        self.rest = self.held = np.zeros(0, np.float32)
+        self.loud, self.talked, self.waiting = 0.05, False, False
+        self.dice = np.random.default_rng(0)
+
+    def feed(self, piece):
+        x = np.concatenate([self.rest, np.asarray(piece, np.float32)])
+        whole = len(x) // self.size * self.size
+        self.rest, out = x[whole:], []
+        for f in x[:whole].reshape(-1, self.size):
+            level = float(np.sqrt(np.mean(f * f)))
+            self.loud = max(self.loud, level)
+            if level < 0.04 * self.loud:
+                self.held = np.concatenate([self.held, f])
+                continue
+            if self.waiting:
+                out.append(self.room(self.pause))
+            if self.talked and not self.waiting:
+                out.append(self.shorten(self.held))
+            elif len(self.held):
+                out.append(self.held[-3 * self.size:])  # the soft start of the first sound
+            self.held, self.talked, self.waiting = self.held[:0], True, False
+            out.append(f)
+        return np.concatenate(out) if out else np.zeros(0, np.float32)
+
+    def room(self, size):
+        """Soft noise, like a quiet room."""
+        noise = np.convolve(self.dice.normal(size=size + 11), np.ones(12) / 12 ** 0.5, "valid")
+        return (noise * ROOM * self.loud).astype(np.float32)
+
+    def shorten(self, quiet):
+        if len(quiet) <= self.short:
+            return quiet
+        half = self.short // 2
+        return np.concatenate([quiet[:half], quiet[-half:]])
+
+    def part_done(self):
+        """The next sound comes after a pause. Returns the soft end of this part."""
+        end = np.concatenate([self.held, self.rest])[:5 * self.size] if self.talked else self.held[:0]
+        self.rest = self.held = self.held[:0]
+        self.waiting = self.talked
+        return end
+
+
+class Tempo:
+    """Speeds up sound piece by piece without changing its pitch (WSOLA): overlapping windows are moved closer together, each to
+    where it fits the one before best."""
+
+    def __init__(self, rate, speed):
+        self.hop = int(rate * 0.02)
+        self.size, self.reach, self.speed = 2 * self.hop, int(rate * 0.008), speed
+        self.window = np.hanning(self.size + 1)[:-1].astype(np.float32)
+        self.sound, self.tail, self.at, self.follow = np.zeros(0, np.float32), None, 0.0, 0
+
+    def feed(self, piece, last=False):
+        self.sound, out = np.concatenate([self.sound, np.asarray(piece, np.float32)]), []
+        while int(self.at) + self.reach + self.size + self.hop <= len(self.sound):
+            start = int(self.at)
+            if self.tail is None:
+                self.tail = self.sound[:self.hop] * self.window[self.hop:]
+                out.append(self.sound[:0])
+                start = 0
+                block = self.sound[:self.size]
+                out.append(block[:self.hop] * self.window[:self.hop] + self.tail)
+            else:
+                low = max(0, start - self.reach)
+                wanted = self.sound[self.follow:self.follow + self.hop]
+                area = self.sound[low:start + self.reach + self.hop]
+                fit = np.correlate(area, wanted, "valid")
+                energy = np.convolve(area * area, np.ones(self.hop), "valid")
+                start = low + int(np.argmax(fit / np.sqrt(energy + 1e-6)))
+                block = self.sound[start:start + self.size]
+                out.append(block[:self.hop] * self.window[:self.hop] + self.tail)
+            self.tail, self.follow = block[self.hop:] * self.window[self.hop:], start + self.hop
+            self.at += self.hop * self.speed
+            drop = min(int(self.at) - self.reach, self.follow)
+            if drop > self.size:
+                self.sound, self.at, self.follow = self.sound[drop:], self.at - drop, self.follow - drop
+        if last:
+            rest = self.sound[self.follow:]
+            if self.tail is not None and len(rest) >= self.hop:
+                rest = rest.copy()
+                rest[:self.hop] = rest[:self.hop] * self.window[:self.hop] + self.tail
+            out.append(rest)
+            self.sound, self.tail, self.at, self.follow = self.sound[:0], None, 0.0, 0
+        return np.concatenate(out) if out else np.zeros(0, np.float32)

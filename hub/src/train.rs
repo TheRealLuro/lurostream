@@ -111,13 +111,14 @@ pub struct Comparison {
 }
 
 /// What `voice_score.py` scores, and what each means.
-pub const PARTS: [(&str, &str, &str); 7] = [
+pub const PARTS: [(&str, &str, &str); 8] = [
     ("all", "Overall", "The average of the scores to the right."),
     ("voice", "Voice", "Whether it is you who is speaking."),
     ("range", "Range", "How high and low the pitch goes, and how often."),
     ("melody", "Melody", "How the pitch glides up and down from moment to moment."),
     ("energy", "Energy", "How loudness moves, from quiet to loud."),
     ("pace", "Pace", "Your speed on the same lines. 0.90 is 10% off."),
+    ("pauses", "Pauses", "Whether it pauses in the same places as you. 1 is all of them and nowhere else."),
     ("words", "Words", "How clearly the words come out, next to your own recordings."),
 ];
 

@@ -95,6 +95,7 @@ impl HubApp {
         self.run_import(ui.ctx());
         self.run_transcripts(ui.ctx());
         self.run_voice(ui.ctx());
+        self.run_brain(ui.ctx());
         self.run_training(ui.ctx());
         self.run_session(ui);
         self.notice_bar(ui);

@@ -359,6 +359,41 @@ fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
 }
 
 #[test]
+fn luro_reacts_to_the_fake_chat_and_the_voice_says_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    h.state_mut().use_for_live(Some(silent_voice(dir.path())), vec![speaker("Headphones (HyperX Cloud III)", true)]);
+    click(&mut h, "Live");
+    h.get_by_label("Start Luro");
+    let code = "import sys,json\nprint(json.dumps({'ready':True}),flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n print(json.dumps({'id':r['id'],'mood':'annoyed','speed':'fast','text':'Bro... Are we serious?'}),flush=True)";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    h.state_mut().use_for_reacting(Some(hub::brain::Brain::start_with(cmd, dir.path().join("luro.log")).unwrap()));
+    let until = |h: &mut Harness<'_, HubApp>, label: &str| {
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+            if h.query_by_label(label).is_some() { return; }
+        }
+        panic!("never saw {label}");
+    };
+    until(&mut h, "Ready");
+    until(&mut h, "Answer it");
+    click(&mut h, "Another one");
+    click(&mut h, "Answer it");
+    until(&mut h, "Bro... Are we serious?");
+    until(&mut h, "3.4 s long, first sound after 0.02 s");
+    shot(&mut h, "live-react");
+
+    // Without the voice the answer is only shown.
+    click(&mut h, "Turn voice off");
+    click(&mut h, "Answer it");
+    until(&mut h, "Start the voice to hear it");
+    click(&mut h, "Turn Luro off");
+    h.get_by_label("Start Luro");
+}
+
+#[test]
 fn a_new_voice_is_trained_and_compared_without_names() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(dir.path());
@@ -390,8 +425,8 @@ fn a_new_voice_is_trained_and_compared_without_names() {
     let line = |mood: &str, text: &str, real: Option<&str>| serde_json::json!({ "mood": mood, "text": text, "real": real, "takes": takes,
         "beside": if real.is_some() { serde_json::json!({ "My voice 1B": { "speed": 0.11, "pitch": 2.0 }, "My voice 2": { "speed": -0.02, "pitch": 0.3 } }) } else { serde_json::json!({}) } });
     std::fs::write(made.join("compare.json"), serde_json::json!({
-        "voices": { "My voice 1B": { "all": 0.88, "voice": 0.95, "range": 0.71, "melody": 0.93, "energy": 0.9, "pace": 0.85, "words": 0.97 },
-                    "My voice 2": { "all": 0.93, "voice": 0.98, "range": 0.86, "melody": 0.95, "energy": 0.91, "pace": 0.88, "words": 0.99 } },
+        "voices": { "My voice 1B": { "all": 0.88, "voice": 0.95, "range": 0.71, "melody": 0.93, "energy": 0.9, "pace": 0.85, "pauses": 0.31, "words": 0.97 },
+                    "My voice 2": { "all": 0.93, "voice": 0.98, "range": 0.86, "melody": 0.95, "energy": 0.91, "pace": 0.88, "pauses": 0.62, "words": 0.99 } },
         "cosine": { "you": 0.86, "somebody else": 0.2, "My voice 1B": 0.83, "My voice 2": 0.85 },
         "give": { "voice": 0.05, "range": 0.09, "melody": 0.1, "energy": 0.08 },
         "lines": [line("hype", "Let's go! We actually did it!", None), line("chill", "Honestly, it depends on the game.", None),

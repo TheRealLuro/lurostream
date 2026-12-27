@@ -17,7 +17,9 @@ voice:  who is speaking. Cosine similarity of speaker embeddings (WeSpeaker ResN
 range:  how high and low the pitch goes, and how often.
 melody: how the pitch glides from moment to moment.
 energy: how loudness moves, from quiet to loud.
-pace:   speed next to the owner's own recording of the same line. 0.9 is 10% off.
+pace:   length next to the owner's own recording of the same line. 0.9 is 10% off. From the text alone, without being told how
+        the owner said it, even the owner's own lengths can only be guessed to about 0.88.
+pauses: whether it stops where the owner stops: 1 is in all the same places and nowhere else (F1, pauses from 0.25 s).
 words:  share of letters that a literal speech model (NVIDIA Parakeet, CC-BY-4.0) hears right, next to the owner's share.
 
 The first four compare all test lines together with the owner's other recordings. 1 is what the owner's own recordings get, in
@@ -37,19 +39,16 @@ from pathlib import Path
 import numpy as np
 
 from spoken import spoken
+from timing import listener, syllables
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ("voice", "range", "melody", "energy", "pace", "words")
+PARTS = ("voice", "range", "melody", "energy", "pace", "pauses", "words")
+STOP = 0.25  # seconds
 SPREADS = {"range": ("range",), "melody": ("glide5", "glide20"), "energy": ("push", "level")}
 
 
 def count(x, low, high, step):
     return np.histogram(np.clip(x, low, high - 1e-6), round((high - low) / step), (low, high))[0].astype(float)
-
-
-def syllables(text):
-    words = re.findall(r"[a-z']+", spoken(text).lower())
-    return sum(max(1, len(re.findall(r"[aeiouy]+", re.sub(r"e$", "", w)))) for w in words)
 
 
 def shape(pitch, level):
@@ -94,11 +93,18 @@ def beside(m, real):
     """One spoken line next to the owner's recording of it. Speed 0.1 is 10% faster, pitch 1 is a semitone higher."""
     speed = (syllables(m["text"]) / m["seconds"]) / (syllables(real["text"]) / real["seconds"])
     return {"cosine": float(m["who"] @ real["who"]), "speed": speed - 1, "pitch": m["pitch"] - real["pitch"],
-            "words": clear(m["text"], m["heard"])}
+            "pauses": same_stops(m["pauses"], real["pauses"]), "words": clear(m["text"], m["heard"])}
 
 
-def scores(got, own, stranger, pace, words):
-    out = {p: (got[p] - stranger[p]) / max(own[p] - stranger[p], 0.02) for p in got} | {"pace": pace, "words": words}
+def same_stops(mine, real):
+    if mine is None or real is None:
+        return 0.0
+    mine, real = (np.array(p[:-1]) >= STOP for p in (mine, real))
+    return float(2 * (mine & real).sum() / (mine.sum() + real.sum())) if mine.any() or real.any() else 1.0
+
+
+def scores(got, own, stranger, pace, pauses, words):
+    out = {p: (got[p] - stranger[p]) / max(own[p] - stranger[p], 0.02) for p in got} | {"pace": pace, "pauses": pauses, "words": words}
     out = {p: round(float(np.clip(out[p], 0, 1)), 3) for p in PARTS}
     return {"all": round(float(np.mean(list(out.values()))), 3), **out}
 
@@ -112,9 +118,7 @@ def measure(clips):
     import parselmouth
     import soundfile as sf
     import soxr
-    import torch
     from huggingface_hub import hf_hub_download
-    from transformers import AutoModelForCTC, AutoProcessor
 
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
@@ -143,13 +147,10 @@ def measure(clips):
 
     with ThreadPoolExecutor(6) as pool:
         got = list(pool.map(one, clips))
-    device = "cuda:0" if torch.cuda.is_available() else "cpu"
-    name = "nvidia/parakeet-ctc-0.6b"
-    prepare, listener = AutoProcessor.from_pretrained(name), AutoModelForCTC.from_pretrained(name, dtype=torch.float32).to(device).eval()
-    with torch.no_grad():
-        for x, m in got:
-            sound = prepare(x, sampling_rate=16000, return_tensors="pt").to(device)
-            m["heard"] = prepare.batch_decode(listener.generate(**sound), skip_special_tokens=True)[0]
+    listen = listener()
+    for x, m in got:
+        m["heard"], found = listen(x, m["text"])
+        m["pauses"] = found and found[0]
     return [m for _, m in got]
 
 
@@ -183,7 +184,8 @@ def main(folder):
         ratio = [1 + line["beside"][name]["speed"] for line in recorded]
         heard = float(np.mean([clear(m["text"], m["heard"]) for _, m in said]))
         found = alike([m for line, m in said if line["real"]], rest)
-        compare["voices"][name] = scores(found, own, stranger, float(np.mean([min(r, 1 / r) for r in ratio])), heard / right)
+        stops = float(np.mean([line["beside"][name]["pauses"] for line in recorded]))
+        compare["voices"][name] = scores(found, own, stranger, float(np.mean([min(r, 1 / r) for r in ratio])), stops, heard / right)
         compare["voices"][name]["speed"] = round(float(np.mean(ratio)) - 1, 3)
         compare["cosine"][name] = round(found["voice"], 3)
     (folder / "compare.json").write_text(json.dumps(compare, indent=1, ensure_ascii=False), encoding="utf-8")

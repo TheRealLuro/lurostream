@@ -12,7 +12,8 @@ Everything is done from the hub, `lurostream.exe`.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
   on an open group to add them.
 - **Train:** make a new version of your voice and compare it with the one before.
-- **Live:** start the voice, type a line, pick a mood and it speaks. `Esc` stops it. To use the voice as a microphone in OBS,
+- **Live:** start the voice, type a line, pick a mood and it speaks. Write `...` where it should pause. **React like me** starts Luro,
+  which answers a chat message, gift or game moment the way you would. `Esc` stops the voice. To use the voice as a microphone in OBS,
   follow the steps shown there once, then add an Audio Input Capture and pick **CABLE Output**.
 
 Everything you collect is in `data/`. It stays on this PC and is never put in git. Back that folder up.
@@ -36,6 +37,13 @@ The button runs `workers/voice_make.py`, which calls these in order. Each also w
 | `voice_score.py` | Scores each voice from 0 (somebody else) to 1 (you) against your own recordings, also line by line. |
 
 Everything about one voice is in `data/voices/made/<name>`.
+
+`timing.py` finds your pauses and speed for the training text, and `pacing.py` puts exact pauses into the live voice.
+
+## Sounding like you in words
+
+`brain.py` runs Luro and shows it your own answers from similar situations, listed by `corpus.py`. `wording_score.py` scores the
+result from 0 (plain Luro) to 1 (you).
 
 ## Building
 

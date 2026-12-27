@@ -223,7 +223,7 @@ impl HubApp {
     }
 
     /// The owner's editable copy of the chat.
-    fn chat_file(&self) -> anyhow::Result<std::path::PathBuf> {
+    pub(super) fn chat_file(&self) -> anyhow::Result<std::path::PathBuf> {
         let path = self.lib.dir().join("chat.txt");
         if !path.exists() {
             std::fs::write(&path, BUNDLED)?;
