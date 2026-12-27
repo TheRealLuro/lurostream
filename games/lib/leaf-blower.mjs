@@ -39,7 +39,9 @@ const points = {
     const gone = Math.max(0, w.tap.field.removed - was.removed);
     distances(w);
     const less = w.key === was.key ? was.work - work(w, w.far, was.box) : 0;
-    return { count: gone, reward: Math.max(-1.5, Math.min(1.5, less / 2500)) };
+    const reward = Math.max(-1.5, Math.min(1.5, less / 2500));
+    // Machines that viewers send clear leaves all over the garden, so the score is about what happens around the player.
+    return { count: gone, own: reward * 100, reward };
   },
 };
 function spoil(tap, random) {

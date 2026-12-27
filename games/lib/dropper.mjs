@@ -3,7 +3,7 @@ import { start } from "./load.mjs";
 import { controls } from "./quiet.mjs";
 import { dice } from "./page.mjs";
 import { Dropper, SENSES, ACTIONS, EVERY } from "../play/dropper.mjs";
-import { Viewers } from "../play/viewers.mjs";
+import { Viewers, crowdFor } from "../play/viewers.mjs";
 
 const FRAME = 1 / 60, FRAMES = Math.round(EVERY / FRAME);
 export { SENSES, ACTIONS };
@@ -16,11 +16,6 @@ export const EXTRA = ["ended", "won", "passed", "clean", "level", "seconds", "jo
 /** The one that says how good a try was. Training keeps the player that does best on it. */
 export const SCORE = "won";
 
-function pickCrowd(random) {
-  let at = random();
-  for (const [name, share] of MIX) if ((at -= share) <= 0) return name;
-  return "storm";
-}
 function pickLevel(random) {
   for (;;) { const l = Math.floor(random() * going.length); if (random() < 1.05 - going[l]) return l; }
 }
@@ -42,8 +37,7 @@ export class Practice {
     tap.calm();
     this.level = level ?? pickLevel(random);
     tap.go(this.level);
-    const kind = crowd ?? (this.crowd === "mixed" ? pickCrowd(random) : this.crowd);
-    this.viewers = new Viewers("dropper", { crowd: kind, random });
+    this.viewers = new Viewers("dropper", { crowd: crowd ?? crowdFor(this.crowd, random, MIX), random });
     this.me.rest();
     if (place ?? (level === undefined && random() < this.share)) {
       const out = Math.sqrt(random()) * 9, turn = random() * 2 * Math.PI;

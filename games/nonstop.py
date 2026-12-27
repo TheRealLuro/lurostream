@@ -1,12 +1,16 @@
-"""Trains the players for all games, over and over, until it is told to stop.
+"""Trains the players for all the games at the same time, until it is told to stop.
 
     python games/nonstop.py            start (the hub's Games tab and "Start training.cmd" do this)
-    python games/nonstop.py --stop     finish what it is doing, save and stop. Takes a few seconds
+    python games/nonstop.py --stop     save and stop. Takes a few seconds
 
-Each round trains one game for some minutes. Then the new player and the best one so far play the same tries, with no viewers, with
-normal ones and in the worst storm. Only a player that does better takes over, so games/players/<game>.json never gets worse.
-Runs at the lowest priority, so everything else on the PC goes first, and keeps the PC from going to sleep.
+Viewers' events build up in ten steps, from one donation about every 40 seconds to trolls who never stop. A player goes up a step
+when it plays at least 85% as well there as with no viewers at all, or when it has stopped getting better at that step.
 
+Each round is some minutes of practice. Then the new player and the best one so far play exactly the same tries, and only one that does
+better takes over. After that it also plays against the player from the day this began, which is the honest way to see how far it has
+come, and Dropper tries to climb from level 1 to 100 in one go.
+
+Everything runs at the lowest priority, so the rest of the PC goes first, and the PC does not go to sleep.
 Writes data/games/training.json (what the hub shows) and data/games/training.log."""
 import ctypes
 import json
@@ -15,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -22,23 +27,33 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLAYERS, HOME = HERE / "players", HERE.parent / "data/games"
 STOP, STATE, LOG, LOCK = HOME / "stop", HOME / "training.json", HOME / "training.log", HOME / "training.lock"
-ORDER = ["leaf-blower", "strimmer", "leaf-blower", "dropper"]  # the weakest gets the most time
 MINUTES = 12
-#         settings of a round, and the tries each crowd judges on
+STEPS, NORMAL = 10, 5
+ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
+PATIENCE = 3  # rounds without getting better before it goes up anyway
+#         settings of a round, and how many tries a comparison takes
 GAMES = {
-    "dropper": (["--processes", "6", "--each", "64", "--steps", "128"], {"normal": 200, "busy": 200, "storm": 200}),
-    "strimmer": (["--processes", "10", "--each", "8", "--steps", "192"], {"none": 14, "normal": 14, "storm": 14}),
-    "leaf-blower": (["--processes", "12", "--each", "6", "--steps", "192", "--gamma", "0.99"], {"none": 14, "normal": 10, "storm": 8}),
+    "dropper": (["--processes", "3", "--each", "64", "--steps", "128"], 150),
+    "strimmer": (["--processes", "3", "--each", "8", "--steps", "256"], 12),
+    "leaf-blower": (["--processes", "5", "--each", "6", "--steps", "256", "--gamma", "0.99"], 12),
 }
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+class Stopped(Exception):
+    pass
+
+
+def mean(v):
+    return round(sum(v) / max(1, len(v)), 4)
+
+
 def verdict(results):
-    """How much better the new player is, as a share of the old one's score, and how sure that is.
+    """How much better the new player is, as a share of the usual score, and how sure that is.
     `results` has (old scores, new scores) for each crowd, and every crowd counts the same."""
     gain = unsure = 0.0
     for old, new in results:
-        usual = max(sum(old) / len(old), 1e-6)
+        usual = max(sum(map(abs, old)) / len(old), 1e-6)
         d = [(b - a) / usual for a, b in zip(old, new)]
         m = sum(d) / len(d)
         gain += m / len(results)
@@ -54,46 +69,106 @@ def much_worse(gain, unsure):
     return gain < -0.1 and gain < -2 * unsure
 
 
+def kept(score, quiet):
+    """How much of its play with no viewers is left when they interfere."""
+    return round(max(0.0, score / quiet), 3) if quiet > 0 else 0.0
+
+
+def climb(step, stuck, share, won):
+    """The step for the next round, and how many rounds it has been stuck there."""
+    stuck = 0 if won else stuck + 1
+    if step < STEPS and (share >= ENOUGH or stuck >= PATIENCE):
+        return step + 1, 0
+    return step, stuck
+
+
 class Nonstop:
     def __init__(self):
-        HOME.mkdir(parents=True, exist_ok=True)
-        PLAYERS.mkdir(exist_ok=True)
-        (HOME / "work").mkdir(exist_ok=True)
+        for d in (HOME / "work", HOME / "start", PLAYERS):
+            d.mkdir(parents=True, exist_ok=True)
         try:
-            self.state = json.loads(STATE.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.state = {"rounds": 0, "games": {}}
-        self.state.update(running=True, pid=os.getpid(), started=now(), game="", doing="Starting", problem="")
+            old = json.loads(STATE.read_text(encoding="utf-8"))["games"]
+        except (OSError, ValueError, KeyError):
+            old = {}
+        fresh = {"step": 1, "stuck": 0, "placed": False, "kept": {}, "scores": {}, "minutes": 0.0, "decisions": 0, "rounds": 0, "better": 0, "history": []}
+        games = {g: {**json.loads(json.dumps(fresh)), **old.get(g, {}), "doing": "Starting", "until": None, "now": "", "problem": ""} for g in GAMES}
+        self.state = {"running": True, "pid": os.getpid(), "started": now(), "games": games}
+        self.busy = threading.RLock()
 
-    def tell(self, doing=None, **more):
-        if doing:
-            more["doing"] = doing
-        self.state.update(more, updated=now())
-        part = STATE.with_suffix(".part")
-        part.write_text(json.dumps(self.state, indent=1), encoding="utf-8")
-        for _ in range(20):
-            try:
-                return os.replace(part, STATE)
-            except PermissionError:  # the hub is reading it at this moment
-                time.sleep(0.05)
+    def tell(self, game=None, **more):
+        with self.busy:
+            (self.state["games"][game] if game else self.state).update(more)
+            self.state["updated"] = now()
+            part = STATE.with_suffix(".part")
+            part.write_text(json.dumps(self.state, indent=1), encoding="utf-8")
+            for _ in range(20):
+                try:
+                    return os.replace(part, STATE)
+                except PermissionError:  # the hub is reading it at this moment
+                    time.sleep(0.05)
 
     def log(self, text):
-        if LOG.exists() and LOG.stat().st_size > 2_000_000:
-            os.replace(LOG, LOG.with_suffix(".old.log"))
-        with LOG.open("a", encoding="utf-8") as f:
-            f.write(f"{now()}  {text}\n")
+        with self.busy:
+            if LOG.exists() and LOG.stat().st_size > 2_000_000:
+                os.replace(LOG, LOG.with_suffix(".old.log"))
+            with LOG.open("a", encoding="utf-8") as f:
+                f.write(f"{now()}  {text}\n")
 
-    def about(self, game):
-        return self.state["games"].setdefault(game, {"minutes": 0.0, "decisions": 0, "rounds": 0, "better": 0, "scores": {}, "history": []})
+    def gather(self, commands):
+        """Runs programs side by side and gives back what each wrote. Asked to stop, it ends them at once."""
+        running = {k: subprocess.Popen(c, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", creationflags=HIDDEN) for k, c in commands.items()}
+        try:
+            said, end = {}, time.time() + 1800
+            for k, p in running.items():
+                while k not in said:
+                    try:
+                        out, err = p.communicate(timeout=1)
+                        if p.returncode:
+                            raise RuntimeError(f"Playing the tries stopped: {err.strip()[-300:]}")
+                        said[k] = json.loads(out)
+                    except subprocess.TimeoutExpired:
+                        if STOP.exists():
+                            raise Stopped
+                        if time.time() > end:
+                            raise RuntimeError("Playing the tries took too long")
+            return said
+        finally:
+            for p in running.values():
+                if p.poll() is None:
+                    p.kill()
+
+    def judge(self, game, old, new, crowds, seed):
+        """(old scores, new scores) for each crowd. Both play the same tries. Without an old player its list is empty."""
+        said = self.gather({c: ["node", str(HERE / "judge.mjs"), game, str(old or "none"), str(new), "--crowd", c, "--tries", str(GAMES[game][1]), "--seed", str(seed)] for c in crowds})
+        return {c: (d["old"], d["new"]) for c, d in said.items()}
+
+    def place(self, game, best):
+        """Finds the first step it does not master yet, so it does not spend days on what it can do already."""
+        about, quiet, step = self.state["games"][game], None, 1
+        if best.exists() and best.with_suffix(".pt").exists():
+            self.tell(game, doing="Finding the right step to start at")
+            for group in (["none", "1", "2", "3"], ["4", "5", "6"], ["7", "8", "9", "10"]):
+                got = {c: mean(new) for c, (_, new) in self.judge(game, None, best, group, 4242).items()}
+                quiet = got.pop("none", quiet)
+                about["scores"].update(got, none=quiet)
+                about["kept"].update({c: kept(s, quiet) for c, s in got.items()})
+                low = [int(c) for c in got if about["kept"][c] < ENOUGH]
+                step = min(low) if low else min(STEPS, int(group[-1]) + 1)
+                if low:
+                    break
+        self.log(f"{game}: starts at step {step}. Keeps {about['kept']} of its play with no viewers")
+        self.tell(game, step=step, stuck=0, placed=True)
 
     def round(self, game):
-        settings, crowds = GAMES[game]
+        about, settings = self.state["games"][game], GAMES[game][0]
         best, work = PLAYERS / f"{game}.json", HOME / "work" / f"{game}.json"
-        last, about = work.with_name(f"{game}-last.json"), self.about(game)
+        last = work.with_name(f"{game}-last.json")
+        if not about["placed"]:
+            self.place(game, best)
         start = next((p for p in (last, best) if p.exists() and p.with_suffix(".pt").exists()), None)
-        self.tell("Practising", game=game, until=time.time() + MINUTES * 60)
+        self.tell(game, doing="Practising", until=time.time() + MINUTES * 60, now="")
         cmd = ["uv", "run", "--quiet", "--script", str(HERE / "train.py"), game, "--minutes", str(MINUTES), "--out", str(work), "--stop", str(STOP),
-               "--seed", str(self.state["rounds"] * 50 + 1000), *settings]
+               "--crowd", f"upto{about['step']}", "--seed", str(about["rounds"] * 50 + 1000), *settings]
         if start:
             cmd += ["--resume", str(start), "--rate", "2e-4"]
         began, rows, said = time.time(), 0, []
@@ -102,30 +177,22 @@ class Nonstop:
             said = [*said[-12:], line.rstrip()]
             if "M decisions" in line:
                 rows = float(line.split("M decisions")[0].split()[-1]) * 1e6
-                self.tell(now=line.split("decisions", 1)[1].strip())
+                self.tell(game, now=line.split("decisions", 1)[1].strip())
         if step.wait():
             raise RuntimeError("Practice stopped: " + " | ".join(s for s in said if s)[-600:])
         about["minutes"] = round(about["minutes"] + (time.time() - began) / 60, 1)
         about["decisions"] += int(rows)
         if STOP.exists():
-            return
-        self.tell("Comparing the new player with the best one", until=None)
-        self.compare(game, best, last, crowds, about)
+            raise Stopped
+        self.tell(game, doing="Comparing the new player with the best one", until=None)
+        self.compare(game, best, last, about)
 
-    def compare(self, game, best, last, crowds, about):
-        seed = self.state["rounds"] + 1
-        steps = {c: subprocess.Popen(["node", str(HERE / "judge.mjs"), game, str(best), str(last), "--crowd", c, "--tries", str(n), "--seed", str(seed)],
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", creationflags=HIDDEN) for c, n in crowds.items()}
-        results = {}
-        for c, p in steps.items():
-            out, err = p.communicate(timeout=900)
-            if p.returncode:
-                raise RuntimeError(f"Comparing stopped: {err.strip()[-400:]}")
-            d = json.loads(out)
-            results[c] = (d["old"], d["new"])
-        first = not next(iter(results.values()))[0]  # there was no player yet, or it was trained on other senses
+    def compare(self, game, best, last, about):
+        at = about["step"]
+        results = self.judge(game, best, last, ["none", *map(str, sorted({NORMAL, at, STEPS}))], about["rounds"] + 1)
+        first = not results["none"][0]  # there was no player yet, or it was trained on other senses
         gain, unsure = (1.0, 0.0) if first else verdict(list(results.values()))
-        won, mean = first or better(gain, unsure), lambda v: round(sum(v) / len(v), 4)
+        won = first or better(gain, unsure)
         about["rounds"] += 1
         if won:
             self.promote(game, last, best)
@@ -134,10 +201,28 @@ class Nonstop:
         elif much_worse(gain, unsure):  # it learned something bad, so the next round goes on from the best one
             for end in (".json", ".pt"):
                 last.with_suffix(end).unlink(missing_ok=True)
-        about["scores"] = {c: mean(new if won else old) for c, (old, new) in results.items()}
-        about["history"] = [*about["history"], {"at": now(), "gain": round(gain, 4), "unsure": round(unsure, 4), "won": won, "scores": about["scores"]}][-400:]
-        self.log(f"{game}: {gain:+.1%} give or take {unsure:.1%}, {'takes over' if won else 'the old one stays'}  "
-                 + "  ".join(f"{c} {mean(o) if o else '-'} -> {mean(n)}" for c, (o, n) in results.items()))
+        scores = {c: mean(new if won else old) for c, (old, new) in results.items()}
+        share = {c: kept(s, scores["none"]) for c, s in scores.items() if c != "none"}
+        about["scores"].update(scores)
+        about["kept"].update(share)
+        about["step"], about["stuck"] = climb(at, about["stuck"], share[str(at)], won)
+        about["history"] = [*about["history"], {"at": now(), "step": at, "gain": round(gain, 4), "unsure": round(unsure, 4), "won": won, "scores": scores}][-400:]
+        self.log(f"{game}: step {at}, {gain:+.1%} give or take {unsure:.1%}, {'takes over' if won else 'the old one stays'}"
+                 + (f", up to step {about['step']}" if about["step"] > at else "") + "  " + "  ".join(f"{c} {mean(o) if o else '-'} -> {mean(n)}" for c, (o, n) in results.items()))
+        if won:
+            self.how_far(game, best, about)
+
+    def how_far(self, game, best, about):
+        first = HOME / "start" / f"{game}.json"
+        if not first.exists():
+            shutil.copy2(best, first)
+        self.tell(game, doing="Checking how far it has come")
+        results = self.judge(game, first, best, ["none", str(NORMAL), str(STEPS)], 77_000 + about["rounds"])
+        about["since_start"] = {c: [mean(old), mean(new)] for c, (old, new) in results.items() if old}
+        if game == "dropper":
+            # Restart Game and Reset Timer throw it back however well it plays, so they are left out of the climb.
+            got = self.gather({c: ["node", str(HERE / "marathon.mjs"), c, str(best), "1", "Restart Game,Reset Timer", "3"] for c in ("normal", "storm")})
+            about["climb"] = {c: {k: d[k] for k in ("reached", "finished", "minutes", "deaths")} for c, d in got.items()}
 
     def promote(self, game, new, best):
         old = HOME / "old"
@@ -151,29 +236,33 @@ class Nonstop:
             shutil.copy2(new.with_suffix(end), part)
             os.replace(part, best.with_suffix(end))
 
-    def wait(self, seconds):
-        until = time.time() + seconds
-        while time.time() < until and not STOP.exists():
-            time.sleep(1)
-
-    def run(self):
+    def lane(self, game):
         failed = 0
-        self.log("started")
         while not STOP.exists():
-            game = ORDER[self.state["rounds"] % len(ORDER)]
             try:
                 self.round(game)
                 failed = 0
-                self.tell(problem="")
+                self.tell(game, problem="")
+            except Stopped:
+                break
             except Exception as e:  # one bad round must not end the night
                 failed += 1
-                self.log(f"{game}: {e}")
-                self.tell("Waiting before trying again", problem=str(e)[-300:], until=None)
-                self.wait(min(60 * 2 ** (failed - 1), 1800))
-            if not STOP.exists():
-                self.state["rounds"] += 1
+                self.log(f"{game}: {type(e).__name__} {e}")
+                self.tell(game, doing="Waiting before trying again", problem=str(e)[-300:], until=None)
+                until = time.time() + min(60 * 2 ** (failed - 1), 1800)
+                while time.time() < until and not STOP.exists():
+                    time.sleep(1)
+        self.tell(game, doing="Stopped", until=None, now="")
+
+    def run(self):
+        self.log("started")
+        self.tell()
+        lanes = [threading.Thread(target=self.lane, args=(g,)) for g in GAMES]
+        for t in lanes:
+            t.start()
+        for t in lanes:
+            t.join()
         self.log("stopped")
-        self.tell("Stopped", running=False, game="", until=None, now="")
 
 
 def now():
@@ -199,8 +288,8 @@ def lock():
 
 def main():
     HOME.mkdir(parents=True, exist_ok=True)
+    held = lock()
     if "--stop" in sys.argv:
-        held = lock()
         if held:
             print("Training was not running.")
             return
@@ -214,7 +303,6 @@ def main():
                 return
         print("It is still finishing. It stops by itself.")
         return
-    held = lock()
     if not held:
         print("Training is running already.")
         return

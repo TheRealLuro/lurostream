@@ -27,5 +27,18 @@ def test_a_better_player_takes_over_and_the_old_one_is_kept(tmp_path, monkeypatc
     x.promote("g", last, best)
     assert best.read_text() == best.with_suffix(".pt").read_text() == "new" and last.exists()
     assert [f.read_text() for f in (n.HOME / "old").glob("*.json")] == ["old"]
-    x.tell("Practising", game="g")
-    assert json.loads(n.STATE.read_text())["doing"] == "Practising"
+    x.tell("dropper", doing="Practising")
+    assert json.loads(n.STATE.read_text())["games"]["dropper"]["doing"] == "Practising"
+
+
+def test_it_goes_up_a_step_when_it_copes_or_is_stuck_and_stays_at_the_top():
+    assert n.climb(3, 0, 0.9, False) == (4, 0)  # copes
+    assert n.climb(3, 1, 0.5, True) == (3, 0)  # still getting better here
+    assert n.climb(3, 1, 0.5, False) == (3, 2)
+    assert n.climb(3, 2, 0.5, False) == (4, 0)  # stuck for three rounds
+    assert n.climb(10, 9, 0.99, False) == (10, 10)
+    assert n.kept(50, 100) == 0.5 and n.kept(-5, 100) == 0 and n.kept(5, -1) == 0
+
+
+def test_a_score_below_nothing_does_not_turn_the_verdict_around():
+    assert n.better(*n.verdict([([-10, -20, -30], [-5, -12, -20])]))

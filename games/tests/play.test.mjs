@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Hand, Key, Notice } from "../play/hand.mjs";
-import { Viewers, EVENTS, CROWDS } from "../play/viewers.mjs";
+import { Viewers, EVENTS, CROWDS, STEPS, crowdFor } from "../play/viewers.mjs";
 import { dice } from "../lib/page.mjs";
 
 test("the hand never jumps, however wildly the player changes its mind", () => {
@@ -48,7 +48,7 @@ test("a surprise is noticed after a quarter of a second, not at once", () => {
 });
 
 for (const game of Object.keys(EVENTS)) test(`${game}: every event gets donated, within the app's limits`, () => {
-  for (const crowd of Object.keys(CROWDS).filter((c) => c !== "none")) {
+  for (const crowd of [...Object.keys(CROWDS).filter((c) => c !== "none"), 1, 4, "9"]) {
     const v = new Viewers(game, { crowd, random: dice(3) }), seen = new Set(), limits = new Map(EVENTS[game].map((e) => [e.gift, e]));
     for (let i = 0; i < 6000; i++) {
       const g = v.donate(0), e = limits.get(g.giftName);
@@ -66,4 +66,22 @@ test("crowds donate about as often as they say", () => {
   for (let i = 0; i < 36000; i++) n += v.wait(0.1).length;
   assert.ok(3600 / n > 4 && 3600 / n < 10, `one every ${3600 / n} s`);
   assert.equal(new Viewers("dropper", { crowd: "none" }).wait(1e6).length, 0);
+});
+
+test("each step up brings more donations, and the last one is the storm", () => {
+  const often = (crowd) => { const v = new Viewers("dropper", { crowd, random: dice(8) }); let n = 0; for (let i = 0; i < 60000; i++) n += v.wait(0.1).length; return n; };
+  const steps = Array.from({ length: STEPS }, (_, i) => often(i + 1));
+  for (let i = 1; i < STEPS; i++) assert.ok(steps[i] > steps[i - 1] * 1.2, `${steps}`);
+  assert.equal(often(STEPS), often("storm"));
+  const trolls = (crowd) => new Viewers("dropper", { crowd, random: dice(8) }).people.reduce((s, p) => s + p.troll, 0);
+  assert.ok(trolls(7) < trolls(9) && trolls(9) < trolls(10));
+  assert.throws(() => new Viewers("dropper", { crowd: "11" }));
+});
+
+test("practice at a step is mostly that step, keeps the easier ones, and peeks one ahead", () => {
+  const random = dice(2), seen = {};
+  for (let i = 0; i < 20000; i++) { const c = crowdFor("upto4", random); seen[c] = (seen[c] ?? 0) + 1 / 20000; }
+  assert.deepEqual(Object.keys(seen).sort(), ["1", "2", "3", "4", "5", "none"]);
+  assert.ok(seen[4] > 0.55 && seen[5] > 0.08 && seen[5] < 0.12 && seen.none > 0.05, JSON.stringify(seen));
+  assert.equal(crowdFor("storm", random), "storm");
 });

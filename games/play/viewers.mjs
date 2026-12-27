@@ -47,6 +47,35 @@ export const EVENTS = {
  * the worst there can be: nearly everyone is a troll with a full purse, and the bad events never stop.
  */
 export const CROWDS = { none: 0, quiet: 20, normal: 8, busy: 3, raid: 1.2, storm: 0.9 };
+/**
+ * The ten steps a player climbs in training: from one donation about every 40 seconds up to the storm. Step 5 is close to a normal
+ * chat. From step 8 on the crowd also turns nasty, with more trolls and bigger gifts.
+ */
+export const STEPS = 10;
+function kindOf(crowd) {
+  if (crowd in CROWDS) return { gap: CROWDS[crowd], nasty: crowd === "storm" ? 1 : 0 };
+  const step = Number(crowd);
+  if (!(step >= 1 && step <= STEPS)) throw new Error(`there is no crowd called "${crowd}". Use ${Object.keys(CROWDS).join(", ")}, or a step from 1 to ${STEPS}`);
+  return { gap: 40 * (CROWDS.storm / 40) ** ((step - 1) / (STEPS - 1)), nasty: Math.max(0, (step - 7) / 3) };
+}
+/** Is this a crowd for practice, which differs from try to try? */
+export const varies = (crowd) => crowd === "mixed" || String(crowd).startsWith("upto");
+/**
+ * The crowd for one try. "upto4" is practice at step 4: mostly that step, some of all the easier ones so nothing is forgotten, and now
+ * and then a look at the next. "mixed" draws from `mix`, a list of [crowd, share]. Anything else is used as it is.
+ */
+export function crowdFor(crowd, random, mix) {
+  if (!varies(crowd)) return crowd;
+  let at = random();
+  if (crowd === "mixed") {
+    for (const [name, share] of mix) if ((at -= share) <= 0) return name;
+    return mix.at(-1)[0];
+  }
+  const top = Math.max(1, Math.min(STEPS, Number(crowd.slice(4))));
+  if (at < 0.1) return Math.min(STEPS, top + 1);
+  if (at < 0.4) return Math.floor(random() * top) || "none";
+  return top;
+}
 const NAMES = ["pixelpanda", "moth_king", "sofa_goblin", "nightbus", "toast99", "zuzu", "cableguy", "lil_static", "bento", "raincheck", "ghostfry", "marblecat"];
 /** These stop or restart the game rather than test how it is played, so they come less often. */
 const RARE = new Set(["Next Level", "Previous Level", "Restart Level", "Restart Game", "Reset Timer", "Reset Save", "Reset Game", "Reset Game Timer", "Reset Game Save", "Jail", "Teleport"]);
@@ -62,14 +91,19 @@ export class Viewers {
     const events = own.filter((e) => !skip.includes(e.gift));
     this.byKind = { help: events.filter((e) => e.kind === "help"), hinder: events.filter((e) => e.kind === "hinder") };
     this.random = random;
-    this.crowd = crowd;
-    this.people = NAMES.map((name) => ({ name, troll: crowd === "storm" ? 0.9 : 0.15 + random() * 0.7, purse: crowd === "storm" || random() < 0.2 ? 3 : random() < 0.5 ? 1.5 : 1 }));
+    const { gap, nasty } = kindOf(crowd);
+    this.gap = gap;
+    this.nasty = nasty;
+    this.people = NAMES.map((name) => {
+      const troll = 0.15 + random() * 0.7;
+      return { name, troll: troll + (0.9 - troll) * nasty, purse: random() < 0.2 + 0.8 * nasty ? 3 : random() < 0.5 ? 1.5 : 1 };
+    });
     this.sent = 0;
     this.burst = 0;
     this.next = this.pause();
   }
   pause() {
-    const gap = CROWDS[this.crowd];
+    const { gap } = this;
     if (!gap) return Infinity;
     if (this.burst > 0) { this.burst--; return 0.1 + this.random() * 0.6; }
     return -Math.log(1 - this.random() * 0.999) * gap;
@@ -87,7 +121,7 @@ export class Viewers {
     return this.gift(this.pick(this.random() < who.troll + mood * 0.25 ? "hinder" : "help"), who);
   }
   gift(e, who = this.people[0]) {
-    const big = this.random() < (this.crowd === "storm" ? 0.7 : 0.1 * who.purse);
+    const often = 0.1 * who.purse, big = this.random() < often + (0.7 - often) * this.nasty;
     const out = { type: "gift", username: who.name, giftName: e.gift, count: big && this.random() < 0.5 ? 2 + Math.floor(this.random() * 3) : 1 };
     if (e.unit !== "none") {
       const size = big ? who.purse * (1 + this.random()) : this.random() < 0.7 ? 1 : 0.4 + this.random();
