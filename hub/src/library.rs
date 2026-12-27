@@ -126,6 +126,16 @@ impl Library {
         Ok(())
     }
 
+    /// Only for empty groups, so nothing can be lost.
+    pub fn remove_group(&mut self, id: &str) -> Result<()> {
+        if !self.items_in(id).is_empty() {
+            bail!("Only an empty group can be removed");
+        }
+        fs::remove_file(self.dir.join("groups").join(format!("{id}.json")))?;
+        self.groups.retain(|g| g.id != id);
+        Ok(())
+    }
+
     fn save_group(&self, group: &Group) -> Result<()> {
         write_json(&self.dir.join("groups").join(format!("{}.json", group.id)), group)
     }
@@ -152,6 +162,11 @@ impl Library {
     /// Oldest first, rejected ones included.
     pub fn items_in(&self, group_id: &str) -> Vec<&Item> {
         self.items.values().filter(|i| i.groups.iter().any(|g| g == group_id)).collect()
+    }
+
+    /// Items whose groups are all gone or were all unticked.
+    pub fn ungrouped(&self) -> Vec<&Item> {
+        self.items.values().filter(|i| !i.groups.iter().any(|g| self.group(g).is_some())).collect()
     }
 
     pub fn path_of(&self, item: &Item) -> PathBuf {

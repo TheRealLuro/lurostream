@@ -1,0 +1,24 @@
+# lurostream
+
+A real-time digital twin that runs on one PC: your voice, your personality, and later your face and games.
+Everything is done from the hub, `lurostream.exe`.
+
+## Using the hub
+
+- **Collect:** start a session and answer the fake chat out loud. `Space` starts and finishes an answer, `R` redoes it,
+  `N` skips, `S` changes the situation, `1` to `8` pick the mood.
+- **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
+  on an open group to add them. The Overview shows what is still missing.
+
+Everything you collect is in `data/`. It stays on this PC and is never put in git. Back that folder up.
+The chat messages are in `data/chat.txt` once you have started a session or pressed Edit chat messages.
+
+## Building
+
+`.\build.ps1` builds the exe. `.\build.ps1 -Test` runs the tests first.
+Needs Rust (in `E:\rust`), the Visual Studio C++ tools, `ffmpeg` and `uv`.
+
+## Documents
+
+- Design: `docs/superpowers/specs/2026-12-26-voice-and-brain-design.md`
+- Build plan: `docs/superpowers/plans/2026-12-26-part-a-hub.md`

@@ -176,3 +176,16 @@ fn progress_follows_the_targets_that_are_set() {
     let free = lib.add_group(GroupKind::Outfit, "Free", Targets::default()).unwrap();
     assert_eq!(lib.progress(&free), None);
 }
+
+#[test]
+fn only_empty_groups_can_be_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut lib = open(&dir);
+    let a = lib.add_group(GroupKind::Outfit, "Typo", Targets::default()).unwrap();
+    lib.remove_group(&a).unwrap();
+    assert!(open(&dir).group(&a).is_none());
+    let id = lib.add_line(&tone(1.0), 48_000, line("chill", Reaction::Normal)).unwrap();
+    assert!(lib.remove_group(&mood_group_id("chill")).is_err());
+    lib.set_groups(&id, vec![]).unwrap();
+    assert_eq!(lib.ungrouped().len(), 1);
+}

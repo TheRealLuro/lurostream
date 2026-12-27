@@ -4,3 +4,7 @@ pub mod model;
 pub mod audio;
 pub mod chat;
 pub mod quality;
+pub mod session;
+pub mod thumbs;
+pub mod ui;
+pub mod transcribe;
