@@ -17,6 +17,19 @@ Everything is done from the hub, `lurostream.exe`.
 Everything you collect is in `data/`. It stays on this PC and is never put in git. Back that folder up.
 The chat messages are in `data/chat.txt` once you have started a session or pressed Edit chat messages.
 
+## Training your voice
+
+Not in the hub yet. Turn the voice off in the Live tab first, because training needs about 7 GB of graphics memory.
+
+1. Press **Write out** in the hub and correct wrong words. The first try used a separate `text.json` with the same words.
+2. `uv run --script workers/voice_clips.py data <text.json> data/voices/<try>` cuts the clips.
+3. `uv run --script workers/voice_train.py data/voices/<try> 12 6` trains 12 rounds and saves every 6.
+4. `uv run --script workers/voice_pack.py data/voices/<try>/runs/ep12.safetensors "data/voices/<name>.gguf"` makes the
+   voice. It then shows up in the Live tab.
+5. `uv run --script workers/voice_try.py data/voices/<try> "<name>=data/voices/<name>.gguf:me"` scores it.
+
+Training mixes in clips of the model's own speakers from `models/voice-anchors`, so that it keeps its moods.
+
 ## Building
 
 `.\build.ps1` builds the exe. `.\build.ps1 -Test` runs the tests first.

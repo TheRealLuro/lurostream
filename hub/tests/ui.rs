@@ -318,6 +318,16 @@ fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
     h.get_by_label("Not set up yet");
     shot(&mut h, "live-no-cable");
 
+    // A trained voice shows up by itself and is picked first.
+    std::fs::create_dir_all(dir.path().join("data/voices")).unwrap();
+    std::fs::write(dir.path().join("data/voices/My voice 1.gguf"), "x").unwrap();
+    h.state_mut().look_for_voices();
+    h.run_steps(2);
+    use egui::accesskit::Role;
+    h.get_by_role_and_label(Role::ComboBox, "Voice");
+    h.get_by_value("My voice 1");
+    shot(&mut h, "live-trained");
+
     h.state_mut().use_for_live(Some(silent_voice(dir.path())), vec![
         speaker("Headphones (HyperX Cloud III)", true),
         speaker("CABLE Input (VB-Audio Virtual Cable)", false),

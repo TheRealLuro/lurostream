@@ -23,7 +23,7 @@ def send(message):
 def main():
     from faster_whisper import WhisperModel
 
-    name = "small.en"
+    name = "large-v3-turbo"
     try:
         model = WhisperModel(name, device="cpu", compute_type="int8", local_files_only=True)
     except Exception:

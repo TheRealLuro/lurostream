@@ -1,5 +1,5 @@
 use hub::audio::Speaker;
-use hub::voice::{Event, Voice};
+use hub::voice::{Event, Voice, trained};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -59,13 +59,28 @@ fn on_the_card() -> i32 {
     String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
 }
 
+#[test]
+fn trained_voices_are_listed_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(trained(dir.path()).is_empty());
+    let voices = dir.path().join("voices");
+    std::fs::create_dir_all(voices.join("try1")).unwrap();
+    for (name, age) in [("old.gguf", 60), ("new.gguf", 0), ("notes.txt", 0)] {
+        let file = std::fs::File::create(voices.join(name)).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
+    }
+    assert_eq!(trained(dir.path()), [voices.join("new.gguf"), voices.join("old.gguf")]);
+}
+
 /// The real voice on the graphics card: cargo test --test voice -- --ignored --nocapture
 #[test]
 #[ignore]
 fn the_real_voice_speaks_stops_and_leaves_the_card() {
     let dir = tempfile::tempdir().unwrap();
     let before = on_the_card();
-    let mut v = Voice::start(dir.path().join("log")).unwrap();
+    let mine = trained(std::path::Path::new("../data"));
+    println!("voice: {:?}", mine.first());
+    let mut v = Voice::start(dir.path().join("log"), mine.first().map(|p| p.as_path())).unwrap();
     assert_eq!(wait(&mut v, 240, |_| true), vec![Event::Ready]);
     let during = on_the_card();
     v.say(1, "No way! A galaxy? You are insane!", "hype").unwrap();

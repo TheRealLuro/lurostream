@@ -42,16 +42,30 @@ pub struct Voice {
     over: bool,
 }
 
+/// The owner's trained voices, newest first. Each is one file in `data/voices`.
+pub fn trained(data: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<_> = std::fs::read_dir(data.join("voices")).into_iter().flatten().flatten()
+        .map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "gguf"))
+        .map(|p| (p.metadata().and_then(|m| m.modified()).ok(), p)).collect();
+    found.sort_by(|a, b| b.cmp(a));
+    found.into_iter().map(|(_, p)| p).collect()
+}
+
 impl Voice {
-    pub fn start(log: PathBuf) -> Result<Self> {
+    /// Starts the owner's trained voice, or a stock one.
+    pub fn start(log: PathBuf, trained: Option<&Path>) -> Result<Self> {
         let script = worker("voice.py")?;
         let dir = script.parent().and_then(Path::parent).context("no project folder")?.join("models/qwen3-tts-gguf");
-        let files = ["qwen-talker-1.7b-customvoice-Q8_0.gguf", "qwen-tokenizer-12hz-Q8_0.gguf"].map(|f| dir.join(f));
+        let (talker, speaker) = match trained {
+            Some(file) => (std::path::absolute(file)?, "me"),
+            None => (dir.join("qwen-talker-1.7b-customvoice-Q8_0.gguf"), "ryan"),
+        };
+        let files = [talker, dir.join("qwen-tokenizer-12hz-Q8_0.gguf")];
         for f in &files {
             ensure!(f.exists(), "The voice file is missing: {}", f.display());
         }
         let mut cmd = Command::new("uv");
-        cmd.args(["run", "--no-project", "--quiet", "--script"]).arg(&script).args(&files).arg("ryan");
+        cmd.args(["run", "--no-project", "--quiet", "--script"]).arg(&script).args(&files).arg(speaker);
         Self::start_with(cmd, log)
     }
 

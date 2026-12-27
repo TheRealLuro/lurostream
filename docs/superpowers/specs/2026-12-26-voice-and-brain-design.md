@@ -318,8 +318,25 @@ for the avatar and a game. A shorter Luro context and a quantized voice model ar
 | `qwentts.cpp`, Q4_K_M | 0.02 s | 11.21x | 2.6 GB | 7, with added coughs and noises |
 
 Whole chain with Luro at 8K context, 10 messages, whole reply written before speaking, no filter yet: first sound 0.33 s
-median, 1.03 s worst (one slow reply from Luro, cause not known), no gaps, 6.9 GB for both models. A trained LoRA has to
-be merged and converted to GGUF to run in this engine; that step is not proven yet.
+median, 1.03 s worst (one slow reply from Luro, cause not known), no gaps, 6.9 GB for both models.
+
+**First trained voice, same day:** the owner's first 64 answers (57 used, about 9 minutes, no whisper). `voice_clips.py`
+cuts the clips, `voice_train.py` trains, `voice_pack.py` merges the result into the stock Q8_0 file, `voice_try.py` scores
+it. Training runs on this card in about 35 s a round at 7.1 GB. The packed voice starts as fast as the stock one.
+
+| Voice | Like the owner | Words wrong of about 210, two takes | Pitch |
+|---|---|---|---|
+| Owner's own unused recordings | 0.976 | - | 129 Hz |
+| Stock | 0.870 | 1.0% (one take) | 186 Hz |
+| Round 6 | 0.952, 0.950 | 5.3%, 3.4% | 130, 145 Hz |
+| Round 12 | 0.960, 0.952 | 2.9%, 4.3% | 136, 125 Hz |
+| Round 18 | 0.960 (one take) | 15.5%, talks nonsense after some lines | 130 Hz |
+
+- "Like the owner" is a speaker recognition model that had no part in training. It also hears the microphone and the room,
+  so it is a guide, and the owner's ear decides.
+- The loss on the 3 unused answers is lowest around rounds 5 to 8 and rises after that. More recordings should move that
+  point later. Until then train 12 rounds at most, saving every 2 to 6.
+- `voice.py` limits how long a line may take, so an overtrained voice cannot ramble.
 
 First sound in the tables is the voice model alone. Whisper heard the right words in every line. The first line after starting
 takes about 15 s, so the Live tab must warm up before it says it is ready.

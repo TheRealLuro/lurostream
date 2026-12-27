@@ -30,6 +30,12 @@ def send(**message):
     answers.flush()
 
 
+def longest(text):
+    """The most sound pieces (12.5 a second) a line may take: about twice what slow speech needs. A voice that was trained
+    too long can go on talking nonsense after the line, and this cuts it off."""
+    return min(600, 60 + 2 * len(text))
+
+
 def main(talker, tokenizer, voice):
     import numpy as np
     from qwentts_cpp import QwenTTS
@@ -61,7 +67,7 @@ def main(talker, tokenizer, voice):
         id, start, first, made = request["id"], time.perf_counter(), None, 0.0
         try:
             for piece, rate in tts.stream(text=request["text"], speaker=voice, instruct=moods[request["mood"]],
-                                          max_new_tokens=600, cancel_event=cancel):
+                                          max_new_tokens=longest(request["text"]), cancel_event=cancel):
                 if cancel.is_set():
                     break
                 first = first or time.perf_counter() - start

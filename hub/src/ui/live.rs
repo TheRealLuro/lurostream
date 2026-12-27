@@ -2,8 +2,9 @@
 use super::{HubApp, pressed, theme};
 use crate::audio::{Speaker, VoiceOut, speakers};
 use crate::model::MOODS;
-use crate::voice::{Event, Voice};
+use crate::voice::{Event, Voice, trained};
 use egui::{Key, RichText, ScrollArea, Ui, vec2};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const CABLE_PAGE: &str = "https://vb-audio.com/Cable/#DownloadCable";
@@ -11,6 +12,9 @@ const CABLE_PAGE: &str = "https://vb-audio.com/Cable/#DownloadCable";
 #[derive(Default)]
 pub struct LiveState {
     voice: Option<Voice>,
+    /// The owner's trained voices, newest first, and the one picked. None is the stock voice.
+    trained: Option<Vec<PathBuf>>,
+    picked: Option<PathBuf>,
     speakers: Option<Vec<Speaker>>,
     /// Open while the voice runs: the cable to OBS, then the headphones.
     outputs: Vec<VoiceOut>,
@@ -32,6 +36,11 @@ impl HubApp {
         self.live.speakers = Some(speakers);
     }
 
+    /// Looks again for trained voices, after training has made one.
+    pub fn look_for_voices(&mut self) {
+        self.live.trained = None;
+    }
+
     pub(super) fn live_tab(&mut self, ui: &mut Ui) {
         if pressed(ui, Key::Escape) {
             self.hush();
@@ -50,10 +59,28 @@ impl HubApp {
     }
 
     fn voice_section(&mut self, ui: &mut Ui) {
-        ui.label(theme::bold("Voice"));
+        let title = ui.label(theme::bold("Voice"));
+        if self.live.trained.is_none() {
+            let found = trained(self.lib.dir());
+            self.live.picked = found.first().cloned();
+            self.live.trained = Some(found);
+        }
         match &self.live.voice {
             None => {
-                ui.label(theme::small("A stock voice, until yours is trained. Uses about 3.4 GB of graphics memory."));
+                let list = self.live.trained.clone().unwrap_or_default();
+                if list.is_empty() {
+                    ui.label(theme::small("A stock voice, until yours is trained."));
+                } else {
+                    let name = |p: Option<&Path>| p.and_then(Path::file_stem).map_or("Stock voice".into(), |n| n.to_string_lossy().into_owned());
+                    egui::ComboBox::from_id_salt("voice").width(ui.available_width() - 4.0).selected_text(name(self.live.picked.as_deref()))
+                        .show_ui(ui, |ui| {
+                            for p in list.iter().map(|p| Some(p.clone())).chain([None]) {
+                                let label = name(p.as_deref());
+                                ui.selectable_value(&mut self.live.picked, p, label);
+                            }
+                        }).response.labelled_by(title.id);
+                }
+                ui.label(theme::small("Uses about 3.4 GB of graphics memory."));
                 if ui.add(theme::primary("Start voice")).clicked() {
                     self.start_voice();
                 }
@@ -158,7 +185,7 @@ impl HubApp {
     }
 
     fn start_voice(&mut self) {
-        let started = Voice::start(self.lib.dir().join("voice.log"));
+        let started = Voice::start(self.lib.dir().join("voice.log"), self.live.picked.as_deref());
         self.live.voice = self.check(started);
     }
 
