@@ -37,9 +37,9 @@ RTX 5070 12 GB, Ryzen 7 7700X, 31 GB RAM, Windows 11. The desktop already uses a
 
 | Part | VRAM | Source |
 |---|---|---|
-| Luro Nemotron Q4_K_M, 32K context | 3.5 GB | Luro GGUF model card, same GPU |
+| Luro Nemotron Q4_K_M, 32K context | 3.6 GB | Measured on this PC, 2026-12-26 |
 | Qwen3-TTS 1.7B CustomVoice, half precision | 4.4 GB | Measured on this PC, 2026-12-26 |
-| **Stage 1 total** | **~8 GB** | Limit for this stage |
+| **Stage 1 total** | **8.1 GB** | Measured together. Just over the 8 GB limit |
 
 Quantizing the voice model is how we win back room for the avatar and a game later. The hub never trains and runs
 live at the same time.
@@ -206,7 +206,12 @@ Untrained model, RTX 5070, nothing else on the card, 8 lines in 8 moods, `worker
 | `faster-qwen3-tts`, 4-frame pieces | 0.18 / 0.20 s | 2.60x | none | 4.4 GB |
 | `faster-qwen3-tts`, 8-frame pieces | 0.27 / 0.32 s | 2.82x | none | 4.4 GB |
 
-First sound here is the voice model alone. Whisper heard the right words in every line. The first line after starting
+**Whole chain, same day:** chat message to Luro (llama.cpp b13725, Q4_K_M, 32K context) to voice, both on the card,
+10 replies, short system prompt, no filter yet: first sentence written in 0.11 s, first sound 0.38 s median and 0.43 s
+worst, no gaps inside a reply. With both loaded the card held 9.6 of 11.9 GB, desktop included, so about 2.3 GB is left
+for the avatar and a game. A shorter Luro context and a quantized voice model are the next savings to measure.
+
+First sound in the table is the voice model alone. Whisper heard the right words in every line. The first line after starting
 takes about 15 s, so the Live tab must warm up before it says it is ready.
 
 The original order was: apply each, measure, stop when the target is met.
