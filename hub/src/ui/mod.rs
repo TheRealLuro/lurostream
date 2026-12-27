@@ -1,6 +1,7 @@
 //! The window: tabs along the top, one screen each.
 mod collect;
 mod data;
+mod live;
 pub mod theme;
 
 use crate::audio::Player;
@@ -14,12 +15,14 @@ use serde::{Deserialize, Serialize};
 pub enum Tab {
     Collect,
     Data,
+    Live,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub mic_id: String,
+    pub mute_headphones: bool,
 }
 
 pub struct HubApp {
@@ -35,6 +38,7 @@ pub struct HubApp {
     transcript_failures: usize,
     collect: collect::CollectState,
     data: data::DataState,
+    live: live::LiveState,
     /// Shown along the bottom until dismissed or replaced.
     notice: Option<Notice>,
 }
@@ -65,6 +69,7 @@ impl HubApp {
             playing: String::new(),
             collect: Default::default(),
             data: Default::default(),
+            live: Default::default(),
             notice,
         }
     }
@@ -75,10 +80,12 @@ impl HubApp {
             .show(ui, |ui| self.tabs(ui));
         self.run_import(ui.ctx());
         self.run_transcripts(ui.ctx());
+        self.run_voice(ui.ctx());
         self.notice_bar(ui);
         match self.tab {
             Tab::Collect => self.collect_tab(ui),
             Tab::Data => self.data_tab(ui),
+            Tab::Live => self.live_tab(ui),
         }
     }
 
@@ -86,7 +93,7 @@ impl HubApp {
         ui.horizontal(|ui| {
             ui.label(theme::bold("lurostream").size(17.0));
             ui.add_space(14.0);
-            for (tab, name) in [(Tab::Collect, "Collect"), (Tab::Data, "Data")] {
+            for (tab, name) in [(Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Live, "Live")] {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
                 }
@@ -94,7 +101,6 @@ impl HubApp {
             for (name, about) in [
                 ("Train", "Train your voice from the lines you collect. Built next."),
                 ("Compare", "Hear trained versions side by side. Built next."),
-                ("Live", "Run your twin against the fake chat. Built after training."),
                 ("Games", "Comes in stage 2."),
                 ("Avatar", "Comes in stage 3."),
             ] {

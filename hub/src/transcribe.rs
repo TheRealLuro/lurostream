@@ -36,17 +36,17 @@ pub struct Transcriber {
     over: bool,
 }
 
-/// The worker script: beside the exe when installed, in the repo during development.
-pub fn worker_script() -> Result<PathBuf> {
-    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("workers/transcribe.py")));
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../workers/transcribe.py");
-    beside.into_iter().chain([repo]).find(|p| p.exists()).context("workers/transcribe.py is missing")
+/// A worker script: beside the exe when installed, in the repo during development.
+pub fn worker(name: &str) -> Result<PathBuf> {
+    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("workers").join(name)));
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../workers").join(name);
+    beside.into_iter().chain([repo]).find(|p| p.exists()).with_context(|| format!("workers/{name} is missing"))
 }
 
 impl Transcriber {
     pub fn start(clips: Vec<(String, PathBuf)>, log: PathBuf) -> Result<Self> {
         let mut cmd = Command::new("uv");
-        cmd.args(["run", "--no-project", "--quiet", "--script"]).arg(worker_script()?);
+        cmd.args(["run", "--no-project", "--quiet", "--script"]).arg(worker("transcribe.py")?);
         Self::start_with(cmd, clips, log)
     }
 

@@ -292,3 +292,60 @@ impl Player {
         self.current.as_ref().is_some_and(|p| !p.empty())
     }
 }
+
+/// Something Windows can play sound to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Speaker {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+impl Speaker {
+    /// The playing end of VB-CABLE. What goes in here comes out of the "CABLE Output" microphone.
+    pub fn is_cable(&self) -> bool {
+        self.name.to_lowercase().starts_with("cable input")
+    }
+}
+
+pub fn speakers() -> Result<Vec<Speaker>> {
+    let host = cpal::default_host();
+    let default = host.default_output_device().and_then(|d| d.id().ok()).map(|id| id.to_string());
+    Ok(host
+        .output_devices()
+        .context("Windows did not list any speakers")?
+        .filter_map(|d| {
+            let id = d.id().ok()?.to_string();
+            let name = d.description().ok()?.name().to_owned();
+            Some(Speaker { is_default: Some(&id) == default.as_ref(), id, name })
+        })
+        .collect())
+}
+
+/// Plays sound that arrives in pieces, one after another without gaps.
+pub struct VoiceOut {
+    sink: rodio::MixerDeviceSink,
+    queue: rodio::Player,
+}
+
+impl VoiceOut {
+    pub fn open(speaker_id: &str) -> Result<Self> {
+        let id = speaker_id.parse().map_err(|_| anyhow!("That output is no longer known to Windows"))?;
+        let device = cpal::default_host().device_by_id(&id).context("That output is not connected")?;
+        let mut sink = rodio::DeviceSinkBuilder::from_device(device)?.open_stream().context("Windows would not open that output")?;
+        sink.log_on_drop(false);
+        let queue = rodio::Player::connect_new(sink.mixer());
+        Ok(Self { sink, queue })
+    }
+
+    pub fn play(&mut self, rate: u32, samples: &[f32]) {
+        let (Some(one), Some(rate)) = (std::num::NonZero::new(1), std::num::NonZero::new(rate)) else { return };
+        self.queue.append(rodio::buffer::SamplesBuffer::new(one, rate, samples.to_vec()));
+    }
+
+    /// Silence at once. The next piece starts a new queue.
+    pub fn stop(&mut self) {
+        self.queue.stop();
+        self.queue = rodio::Player::connect_new(self.sink.mixer());
+    }
+}

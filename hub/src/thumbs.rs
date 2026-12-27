@@ -125,7 +125,7 @@ mod tests {
                 .arg(&video).status().unwrap();
             assert!(made.success());
             let picture = make(&video, MediaKind::Video, &dir.path().join(format!("{name}.jpg"))).unwrap();
-            assert_eq!(picture.size(), [320, 180], "{name}");
+            assert_eq!(picture.resolution(), [320, 180], "{name}");
         }
     }
 
@@ -146,7 +146,7 @@ mod tests {
         let phone = dir.path().join("phone.jpg");
         std::fs::write(&phone, turned).unwrap();
         let picture = make(&phone, MediaKind::Photo, &dir.path().join("t.jpg")).unwrap();
-        assert_eq!(picture.size(), [160, 320]);
+        assert_eq!(picture.resolution(), [160, 320]);
     }
 
     #[test]

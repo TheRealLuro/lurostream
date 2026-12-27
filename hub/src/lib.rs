@@ -8,3 +8,4 @@ pub mod session;
 pub mod thumbs;
 pub mod ui;
 pub mod transcribe;
+pub mod voice;

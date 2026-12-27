@@ -4,7 +4,9 @@ use hub::chat::{BUNDLED, ChatBank, Planner};
 use hub::library::{Library, LineInfo};
 use hub::model::*;
 use hub::session::{Input, Session};
+use hub::audio::Speaker;
 use hub::ui::{HubApp, Tab};
+use hub::voice::Voice;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -179,4 +181,50 @@ fn photos_and_lines_open_and_can_be_regrouped_and_rejected() {
     h.run_steps(3);
     assert!(h.query_by_label("What you said").is_some());
     shot(&mut h, "data-lines");
+}
+
+/// Stands in for the voice: "speaks" at once and makes no sound.
+fn silent_voice(dir: &Path) -> Voice {
+    let code = "import sys,json\nprint(json.dumps({'ready':True}),flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n if 'id' in r: print(json.dumps({'id':r['id'],'done':True,'first':0.02,'seconds':3.4}),flush=True)";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    Voice::start_with(cmd, dir.join("voice.log")).unwrap()
+}
+
+fn speaker(name: &str, is_default: bool) -> Speaker {
+    Speaker { id: name.into(), name: name.into(), is_default }
+}
+
+#[test]
+fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    h.state_mut().use_for_live(None, vec![speaker("Headphones (HyperX Cloud III)", true)]);
+    click(&mut h, "Live");
+    h.get_by_label("Not set up yet");
+    shot(&mut h, "live-no-cable");
+
+    h.state_mut().use_for_live(Some(silent_voice(dir.path())), vec![
+        speaker("Headphones (HyperX Cloud III)", true),
+        speaker("CABLE Input (VB-Audio Virtual Cable)", false),
+    ]);
+    for _ in 0..200 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+        if h.query_by_label("Ready").is_some() { break; }
+    }
+    h.get_by_label("CABLE Output");
+    h.get_by_label("Line").click();
+    h.run_steps(2);
+    h.get_by_label("Line").type_text("No way, a galaxy?");
+    h.run_steps(2);
+    click(&mut h, "Hype");
+    click(&mut h, "Speak");
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+        if h.query_by_label("3.4 s long, first sound after 0.02 s").is_some() { break; }
+    }
+    h.get_by_label("3.4 s long, first sound after 0.02 s");
+    shot(&mut h, "live-spoken");
 }
