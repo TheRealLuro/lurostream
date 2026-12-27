@@ -22,6 +22,8 @@ fn main() {
         Err(e) => return fail(&format!("The data folder could not be opened.\n\n{e:#}")),
     };
     let options = eframe::NativeOptions {
+        // The avatar is drawn with OpenGL in the same window.
+        renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default().with_inner_size([1320.0, 860.0]).with_min_inner_size([1000.0, 640.0]),
         ..Default::default()
     };

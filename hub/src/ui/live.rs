@@ -3,7 +3,7 @@ use super::{HubApp, pressed, theme};
 use crate::audio::{Speaker, VoiceOut, speakers};
 use crate::brain::{self, Brain};
 use crate::chat::{ChatBank, ChatEvent, Planner};
-use crate::model::{MOODS, Reaction};
+use crate::model::MOODS;
 use crate::voice::{Event, Voice, trained};
 use egui::{Key, RichText, ScrollArea, Ui, vec2};
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ const CABLE_PAGE: &str = "https://vb-audio.com/Cable/#DownloadCable";
 
 #[derive(Default)]
 pub struct LiveState {
-    voice: Option<Voice>,
+    pub(super) voice: Option<Voice>,
     /// The owner's trained voices, newest first, and the one picked. None is the stock voice.
     trained: Option<Vec<PathBuf>>,
     picked: Option<PathBuf>,
@@ -24,10 +24,29 @@ pub struct LiveState {
     text: String,
     mood: usize,
     said: Vec<Said>,
-    brain: Option<Brain>,
+    pub(super) brain: Option<Brain>,
     /// Draws from the same fake chat as Collect.
     planner: Option<Planner>,
-    event: Option<ChatEvent>,
+    pub(super) event: Option<ChatEvent>,
+}
+
+impl LiveState {
+    /// What the last line answered, its text, and how it went.
+    pub(super) fn last_said(&self) -> Option<(Option<String>, String, String)> {
+        self.said.last().map(|s| (s.to.clone(), s.text.clone(), s.result.clone()))
+    }
+
+    /// Forgets an answer that Luro is still writing, because something newer came up.
+    pub(super) fn drop_answer(&mut self) {
+        for s in self.said.iter_mut().filter(|s| s.result == THINKING) {
+            s.result = "Skipped".into();
+        }
+    }
+
+    /// Thinking or speaking.
+    pub(super) fn is_busy(&self) -> bool {
+        self.said.last().is_some_and(|s| s.result == THINKING || s.result == "Speaking")
+    }
 }
 
 struct Said {
@@ -76,14 +95,25 @@ impl HubApp {
         });
     }
 
-    fn voice_section(&mut self, ui: &mut Ui) {
-        let title = ui.label(theme::bold("Voice"));
+    /// Finds the trained voices, and picks the one chosen last time.
+    fn pick_voice(&mut self) {
         if self.live.trained.is_none() {
             let found = trained(self.lib.dir());
             let wanted = found.iter().find(|p| p.file_stem().is_some_and(|n| n.to_string_lossy() == self.settings.voice));
             self.live.picked = wanted.or(found.first()).cloned();
             self.live.trained = Some(found);
         }
+    }
+
+    /// The voice that will speak, by name.
+    pub fn picked_voice(&mut self) -> Option<String> {
+        self.pick_voice();
+        self.live.picked.as_deref().and_then(Path::file_stem).map(|n| n.to_string_lossy().into_owned())
+    }
+
+    fn voice_section(&mut self, ui: &mut Ui) {
+        let title = ui.label(theme::bold("Voice"));
+        self.pick_voice();
         match &self.live.voice {
             None => {
                 let list = self.live.trained.clone().unwrap_or_default();
@@ -131,11 +161,15 @@ impl HubApp {
 
     /// True once the driver that carries the voice to OBS is installed.
     pub(super) fn has_cable(&mut self) -> bool {
+        self.find_speakers();
+        self.live.speakers.iter().flatten().any(Speaker::is_cable)
+    }
+
+    fn find_speakers(&mut self) {
         if self.live.speakers.is_none() {
             let found = speakers();
             self.live.speakers = Some(self.check(found).unwrap_or_default());
         }
-        self.live.speakers.iter().flatten().any(Speaker::is_cable)
     }
 
     fn obs_section(&mut self, ui: &mut Ui) {
@@ -169,7 +203,7 @@ impl HubApp {
         }
     }
 
-    fn next_event(&mut self) {
+    pub(super) fn next_event(&mut self) {
         if self.live.planner.is_none() {
             let bank = self.chat_file().and_then(|f| ChatBank::parse(&std::fs::read_to_string(f)?));
             let Some(bank) = self.check(bank) else { return };
@@ -227,12 +261,12 @@ impl HubApp {
         });
     }
 
-    fn react(&mut self) {
+    pub(super) fn react(&mut self) {
         let (Some(event), Some(brain)) = (self.live.event.clone(), &mut self.live.brain) else { return };
         let sent = brain.react(self.live.said.len() as u64, &event);
         if self.check(sent).is_some() {
             let to = match event.reaction {
-                Reaction::GameBad | Reaction::GameGood if event.user.is_empty() => event.text,
+                _ if event.user.is_empty() => event.text,
                 _ => format!("{}: {}", event.user, event.text),
             };
             self.live.said.push(Said { to: Some(to), text: String::new(), mood: MOODS[0], result: THINKING.into() });
@@ -246,7 +280,8 @@ impl HubApp {
                 brain::Event::Ready => {}
                 brain::Event::Reply(r) => {
                     let mood = MOODS.iter().copied().find(|m| *m == r.mood).unwrap_or(MOODS[0]);
-                    let Some(s) = self.live.said.get_mut(r.id as usize) else { continue };
+                    // An answer that was cut off by something newer is not said.
+                    let Some(s) = self.live.said.get_mut(r.id as usize).filter(|s| s.result == THINKING) else { continue };
                     (s.text, s.mood) = (r.text.clone(), mood);
                     let speed = if self.settings.fast_voice { "fast" } else { &r.speed };
                     let sent = match &mut self.live.voice {
@@ -326,7 +361,8 @@ impl HubApp {
         }
     }
 
-    fn start_voice(&mut self) {
+    pub(super) fn start_voice(&mut self) {
+        self.pick_voice();
         let started = Voice::start(self.lib.dir().join("voice.log"), self.live.picked.as_deref());
         self.live.voice = self.check(started);
     }
@@ -344,6 +380,7 @@ impl HubApp {
 
     /// Silence at once, whatever is playing or waiting.
     pub(super) fn hush(&mut self) {
+        self.twin.lips.stop();
         for out in &mut self.live.outputs {
             out.stop();
         }
@@ -359,6 +396,7 @@ impl HubApp {
     }
 
     fn open_outputs(&mut self) {
+        self.find_speakers();
         let list = self.live.speakers.clone().unwrap_or_default();
         let cable = list.iter().find(|s| s.is_cable());
         let own = list.iter().find(|s| s.is_default && !s.is_cable()).filter(|_| !self.settings.mute_headphones);
@@ -385,6 +423,8 @@ impl HubApp {
                     for out in &mut self.live.outputs {
                         out.play(rate, &samples);
                     }
+                    let mood = self.live.said.get(id as usize).map_or(MOODS[0], |s| s.mood);
+                    self.twin_hears(id, mood, rate, &samples);
                 }
                 Event::Done { id, first, seconds } => {
                     if let Some(s) = self.live.said.get_mut(id as usize).filter(|s| s.result == "Speaking") {

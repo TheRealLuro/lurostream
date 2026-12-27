@@ -2,11 +2,13 @@
 pub mod library;
 pub mod model;
 pub mod audio;
+pub mod avatar;
 pub mod brain;
 pub mod chat;
 pub mod checklist;
 pub mod quality;
 pub mod session;
+pub mod stage;
 pub mod thumbs;
 pub mod ui;
 pub mod train;

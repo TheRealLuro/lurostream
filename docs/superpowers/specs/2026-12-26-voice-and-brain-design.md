@@ -147,14 +147,14 @@ One Rust program, `lurostream.exe`, built with egui, a light interface library.
 | **Train** | One button makes the next voice from every answer that has text: progress, time left, stop. Below it the new voice and the one before say the same lines in a hidden order, the owner picks the closer one for each, and then chooses which voice Live uses. | 1 |
 | **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
 | **Games** | Game setup and controls. | 2 |
-| **Avatar** | Model, skeleton, expressions and outfits. | 3 |
+| **Twin** | The owner's 3D body, live. Talk to it by microphone or keyboard, and it answers in the owner's voice with lips, mood and gestures. Outfits, moods, gestures, grey model, green screen, and a separate window for OBS. | 3 |
 
 - Tabs that are not built yet are not shown.
 - The interface is Rust; the models are not. Voice training and speech run in Python, and Luro runs in `llama-server`,
   because that is where working code for these models exists. The hub starts, watches and stops them as separate
   processes, so a crash in one does not take down the app.
-- The avatar gets its own window, a separate Bevy program that the hub opens and controls. OBS can capture that window
-  alone, the hub stays light, and the 3D engine only uses the GPU while the avatar is on.
+- The avatar is drawn by the hub itself with plain OpenGL (`avatar.rs`, `stage.rs`), not Bevy. A 1080p frame takes 0.6 ms on the
+  RTX 5070 and nothing new had to be installed. It can also have its own window, which OBS captures alone.
 
 ### Data storage
 
@@ -478,7 +478,8 @@ Stage 1 is built as three parts, each with its own plan and each usable alone.
 **After stage 1**, in the order the owner chose on 2026-12-26:
 1. The skeleton that moves the body.
 2. The 3D render of the owner over that skeleton, in a very light renderer.
-3. The deepfake of the owner's face.
+3. The owner's likeness on the face. It is on the 3D head itself, painted from their photos. A realistic face swap onto photos
+   or video is not part of this build.
 4. The games.
 
 ## Before going public
@@ -504,7 +505,22 @@ From its README (read at the version pushed 2026-11-29):
 - Luro is too slow to steer. A small, fast controller plays, and Luro picks goals and does the talking.
 - Chat controls the game, never the PC.
 
+## Stage 3: the live body, built 2026-12-26
+
+- **Shape:** the MHR body model (Apache-2.0), fitted to the owner's chest-up photos, then made more athletic as they asked.
+  Fitting steps are in `workers/avatar`; `rebuild.sh` there makes the live files again.
+- **Look:** skin painted from the photos, short hair and stubble, the HyperX headset with cable and microphone, and three shirts cut
+  from the body so that they move with it.
+- **Movement:** seven poses, blinking, breathing, the owner's own head movement from their video, and a face for each mood.
+- **Lips:** worked out from the sound, 66 ms behind it. Against the owner's real jaw in three videos this follows at 0.29, where
+  chance is 0.04. A model trained on the same videos reached 0.32, too little to be worth adding. More talking video could change that.
+- **Measured with everything running:** 64 frames a second, slowest frame 16 ms, 7.3 GB of graphics memory for voice, Luro and body.
+  A typed line is answered after 0.9 to 1.4 s, a spoken one after about 2 to 2.4 s. Waking up takes 20 s.
+- **Not done:** the full speech filter (only politics is handled now), legs from real photos, and clothes that swing on their own.
+
 ## Stage 3 notes: 3D tools
+
+The table is the plan from before stage 3 was built. Bevy and BoneDry were not needed.
 
 | Job | Tool | Why |
 |---|---|---|

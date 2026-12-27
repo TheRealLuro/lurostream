@@ -429,7 +429,7 @@ pub fn to_24_bit(sample: f32) -> i32 {
     (sample.clamp(-1.0, 1.0) * 8_388_607.0) as i32
 }
 
-fn write_wav(path: &Path, samples: &[f32], sample_rate: u32) -> Result<()> {
+pub fn write_wav(path: &Path, samples: &[f32], sample_rate: u32) -> Result<()> {
     let mut w = hound::WavWriter::create(path, wav_spec(sample_rate))?;
     for s in samples {
         w.write_sample(to_24_bit(*s))?;

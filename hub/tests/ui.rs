@@ -393,6 +393,78 @@ fn luro_reacts_to_the_fake_chat_and_the_voice_says_it() {
     h.get_by_label("Start Luro");
 }
 
+/// Answers like a worker: reads a JSON request a line and writes what `reply` makes of it.
+fn worker(reply: &str) -> std::process::Command {
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", &format!("import sys,json,base64\nprint(json.dumps({{'ready':True}}),flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n {reply}")]);
+    cmd
+}
+
+#[test]
+fn the_twin_needs_its_body_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Twin");
+    h.get_by_label("Your 3D body has not been built on this PC yet.");
+}
+
+/// Uses the owner's own body. Skipped where it has not been built.
+#[test]
+fn the_twin_hears_answers_and_moves() {
+    let body = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/avatar/live/avatar.bin");
+    if !body.exists() { return; }
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    std::fs::create_dir_all(dir.path().join("data/avatar/live")).unwrap();
+    std::fs::copy(body, dir.path().join("data/avatar/live/avatar.bin")).unwrap();
+    // It speaks with the owner's voice, even if the Live screen was never opened.
+    std::fs::create_dir_all(dir.path().join("data/voices")).unwrap();
+    std::fs::write(dir.path().join("data/voices/My voice 1.gguf"), "x").unwrap();
+    click(&mut h, "Twin");
+    h.get_by_label("Starts My voice 1 and Luro. They use about 7 GB of graphics memory.");
+    h.get_by_label("Wake it up");
+    for label in ["Black", "Tan", "Grey", "Shocked", "Hands up", "Grey model", "Green screen", "Copy my talking video", "Reset view"] {
+        click(&mut h, label);
+    }
+    assert_eq!(h.state().twin_is(), "asleep");
+
+    // Two seconds of a tone for every line, so the mouth has something to follow.
+    let voice = "if 'id' in r: print(json.dumps({'id':r['id'],'rate':24000,'pcm':base64.b64encode(b'\\x00\\x20\\x00\\xe0'*24000).decode()}),flush=True); print(json.dumps({'id':r['id'],'done':True,'first':0.02,'seconds':2.0}),flush=True)";
+    h.state_mut().use_for_live(Some(Voice::start_with(worker(voice), dir.path().join("voice.log")).unwrap()), vec![]);
+    let luro = "print(json.dumps({'id':r['id'],'mood':'hype','speed':'fast','text':'You said '+r['message']}),flush=True)";
+    h.state_mut().use_for_reacting(Some(hub::brain::Brain::start_with(worker(luro), dir.path().join("luro.log")).unwrap()));
+    let ears = "print(json.dumps({'id':r['id'],'text':'what a night'}),flush=True)";
+    h.state_mut().use_for_hearing(Some(hub::transcribe::Transcriber::listen_with(worker(ears), dir.path().join("ears.log")).unwrap()));
+    let until = |h: &mut Harness<'_, HubApp>, what: &str| {
+        for _ in 0..300 {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            h.run_steps(1);
+            if h.state().twin_is() == what || h.query_by_label(what).is_some() { return; }
+        }
+        panic!("never saw {what}, it is {}", h.state().twin_is());
+    };
+    until(&mut h, "awake");
+    h.state_mut().tell("hello there");
+    until(&mut h, "You said hello there");
+    until(&mut h, "talking");
+    shot(&mut h, "twin-talking");
+
+    // Something newer cuts it off at once.
+    let clip = dir.path().join("data/heard.wav");
+    std::fs::write(&clip, "x").unwrap();
+    h.state_mut().listen_to(clip.clone());
+    until(&mut h, "You said what a night");
+    assert!(!clip.exists(), "what the owner said is not kept");
+    until(&mut h, "awake");
+
+    // The fake chat is answered without being asked, until that is turned off.
+    click(&mut h, "Answer fake chat");
+    until(&mut h, "talking");
+    click(&mut h, "Sleep");
+    assert_eq!(h.state().twin_is(), "asleep");
+    h.get_by_label("Wake it up");
+}
+
 #[test]
 fn a_new_voice_is_trained_and_compared_without_names() {
     let dir = tempfile::tempdir().unwrap();

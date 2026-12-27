@@ -40,6 +40,16 @@ Everything about one voice is in `data/voices/made/<name>`.
 
 `timing.py` finds your pauses and speed for the training text, and `pacing.py` puts exact pauses into the live voice.
 
+## Talking to your twin
+
+Open **Twin** and press **Wake it up**. Press **Talk**, say something and press **Done talking**, or type and press Enter. What you say
+is written out on this PC, and the recording is deleted right after. **Answer fake chat** lets it run by itself.
+
+For OBS, tick **Separate window for OBS** and **Green screen**, then capture that window.
+
+The body is in `data/avatar/live`. `workers/avatar/rebuild.sh` makes it again from `data/avatar/build`.
+To check it without the hub: `cargo run --release --example twin_shot -- ../data <output folder> stills`.
+
 ## Sounding like you in words
 
 `brain.py` runs Luro and shows it your own answers from similar situations, listed by `corpus.py`. `wording_score.py` scores the

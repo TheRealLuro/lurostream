@@ -5,6 +5,7 @@ mod data;
 mod live;
 pub mod theme;
 mod train;
+pub mod twin;
 
 use crate::audio::Player;
 use crate::library::{Library, write_json};
@@ -20,6 +21,7 @@ pub enum Tab {
     Data,
     Train,
     Live,
+    Twin,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -51,6 +53,7 @@ pub struct HubApp {
     data: data::DataState,
     live: live::LiveState,
     train: train::TrainState,
+    twin: twin::TwinState,
     /// Shown along the bottom until dismissed or replaced.
     notice: Option<Notice>,
 }
@@ -84,6 +87,7 @@ impl HubApp {
             data: Default::default(),
             live: Default::default(),
             train: Default::default(),
+            twin: Default::default(),
             notice,
         }
     }
@@ -96,6 +100,7 @@ impl HubApp {
         self.run_transcripts(ui.ctx());
         self.run_voice(ui.ctx());
         self.run_brain(ui.ctx());
+        self.run_twin(ui.ctx());
         self.run_training(ui.ctx());
         self.run_session(ui);
         self.notice_bar(ui);
@@ -105,6 +110,7 @@ impl HubApp {
             Tab::Data => self.data_tab(ui),
             Tab::Train => self.train_tab(ui),
             Tab::Live => self.live_tab(ui),
+            Tab::Twin => self.twin_tab(ui),
         }
     }
 
@@ -112,7 +118,7 @@ impl HubApp {
         ui.horizontal(|ui| {
             ui.label(theme::bold("lurostream").size(17.0));
             ui.add_space(14.0);
-            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Live, "Live")] {
+            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Live, "Live"), (Tab::Twin, "Twin")] {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
                 }

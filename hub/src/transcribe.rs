@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
@@ -29,6 +29,8 @@ pub enum Event {
 
 pub struct Transcriber {
     child: Child,
+    /// Open while more clips may come.
+    more: Option<Sender<(String, PathBuf)>>,
     answers: Receiver<Answer>,
     log: PathBuf,
     pub total: usize,
@@ -44,7 +46,37 @@ impl Transcriber {
         Self::start_with(cmd, clips, log)
     }
 
-    pub fn start_with(mut cmd: Command, clips: Vec<(String, PathBuf)>, log: PathBuf) -> Result<Self> {
+    /// Stays awake for clips given later with `add`. Uses a smaller model, because someone is waiting for the answer.
+    pub fn listen(log: PathBuf) -> Result<Self> {
+        let mut cmd = Command::new("uv");
+        cmd.args(["run", "--no-project", "--quiet", "--script"]).arg(worker("transcribe.py")?).arg("small.en");
+        Self::listen_with(cmd, log)
+    }
+
+    pub fn listen_with(cmd: Command, log: PathBuf) -> Result<Self> {
+        let mut me = Self::open(cmd, log)?;
+        me.total = usize::MAX;
+        Ok(me)
+    }
+
+    pub fn add(&mut self, id: String, clip: PathBuf) {
+        if let Some(more) = &self.more {
+            let _ = more.send((id, clip));
+        }
+    }
+
+    pub fn start_with(cmd: Command, clips: Vec<(String, PathBuf)>, log: PathBuf) -> Result<Self> {
+        let mut me = Self::open(cmd, log)?;
+        me.total = clips.len();
+        for (id, path) in clips {
+            me.add(id, path);
+        }
+        // Closing the input at the end tells the worker there is nothing more to do.
+        me.more = None;
+        Ok(me)
+    }
+
+    fn open(mut cmd: Command, log: PathBuf) -> Result<Self> {
         hide_console(&mut cmd);
         let mut child = cmd
             .stdin(Stdio::piped())
@@ -54,12 +86,11 @@ impl Transcriber {
             .context("Could not start the transcript worker. It needs uv")?;
         let mut stdin = child.stdin.take().context("no input")?;
         let stdout = child.stdout.take().context("no output")?;
-        let total = clips.len();
-        // Closing the input at the end tells the worker there is nothing more to do.
+        let (more, clips) = channel::<(String, PathBuf)>();
         std::thread::spawn(move || {
             for (id, path) in clips {
                 let line = serde_json::json!({ "id": id, "path": path }).to_string();
-                if writeln!(stdin, "{line}").is_err() {
+                if writeln!(stdin, "{line}").and_then(|_| stdin.flush()).is_err() {
                     return;
                 }
             }
@@ -74,7 +105,7 @@ impl Transcriber {
                 }
             }
         });
-        Ok(Self { child, answers, log, total, done: 0, ready: false, over: false })
+        Ok(Self { child, more: Some(more), answers, log, total: 0, done: 0, ready: false, over: false })
     }
 
     /// Call often. Returns what has happened since the last call.

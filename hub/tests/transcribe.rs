@@ -47,6 +47,23 @@ fn a_crash_is_reported_with_its_reason() {
     assert_eq!(wait(&mut t, 20), vec![Event::Crashed("no model found".into())]);
 }
 
+#[test]
+fn a_listener_stays_awake_for_clips_that_come_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let code = "import sys,json\nprint(json.dumps({'ready':True}),flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n print(json.dumps({'id':r['id'],'text':r['path']}),flush=True)";
+    let mut t = Transcriber::listen_with(python(code), dir.path().join("log")).unwrap();
+    for name in ["first", "second"] {
+        t.add(name.into(), format!("{name}.wav").into());
+        let start = Instant::now();
+        let mut got = Vec::new();
+        while got.is_empty() && start.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(20));
+            got = t.poll();
+        }
+        assert_eq!(got, vec![Event::Text { id: name.into(), text: format!("{name}.wav") }]);
+    }
+}
+
 /// The real worker on a computer-made voice. Slow the first time: cargo test -- --ignored
 #[test]
 #[ignore]
