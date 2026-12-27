@@ -22,7 +22,7 @@ export const SENSES = (() => {
   }
   for (let k = 0; k < MAPS; k++) for (let r = 0; r < RINGS.length; r++) for (let d = 0; d < DIRS; d++) n.push(`next${k}_safe_${RINGS[r]}m_${(d * 360) / DIRS}deg`);
   for (const e of TIMED) n.push(`${e}_left`);
-  n.push("shield", "push_coming", "flipped", ...BRACE.map((b) => `coming_${b}`), "coming_push_strength", "coming_in");
+  n.push("shield", "push_coming", "flipped", ...BRACE.map((b) => `coming_${b}`), "coming_push_strength", "coming_in", "events_running", "events_waiting");
   return n;
 })();
 
@@ -59,6 +59,7 @@ export class Dropper {
   }
   /** Call once before every frame of the game. */
   frame(dt) {
+    this.tap.cancel();
     for (const e of TIMED) this.notice.look(e, this.tap.effects.timers.has(e) ? 1 : 0, dt);
     this.notice.look("shield", this.tap.effects.shield, dt);
     this.notice.look("coming", this.tap.queue[0]?.seq ?? 0, dt);
@@ -130,6 +131,7 @@ export class Dropper {
     const coming = tap.queue.find((e) => e.seq === this.notice.sees("coming"));
     for (const b of BRACE) out[i++] = coming?.id === b ? 1 : 0;
     out[i++] = coming?.id === "push" ? coming.amount / 3 : 0; out[i++] = coming ? Math.min(1, tap.wait) : 0;
+    out[i++] = TIMED.reduce((n, e) => n + (this.notice.sees(e) ? 1 : 0), 0) / TIMED.length; out[i++] = Math.min(1, tap.queue.length / 10);
     return out;
   }
 

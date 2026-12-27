@@ -8,6 +8,19 @@ export const deg = 180 / Math.PI;
 const TURN = 2.6; // the fastest a relaxed hand turns, in radians a second
 const PIXEL = 0.0023; // how far one mouse pixel turns the view, from the game
 
+/**
+ * Our own rule, which the games do not have: two events that undo each other cancel out. The longer one keeps the difference, and
+ * two of the same length are both gone. `left` holds the seconds left of every event.
+ */
+export function cancelOut(left, pairs) {
+  for (const [a, b] of pairs) {
+    if (!(left[a] > 0 && left[b] > 0)) continue;
+    const more = Math.abs(left[a] - left[b]) < 0.05 ? 0 : left[a] - left[b];
+    left[a] = Math.max(0, more);
+    left[b] = Math.max(0, -more);
+  }
+}
+
 export class Walker {
   constructor(tap, input) {
     this.tap = tap;
@@ -48,6 +61,7 @@ export class Walker {
   press(code, want, dt) { if (this.keys[code].move(want, dt)) this.input.key(code, this.keys[code].down); }
   /** Call once before every frame of the game. */
   frame(dt) {
+    cancelOut(this.tap.events.left, this.undo);
     const [walk, side, run, , fire = 1] = this.want;
     this.press("KeyW", walk, dt); this.press("KeyS", -walk - 0.5, dt);
     this.press("KeyD", side - 0.25, dt); this.press("KeyA", -side - 0.25, dt);
@@ -79,6 +93,8 @@ export class Walker {
     this.movers = now;
   }
   look() {}
+  /** Pairs of events that undo each other. */
+  get undo() { return []; }
   /** Turns a place in the garden into "ahead of me" and "to my right", in metres. */
   toMe(x, z) {
     const dx = x - this.x, dz = z - this.z, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -116,6 +132,21 @@ export class Walker {
     }
     return i;
   }
+  /** Everything viewers brought, however many there are: how crowded it is in 8 directions, clockwise from straight ahead, and how much is going on. */
+  crowdAround(out, i, flags) {
+    const start = i;
+    for (let k = 0; k < 8; k++) out[i++] = 0;
+    let n = 0;
+    for (const m of this.movers) {
+      if (m.age <= 0.25) continue;
+      const [ahead, right] = this.toMe(m.x, m.z), way = Math.round((Math.atan2(right, ahead) / (2 * Math.PI)) * 8 + 8) % 8;
+      out[start + way] += 1 / (1 + Math.hypot(ahead, right) / 4);
+      n++;
+    }
+    out[i++] = n / 10;
+    out[i++] = flags.reduce((sum, f) => sum + (this.notice.sees(f) ? 1 : 0), 0) / 10;
+    return i;
+  }
   /** Position, turning and movement by name, in metres, seconds and degrees. */
   whereabouts() {
     const { tap } = this, wrap = (a) => ((((a * deg) % 360) + 540) % 360) - 180, m = tap.events.mods;
@@ -137,3 +168,4 @@ export class Walker {
 }
 export const BODY = ["x", "z", "yaw_sin", "yaw_cos", "speed_ahead", "speed_right", "turning", "hand", "hand_speed", "key_w", "key_s", "key_a", "key_d", "key_run", "key_fire"];
 export const visitors = (most) => Array.from({ length: most }, (_, k) => ["there", "ahead", "right", "coming_ahead", "coming_right"].map((n) => `visitor${k}_${n}`)).flat();
+export const CROWDED = [...Array.from({ length: 8 }, (_, d) => `things_${d * 45}deg`), "things_there", "events_running"];

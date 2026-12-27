@@ -36,7 +36,7 @@ def test_it_goes_up_a_step_when_it_copes_or_is_stuck_and_stays_at_the_top():
     assert n.climb(3, 1, 0.5, True) == (3, 0)  # still getting better here
     assert n.climb(3, 1, 0.5, False) == (3, 2)
     assert n.climb(3, 2, 0.5, False) == (4, 0)  # stuck for three rounds
-    assert n.climb(10, 9, 0.99, False) == (10, 10)
+    assert n.climb(n.STEPS, 9, 0.99, False) == (n.STEPS, 10)
     assert n.kept(50, 100) == 0.5 and n.kept(-5, 100) == 0 and n.kept(5, -1) == 0
 
 

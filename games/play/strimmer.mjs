@@ -1,12 +1,12 @@
 // Strimmer as numbers: one million tufts of grass to cut, walking behind a strimmer, while viewers grow it back.
-import { Walker, BODY, visitors, clamp, EVERY } from "./walker.mjs";
+import { Walker, BODY, CROWDED, visitors, clamp, EVERY } from "./walker.mjs";
 export { EVERY };
 
 const WAYS = 12, RINGS = [[0.6, 1.5], [1.5, 3], [3, 6], [6, 12], [12, 26]], FLAGS = ["wide", "narrow", "triple", "fast", "slow", "stall", "trail", "reverse", "tall", "fog", "ride", "jail", "flip", "spin"];
 export const ACTIONS = ["walk", "side", "run", "turn"];
 export const SENSES = [...BODY, "blade_spin", "blade_reach", "riding", "mower_speed", "walk_speed", "lawn_left", "grass_ahead", "grass_right", "grass_near",
   ...Array.from({ length: 8 }, (_, d) => `room_${d * 45}deg`), ...RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => `grass_${a}to${b}m_${d * 30}deg`)),
-  ...Array.from({ length: 15 }, (_, i) => `blade_path_${i}`), ...FLAGS.map((f) => `${f}_left`), ...visitors(2)];
+  ...Array.from({ length: 15 }, (_, i) => `blade_path_${i}`), ...FLAGS.map((f) => `${f}_left`), ...visitors(2), ...CROWDED];
 
 // Where to look for grass, worked out once: a few spots in every slice of every ring.
 const SPOTS = RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => [0.17, 0.5, 0.83].flatMap((u) => [-0.3, 0.3].map((v) => {
@@ -14,6 +14,7 @@ const SPOTS = RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => [
   return [Math.cos(t) * r, Math.sin(t) * r];
 }))));
 
+const UNDO = [["fast", "slow"], ["wide", "narrow"]];
 export class Strimmer extends Walker {
   constructor(tap, input) {
     super(tap, input);
@@ -24,6 +25,7 @@ export class Strimmer extends Walker {
   rest() { super.rest(); this.cut = 0; }
   act(a) { super.act([a[0], a[1], a[2], a[3], 1]); } // the engine stays on: there is never a reason to stop it
   look(dt) { for (const f of FLAGS) this.notice.look(f, this.tap.events.left[f] > 0 ? 1 : 0, dt); }
+  get undo() { return UNDO; }
   left(f) { return this.notice.sees(f) ? Math.max(0.1, this.tap.events.left[f]) : 0; }
   blocked = (x, z) => Math.abs(x) > this.tap.HALF + 2 || Math.abs(z) > this.tap.HALF + 2 || this.tap.field.featureAt(x, z) === 3;
 
@@ -44,7 +46,7 @@ export class Strimmer extends Walker {
     const reach = tap.CUT * m.reach;
     for (const f of [2.95, 3.6, 4.4]) for (const r of [-1.6, -0.8, 0, 0.8, 1.6]) out[i++] = grass(f, r * reach);
     for (const f of FLAGS) out[i++] = Math.min(1, this.left(f) / 5);
-    this.company(out, i, 2);
+    this.crowdAround(out, this.company(out, i, 2), FLAGS);
     return out;
   }
   facts() {

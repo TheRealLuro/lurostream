@@ -3,7 +3,7 @@
     python games/nonstop.py            start (the hub's Games tab and "Start training.cmd" do this)
     python games/nonstop.py --stop     save and stop. Takes a few seconds
 
-Viewers' events build up in ten steps, from one donation about every 40 seconds to trolls who never stop. A player goes up a step
+Viewers' events build up in ten steps, from one donation about every 40 seconds to ten events running at once. A player goes up a step
 when it plays at least 85% as well there as with no viewers at all, or when it has stopped getting better at that step.
 
 Each round is some minutes of practice. Then the new player and the best one so far play exactly the same tries, and only one that does
@@ -34,14 +34,20 @@ PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes
 GAMES = {
     "dropper": (["--processes", "3", "--each", "64", "--steps", "128"], 150),
-    "strimmer": (["--processes", "3", "--each", "8", "--steps", "256"], 12),
-    "leaf-blower": (["--processes", "5", "--each", "6", "--steps", "256", "--gamma", "0.99"], 12),
+    "strimmer": (["--processes", "4", "--each", "16", "--steps", "128"], 12),
+    "leaf-blower": (["--processes", "6", "--each", "10", "--steps", "128", "--gamma", "0.99"], 12),
 }
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 class Stopped(Exception):
     pass
+
+
+def sessions(game):
+    """How many copies of the game it practises in at once."""
+    s = GAMES[game][0]
+    return int(s[s.index("--processes") + 1]) * int(s[s.index("--each") + 1])
 
 
 def mean(v):
@@ -91,8 +97,8 @@ class Nonstop:
         except (OSError, ValueError, KeyError):
             old = {}
         fresh = {"step": 1, "stuck": 0, "placed": False, "kept": {}, "scores": {}, "minutes": 0.0, "decisions": 0, "rounds": 0, "better": 0, "history": []}
-        games = {g: {**json.loads(json.dumps(fresh)), **old.get(g, {}), "doing": "Starting", "until": None, "now": "", "problem": ""} for g in GAMES}
-        self.state = {"running": True, "pid": os.getpid(), "started": now(), "games": games}
+        games = {g: {**json.loads(json.dumps(fresh)), **old.get(g, {}), "doing": "Starting", "until": None, "now": "", "problem": "", "sessions": sessions(g)} for g in GAMES}
+        self.state = {"running": True, "pid": os.getpid(), "started": now(), "steps": STEPS, "games": games}
         self.busy = threading.RLock()
 
     def tell(self, game=None, **more):
@@ -218,7 +224,8 @@ class Nonstop:
             shutil.copy2(best, first)
         self.tell(game, doing="Checking how far it has come")
         results = self.judge(game, first, best, ["none", str(NORMAL), str(STEPS)], 77_000 + about["rounds"])
-        about["since_start"] = {c: [mean(old), mean(new)] for c, (old, new) in results.items() if old}
+        names = {"none": "none", str(NORMAL): "normal", str(STEPS): "worst"}
+        about["since_start"] = {names[c]: [mean(old), mean(new)] for c, (old, new) in results.items() if old}
         if game == "dropper":
             # Restart Game and Reset Timer throw it back however well it plays, so they are left out of the climb.
             got = self.gather({c: ["node", str(HERE / "marathon.mjs"), c, str(best), "1", "Restart Game,Reset Timer", "3"] for c in ("normal", "storm")})

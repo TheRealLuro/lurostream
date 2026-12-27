@@ -40,6 +40,22 @@ if (typeof __quiet < "u" && __quiet) {
   strict: () => td($u),
   gift: (e) => Ep(e, "app"),
   go: Lg,
+  /**
+   * Our own rule: an event that undoes the running one does not wait for it to end, they cancel out. The longer one keeps the
+   * difference, and two of the same length are both gone.
+   */
+  cancel() {
+    for (let i = 0; i < yp.length; i++) {
+      const foe = Tg.clashWith(yp[i].id);
+      if (!foe) continue;
+      const timer = Tg.timers.get(foe), more = Math.abs(timer.left - yp[i].amount) < 0.05 ? 0 : timer.left - yp[i].amount;
+      if (more > 0) timer.left = more; else Tg.timers.delete(foe);
+      if (more < 0) yp[i].amount = -more; else yp.splice(i--, 1);
+      Cp();
+    }
+  },
+  /** Lets the next event in at once. The game leaves 0.7 seconds between two, so a pile-up would never get going. */
+  hurry() { Dg = Math.min(Dg, 0); },
   autopilot: (on) => { kh = on; },
   bot: () => jg.input($, hg),
   /** Ends every running event and empties the queue. */

@@ -588,9 +588,13 @@ fn the_real_picture_speaks_with_the_voice() {
     assert_ne!(h.state().twin_is(), "talking");
     until(&mut h, "talking");
     until(&mut h, "awake");
-    let told = std::fs::read_to_string(told).unwrap();
     for part in [r#"{"look": "tan"}"#, r#""mood": "hype""#, r#""done": true"#, r#"{"stop": "#] {
-        assert!(told.contains(part), "{part} is missing in {told}");
+        // The helper writes these down in its own time, which is late when the PC is busy.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !std::fs::read_to_string(&told).unwrap().contains(part) {
+            assert!(std::time::Instant::now() < end, "{part} is missing in {}", std::fs::read_to_string(&told).unwrap());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 
     // On another screen the voice does not wait for a picture nobody sees.
@@ -665,4 +669,33 @@ fn a_new_voice_is_trained_and_compared_without_names() {
     h.get_by_label("My voice 2 is in use");
     shot(&mut h, "train-result");
     assert!(std::fs::read_to_string(data.join("settings.json")).unwrap().contains("My voice 2"));
+}
+
+#[test]
+fn the_games_tab_shows_each_player_and_can_stop_the_training() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    let games = h.state().lib.dir().join("games");
+    std::fs::create_dir_all(&games).unwrap();
+    let write = |pid: u32| {
+        let lane = r#""sessions":24,"doing":"Practising","minutes":130.4,"better":3,"kept":{"8":0.49},"since_start":{"normal":[0.9,0.96],"worst":[0.27,0.41]}"#;
+        std::fs::write(games.join("training.json"), format!(
+            r#"{{"running":true,"pid":{pid},"steps":10,"games":{{"dropper":{{"step":8,{lane},"climb":{{"normal":{{"reached":100,"finished":true}},"storm":{{"reached":15,"finished":false}}}}}},"strimmer":{{"step":8,{lane}}}}}}}"#)).unwrap();
+    };
+    // A program that has long gone does not count as running, whatever the file says.
+    write(u32::MAX - 3);
+    click(&mut h, "Games");
+    assert!(h.query_by_label("Start training").is_some());
+
+    write(std::process::id());
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    h.run_steps(3);
+    assert_eq!(h.query_all_by_label("Step 8 of 10").count(), 2);
+    assert!(h.query_by_label("Since the first day: 90% to 96% of levels in a normal chat, 27% to 41% of levels with 10 events at once.").is_some());
+    assert!(h.query_by_label("In one go it reached all 100 levels in a normal chat, and level 15 with nonstop trolls.").is_some());
+    assert!(h.query_by_label("Has not trained yet.").is_some());
+    shot(&mut h, "games");
+    click(&mut h, "Stop training");
+    assert!(games.join("stop").exists());
+    assert!(h.query_by_label("Saving and stopping").is_some());
 }

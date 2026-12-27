@@ -51,6 +51,7 @@ export class Practice {
   frame() {
     // Trolls like to strike when the drop is going well.
     for (const g of this.viewers.wait(FRAME, this.tap.me.next / this.tap.plan.layers.length)) this.tap.gift(g);
+    if (this.viewers.pile) this.tap.hurry();
     this.me.frame(FRAME);
     this.page.refresh(1000 * FRAME);
   }

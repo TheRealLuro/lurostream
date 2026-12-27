@@ -1,5 +1,6 @@
 //! Everything the hub does, kept separate from the window so it can be tested.
 pub mod face;
+pub mod games;
 pub mod library;
 pub mod model;
 pub mod audio;

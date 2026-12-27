@@ -2,6 +2,7 @@
 mod checklist;
 mod collect;
 mod data;
+mod games;
 mod live;
 pub mod theme;
 mod train;
@@ -20,6 +21,7 @@ pub enum Tab {
     Collect,
     Data,
     Train,
+    Games,
     Live,
     Twin,
 }
@@ -58,6 +60,7 @@ pub struct HubApp {
     data: data::DataState,
     live: live::LiveState,
     train: train::TrainState,
+    games: games::GamesState,
     twin: twin::TwinState,
     /// Shown along the bottom until dismissed or replaced.
     notice: Option<Notice>,
@@ -92,6 +95,7 @@ impl HubApp {
             data: Default::default(),
             live: Default::default(),
             train: Default::default(),
+            games: Default::default(),
             twin: Default::default(),
             notice,
         }
@@ -114,6 +118,7 @@ impl HubApp {
             Tab::Collect => self.collect_tab(ui),
             Tab::Data => self.data_tab(ui),
             Tab::Train => self.train_tab(ui),
+            Tab::Games => self.games_tab(ui),
             Tab::Live => self.live_tab(ui),
             Tab::Twin => self.twin_tab(ui),
         }
@@ -123,7 +128,7 @@ impl HubApp {
         ui.horizontal(|ui| {
             ui.label(theme::bold("lurostream").size(17.0));
             ui.add_space(14.0);
-            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Live, "Live"), (Tab::Twin, "Twin")] {
+            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Games, "Games"), (Tab::Live, "Live"), (Tab::Twin, "Twin")] {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
                 }

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Hand, Key, Notice } from "../play/hand.mjs";
+import { Brain } from "../play/brain.mjs";
 import { Viewers, EVENTS, CROWDS, STEPS, crowdFor } from "../play/viewers.mjs";
 import { dice } from "../lib/page.mjs";
 
@@ -68,14 +69,36 @@ test("crowds donate about as often as they say", () => {
   assert.equal(new Viewers("dropper", { crowd: "none" }).wait(1e6).length, 0);
 });
 
-test("each step up brings more donations, and the last one is the storm", () => {
+test("each step up brings more donations", () => {
   const often = (crowd) => { const v = new Viewers("dropper", { crowd, random: dice(8) }); let n = 0; for (let i = 0; i < 60000; i++) n += v.wait(0.1).length; return n; };
-  const steps = Array.from({ length: STEPS }, (_, i) => often(i + 1));
-  for (let i = 1; i < STEPS; i++) assert.ok(steps[i] > steps[i - 1] * 1.2, `${steps}`);
-  assert.equal(often(STEPS), often("storm"));
-  const trolls = (crowd) => new Viewers("dropper", { crowd, random: dice(8) }).people.reduce((s, p) => s + p.troll, 0);
-  assert.ok(trolls(7) < trolls(9) && trolls(9) < trolls(10));
+  const steps = Array.from({ length: 7 }, (_, i) => often(i + 1));
+  for (let i = 1; i < 7; i++) assert.ok(steps[i] > steps[i - 1] * 1.2, `${steps}`);
   assert.throws(() => new Viewers("dropper", { crowd: "11" }));
+});
+
+for (const game of Object.keys(EVENTS)) test(`${game}: a pile-up keeps 4, 7 or 10 events running, never more, and only ones a player can fight`, () => {
+  const kinds = new Map(EVENTS[game].map((e) => [e.gift, e]));
+  for (const [step, pile] of [[8, 4], [9, 7], [10, 10]]) {
+    const v = new Viewers(game, { crowd: step, random: dice(5) });
+    let sum = 0, n = 0;
+    for (let i = 0; i < 18000; i++) {
+      for (const g of v.wait(1 / 60)) {
+        assert.ok(!/^(Jail|Teleport|Stall|Reset|Restart|Next|Previous)/.test(g.giftName), g.giftName);
+        const e = kinds.get(g.giftName);
+        assert.ok(e.unit === "none" || (g.amount >= e.least && g.amount <= e.most));
+      }
+      assert.ok(v.running.size <= pile && !(v.running.has("Slow Down") && v.running.has("Speed Up")));
+      if (i > 60) { sum += v.running.size; n++; }
+    }
+    const most = game === "dropper" ? Math.min(9, pile) : pile; // Dropper only has nine that go together
+    assert.ok(sum / n > most * 0.85, `step ${step}: ${sum / n} at once`);
+  }
+});
+
+test("a player from before new senses were added still plays the same, and one that misses a sense is refused", () => {
+  const saved = { senses: ["b", "a"], mean: [0, 1], scale: [1, 2], layers: [{ in: 2, out: 1, weight: [1, 10], bias: [0] }] };
+  assert.equal(new Brain(saved, ["a", "new", "b"]).think([2, 99, 3])[0], 3 + 10 * 2);
+  assert.throws(() => new Brain(saved, ["a", "new"]));
 });
 
 test("practice at a step is mostly that step, keeps the easier ones, and peeks one ahead", () => {

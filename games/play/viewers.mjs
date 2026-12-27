@@ -48,15 +48,16 @@ export const EVENTS = {
  */
 export const CROWDS = { none: 0, quiet: 20, normal: 8, busy: 3, raid: 1.2, storm: 0.9 };
 /**
- * The ten steps a player climbs in training: from one donation about every 40 seconds up to the storm. Step 5 is close to a normal
- * chat. From step 8 on the crowd also turns nasty, with more trolls and bigger gifts.
+ * The ten steps a player climbs in training. From 1 to 7 donations go from about one every 40 seconds to one every 3; step 5 is close to a
+ * normal chat. From 8 to 10 events pile up: 4, 7 and then 10 of them are kept running at once, picked so that a player can still fight back.
  */
 export const STEPS = 10;
+const PILES = { 8: 4, 9: 7, 10: 10 };
 function kindOf(crowd) {
-  if (crowd in CROWDS) return { gap: CROWDS[crowd], nasty: crowd === "storm" ? 1 : 0 };
+  if (crowd in CROWDS) return { gap: CROWDS[crowd], nasty: crowd === "storm" ? 1 : 0, pile: 0 };
   const step = Number(crowd);
   if (!(step >= 1 && step <= STEPS)) throw new Error(`there is no crowd called "${crowd}". Use ${Object.keys(CROWDS).join(", ")}, or a step from 1 to ${STEPS}`);
-  return { gap: 40 * (CROWDS.storm / 40) ** ((step - 1) / (STEPS - 1)), nasty: Math.max(0, (step - 7) / 3) };
+  return { gap: 40 * (CROWDS.busy / 40) ** ((step - 1) / 6), nasty: 0, pile: PILES[step] ?? 0 };
 }
 /** Is this a crowd for practice, which differs from try to try? */
 export const varies = (crowd) => crowd === "mixed" || String(crowd).startsWith("upto");
@@ -79,6 +80,13 @@ export function crowdFor(crowd, random, mix) {
 const NAMES = ["pixelpanda", "moth_king", "sofa_goblin", "nightbus", "toast99", "zuzu", "cableguy", "lil_static", "bento", "raincheck", "ghostfry", "marblecat"];
 /** These stop or restart the game rather than test how it is played, so they come less often. */
 const RARE = new Set(["Next Level", "Previous Level", "Restart Level", "Restart Game", "Reset Timer", "Reset Save", "Reset Game", "Reset Game Timer", "Reset Game Save", "Jail", "Teleport"]);
+/** Nobody can fight back against these, so they are never part of a pile-up: they stop, restart or skip the game, or switch the player's machine off. */
+const UNFAIR = new Set([...RARE, "Stall Engine", "Stall Blower"]);
+/** These undo each other: the longer one keeps the difference. The players' own code does that in the games, see cancelOut. */
+const PAIRS = [["Slow Down", "Speed Up"], ["Freeze Obstacles", "Spin Obstacles Faster"], ["Speed Boost", "Slow Player"], ["Wider Blade", "Narrow Blade"], ["Bigger Blower", "Smaller Blower"]];
+const OPPOSITE = Object.fromEntries(PAIRS.flatMap(([a, b]) => [[a, b], [b, a]]));
+/** About how long an event that comes in an amount keeps a player busy, in seconds. */
+const LASTS = 6;
 
 /**
  * A crowd of people who donate. Each one has a side and a purse: trolls pile on when it is going well or when
@@ -91,16 +99,19 @@ export class Viewers {
     const events = own.filter((e) => !skip.includes(e.gift));
     this.byKind = { help: events.filter((e) => e.kind === "help"), hinder: events.filter((e) => e.kind === "hinder") };
     this.random = random;
-    const { gap, nasty } = kindOf(crowd);
+    const { gap, nasty, pile } = kindOf(crowd);
     this.gap = gap;
     this.nasty = nasty;
+    this.pile = pile;
+    this.running = new Map(); // in a pile-up: what is going on, and when it ends
+    this.clock = 0;
     this.people = NAMES.map((name) => {
       const troll = 0.15 + random() * 0.7;
       return { name, troll: troll + (0.9 - troll) * nasty, purse: random() < 0.2 + 0.8 * nasty ? 3 : random() < 0.5 ? 1.5 : 1 };
     });
     this.sent = 0;
     this.burst = 0;
-    this.next = this.pause();
+    this.next = pile ? 0 : this.pause();
   }
   pause() {
     const { gap } = this;
@@ -131,12 +142,34 @@ export class Viewers {
   }
   /** Lets `dt` seconds pass and returns the donations that came in. */
   wait(dt, mood = 0) {
+    if (this.pile) return this.pileUp(dt);
     const out = [];
     for (this.next -= dt; this.next <= 0; this.next += this.pause()) {
       out.push(this.donate(mood));
       this.sent++;
       if (this.burst === 0 && this.random() < 0.08) this.burst = 2 + Math.floor(this.random() * 4);
     }
+    return out;
+  }
+  /** Keeps `pile` different events running. As soon as one ends, somebody sends another. */
+  pileUp(dt) {
+    this.clock += dt;
+    for (const [gift, ends] of this.running) if (ends <= this.clock) this.running.delete(gift);
+    const out = [];
+    for (this.next -= dt; this.next <= 0 && this.running.size < this.pile; this.next += this.clock < 1 ? 0.05 : 0.1 + this.random() * 0.4) {
+      const free = (kind) => this.byKind[kind].filter((e) => !UNFAIR.has(e.gift) && !this.running.has(e.gift));
+      const who = this.people[Math.floor(this.random() * this.people.length)], hinder = free("hinder"), help = free("help");
+      const from = (this.random() < 0.7 && hinder.length) || !help.length ? hinder : help;
+      if (!from.length) break;
+      const e = from[Math.floor(this.random() * from.length)], out1 = { type: "gift", username: who.name, giftName: e.gift, count: 1 };
+      if (e.unit !== "none") out1.amount = Math.max(e.least, Math.min(e.most, Math.round(e.usual * (e.unit === "seconds" ? 1 + this.random() : 1))));
+      const foe = OPPOSITE[e.gift], more = (e.unit === "seconds" ? out1.amount : LASTS) - Math.max(0, (this.running.get(foe) ?? 0) - this.clock);
+      this.running.delete(foe);
+      if (more > 0) this.running.set(e.gift, this.clock + more); else if (more < 0) this.running.set(foe, this.clock - more);
+      this.sent++;
+      out.push(out1);
+    }
+    this.next = Math.max(this.next, 0);
     return out;
   }
 }
