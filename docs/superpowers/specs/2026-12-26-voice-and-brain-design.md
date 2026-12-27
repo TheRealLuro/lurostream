@@ -1,7 +1,7 @@
 # Stage 1 design: hub, voice and brain
 
 Date: 2026-12-26
-Status: approved 2026-12-26, revision 3 (light hub, groups)
+Status: approved 2026-12-26, revision 4 (OBS microphone, faster voice engine, comment picker, stream delay)
 
 ## Goal
 
@@ -37,12 +37,11 @@ RTX 5070 12 GB, Ryzen 7 7700X, 31 GB RAM, Windows 11. The desktop already uses a
 
 | Part | VRAM | Source |
 |---|---|---|
-| Luro Nemotron Q4_K_M, 32K context | 3.6 GB | Measured on this PC, 2026-12-26 |
-| Qwen3-TTS 1.7B CustomVoice, half precision | 4.4 GB | Measured on this PC, 2026-12-26 |
-| **Stage 1 total** | **8.1 GB** | Measured together. Just over the 8 GB limit |
+| Luro Nemotron Q4_K_M, 8K context | 3.3 GB | Measured alone on this PC, 2026-12-26 |
+| Qwen3-TTS 1.7B CustomVoice, 8 bit (Q8_0) | 3.4 GB | Measured alone on this PC, 2026-12-26 |
+| **Stage 1 total** | **6.9 GB** | Measured together, down from 8.1 GB |
 
-Quantizing the voice model is how we win back room for the avatar and a game later. The hub never trains and runs
-live at the same time.
+That leaves about 3.6 GB for the avatar and a game. The hub never trains and runs live at the same time.
 
 ## Models
 
@@ -65,6 +64,14 @@ live at the same time.
 - Personality starts as a profile plus the most similar real replies from the recordings. A Luro LoRA is trained
   only afterwards, and kept only if the owner prefers it in a blind comparison. Luro takes up to 9.6 GB in 4 bit
   in Transformers, so training it on 12 GB is unproven.
+- NVFP4 was tested and is not worth switching to for Luro: it reads about 11% faster, but writes at the same speed (141 against
+  140 tokens per second) and uses the same memory. Luro's model card also measures it drifting three times further from
+  the original than Q4_K_M. The file stays available as an option.
+- **Cloud brain (Claude or Gemini): possible, not decided.** `reply(event, context)` is the only thing the rest of the
+  app sees, so a cloud model can sit behind it with Luro as the fallback when the internet or the service fails. It
+  frees about 3.3 GB. It costs money per reply, starts later, may refuse some material, cannot be fine-tuned on the
+  owner's replies through the normal Claude or Gemini API, and sends chat plus the profile off this PC, so it needs the
+  owner's explicit OK. The voice always stays local.
 
 ## Mood tags
 
@@ -159,15 +166,47 @@ Each has one job and can be tested alone.
 7. **Event source.** `next_events()`: comments, gifts, follows, likes, shares and game moments. Stage 1 has a fake
    source modelled on TikTok LIVE; a real one later uses the same interface.
 8. **Permission gate.** Decides which tools a request may use, based on who sent it.
-9. **Director.** The main loop: picks an event, drops stale ones, fills silence when chat is slow, never lets two
-   replies overlap.
+9. **Director.** The main loop: thanks gifts and follows, asks the picker for the next comment, drops stale ones, fills
+   silence when chat is slow, never lets two replies overlap.
+10. **Comment picker.** `workers/picker.py`, below.
+11. **Microphone for OBS.** Plays the voice into VB-CABLE, a free virtual audio cable. OBS then lists it as the microphone
+    **CABLE Output**. The owner installs the driver, because it needs administrator rights. The virtual microphones
+    already on this PC (Steam, HyperX) could not be opened for this.
 
 ### Live flow
 
-fake events -> Director picks one -> topic check -> Luro writes the whole reply -> filter -> voice engine streams audio
+fake events -> picker chooses one -> topic check -> Luro writes the whole reply -> filter -> voice engine -> OBS microphone
 
-Luro writes about 40 tokens per reply. At its measured 131 tokens per second that is about 0.3 seconds, so the whole
-reply can be checked before any of it is spoken.
+Luro writes a whole reply in about 0.3 seconds, so all of it is checked before any of it is spoken.
+
+### Using the stream delay
+
+Viewers see and hear everything some seconds late, so a second or two of extra thinking cannot be noticed. Live, the
+twin spends it on:
+
+- collecting comments a little longer before choosing;
+- writing three replies at once (0.38 s, against 0.31 s for one) and keeping the best;
+- checking the full reply;
+- leaving time for the stop button to act.
+
+The delay also hides the cause of a reaction: viewers answer what they heard several seconds ago. The picker therefore
+judges each answer after the delay, and measures that delay from the chat itself.
+
+### Comment picker
+
+Based on the approach of the owner's topic model in Posty: Thompson sampling over a small Bayesian model, with every
+choice and its odds logged.
+
+- **Starts from a published rule.** Lai and Sato (SIGDIAL 2024) rank comments by emotion, relevance and uniqueness and
+  combine the ranks. On AI-hosted streams that matched people's choice 63% of the time.
+- **Learns from the owner's stream.** After each answer it counts how many different people react compared with the minute
+  before, plus gifts. Earnings weigh 40% by default.
+- **Limits.** Gifts and follows are always thanked, never ranked. Who has paid is not used to choose. One person cannot
+  get more than 2 of any 8 answers. Trolls and political bait get at most 1 in 10.
+- **No pretrained network yet.** On 57,000 public Twitch comments from streamers held out of training, comment text
+  predicted a chat speed-up no better than chance (50%).
+- **The fake chat cannot teach it.** Only real viewers can. Simulated audiences show that the learning works, not that it
+  earns more.
 
 ## Personality and filter
 
@@ -211,7 +250,19 @@ Untrained model, RTX 5070, nothing else on the card, 8 lines in 8 moods, `worker
 worst, no gaps inside a reply. With both loaded the card held 9.6 of 11.9 GB, desktop included, so about 2.3 GB is left
 for the avatar and a game. A shorter Luro context and a quantized voice model are the next savings to measure.
 
-First sound in the table is the voice model alone. Whisper heard the right words in every line. The first line after starting
+**Faster engine, same day:** `qwentts.cpp` (through `realtimetts-qwen-native` 0.2.3) replaces the engines above.
+
+| Voice model | First sound | Speed | VRAM | Words wrong of 99 |
+|---|---|---|---|---|
+| `faster-qwen3-tts`, 4-frame pieces | 0.18 s | 2.60x | 4.4 GB | 2 |
+| **`qwentts.cpp`, Q8_0 (chosen)** | 0.02 s | 8.09x | 3.4 GB | 4, mostly added laughs |
+| `qwentts.cpp`, Q4_K_M | 0.02 s | 11.21x | 2.6 GB | 7, with added coughs and noises |
+
+Whole chain with Luro at 8K context, 10 messages, whole reply written before speaking, no filter yet: first sound 0.33 s
+median, 1.03 s worst (one slow reply from Luro, cause not known), no gaps, 6.9 GB for both models. A trained LoRA has to
+be merged and converted to GGUF to run in this engine; that step is not proven yet.
+
+First sound in the tables is the voice model alone. Whisper heard the right words in every line. The first line after starting
 takes about 15 s, so the Live tab must warm up before it says it is ready.
 
 The original order was: apply each, measure, stop when the target is met.

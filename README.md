@@ -9,6 +9,8 @@ Everything is done from the hub, `lurostream.exe`.
   `N` skips, `S` changes the situation, `1` to `8` pick the mood.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
   on an open group to add them. The Overview shows what is still missing.
+- **Live:** start the voice, type a line, pick a mood and it speaks. `Esc` stops it. To use the voice as a microphone in OBS,
+  follow the steps shown there once, then add an Audio Input Capture and pick **CABLE Output**.
 
 Everything you collect is in `data/`. It stays on this PC and is never put in git. Back that folder up.
 The chat messages are in `data/chat.txt` once you have started a session or pressed Edit chat messages.
