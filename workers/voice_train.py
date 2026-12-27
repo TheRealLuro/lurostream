@@ -34,7 +34,7 @@ CUSTOM = ROOT / "models/Qwen3-TTS-12Hz-1.7B-CustomVoice"
 ANCHORS = ROOT / "models/voice-anchors"
 ME = "me"
 RANK, ALPHA, LR, SPEAKER_LR, BATCH = 16, 32, 2.5e-5, 4e-4, 8
-LONGEST = 250  # frames, 20 seconds
+LONGEST = 360  # frames, 28.8 seconds
 
 
 def say(**message):

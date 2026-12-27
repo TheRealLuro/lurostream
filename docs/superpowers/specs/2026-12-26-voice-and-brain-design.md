@@ -140,8 +140,7 @@ One Rust program, `lurostream.exe`, built with egui, a light interface library.
 | **Checklist** | Opens first. What to collect, in order, with ticks and counts worked out from the saved files, and one next step. | 1 |
 | **Collect** | Fake live chat, current situation, level meter. Records mono WAV at the mic's own rate (96 kHz on the HyperX Cloud III) and marks which message is being answered. Warns on clipping, noise and low level. Shows time against the goal per mood. | 1 |
 | **Data** | Browsing only. Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts. Play, fix text, regroup, reject. | 1 |
-| **Train** | Start, stop and resume training. Progress, loss chart, VRAM use, saved versions. | 1 |
-| **Compare** | Same lines from several versions side by side, plus the blind tests. | 1 |
+| **Train** | One button makes the next voice from every answer that has text: progress, time left, stop. Below it the new voice and the one before say the same lines in a hidden order, the owner picks the closer one for each, and then chooses which voice Live uses. | 1 |
 | **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
 | **Games** | Game setup and controls. | 2 |
 | **Avatar** | Model, skeleton, expressions and outfits. | 3 |
@@ -402,7 +401,7 @@ Stage 1 is built as three parts, each with its own plan and each usable alone.
 3. The owner records session 1.
 
 **Part B: train**
-4. Train and Compare tabs. First training run on session 1, to catch problems early.
+4. Train tab, which also compares. First training run on session 1, to catch problems early.
 5. Sessions 2 and 3, then the full run.
 
 **Part C: go live, privately**

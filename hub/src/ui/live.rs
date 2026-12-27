@@ -62,7 +62,8 @@ impl HubApp {
         let title = ui.label(theme::bold("Voice"));
         if self.live.trained.is_none() {
             let found = trained(self.lib.dir());
-            self.live.picked = found.first().cloned();
+            let wanted = found.iter().find(|p| p.file_stem().is_some_and(|n| n.to_string_lossy() == self.settings.voice));
+            self.live.picked = wanted.or(found.first()).cloned();
             self.live.trained = Some(found);
         }
         match &self.live.voice {
@@ -81,7 +82,8 @@ impl HubApp {
                         }).response.labelled_by(title.id);
                 }
                 ui.label(theme::small("Uses about 3.4 GB of graphics memory."));
-                if ui.add(theme::primary("Start voice")).clicked() {
+                let training = self.train.running.is_some();
+                if ui.add_enabled(!training, theme::primary("Start voice")).on_disabled_hover_text("Wait until the training is done.").clicked() {
                     self.start_voice();
                 }
             }
@@ -98,11 +100,15 @@ impl HubApp {
             Some(_) => {
                 ui.label(RichText::new("Ready").color(theme::ACCENT));
                 if ui.button("Turn voice off").clicked() {
-                    self.live.voice = None;
-                    self.live.outputs.clear();
+                    self.turn_voice_off();
                 }
             }
         }
+    }
+
+    pub(super) fn turn_voice_off(&mut self) {
+        self.live.voice = None;
+        self.live.outputs.clear();
     }
 
     /// True once the driver that carries the voice to OBS is installed.

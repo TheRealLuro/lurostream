@@ -1,6 +1,6 @@
 //! Runs the voice worker (Python) and hands its sound to the hub piece by piece.
 use crate::thumbs::hide_console;
-use crate::transcribe::worker;
+use crate::worker::{kill_tree, last_words, worker};
 use anyhow::{Context, Result, ensure};
 use base64::Engine;
 use serde::Deserialize;
@@ -117,10 +117,7 @@ impl Voice {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.over = true;
-                    let log = std::fs::read(&self.log).unwrap_or_default();
-                    let log = String::from_utf8_lossy(&log);
-                    let last = log.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no reason given");
-                    out.push(Event::Crashed(last.to_owned()));
+                    out.push(Event::Crashed(last_words(&self.log)));
                 }
             }
         }
@@ -130,13 +127,7 @@ impl Voice {
 
 impl Drop for Voice {
     fn drop(&mut self) {
-        // uv starts Python as a child of its own, so stopping uv alone would leave the voice on the graphics card.
-        let mut kill = Command::new("taskkill");
-        kill.args(["/T", "/F", "/PID", &self.child.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null());
-        hide_console(&mut kill);
-        let _ = kill.status();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        kill_tree(&mut self.child);
     }
 }
 

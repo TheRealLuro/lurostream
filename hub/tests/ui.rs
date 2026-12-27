@@ -357,3 +357,60 @@ fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
     h.get_by_label("3.4 s long, first sound after 0.02 s");
     shot(&mut h, "live-spoken");
 }
+
+#[test]
+fn a_new_voice_is_trained_and_compared_without_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    let data = dir.path().join("data");
+    h.get_by_label("Train").click();
+    h.run_steps(3);
+    h.get_by_label("Train My voice 1");
+    h.get_by_label("2 answers have no text yet and will be left out.");
+    assert!(h.query_by_label("Which one sounds more like you?").is_none());
+
+    let mut worker = std::process::Command::new("python");
+    worker.args(["-I", "-c", "import time;print('{\"share\":0.45,\"doing\":\"Learning your voice, round 6 of 12\",\"left\":410}',flush=True);time.sleep(60)"]);
+    let running = hub::train::Training::start_with(worker, "My voice 2", data.join("training.log")).unwrap();
+    h.state_mut().use_for_training(Some(running));
+    let start = std::time::Instant::now();
+    while h.query_by_label("about 7 min left").is_none() && start.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run_steps(1);
+    }
+    h.get_by_label("Learning your voice, round 6 of 12");
+    shot(&mut h, "train-running");
+    h.get_by_label("Stop training").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Stop training").is_none());
+
+    let made = data.join("voices/made/My voice 2");
+    std::fs::create_dir_all(&made).unwrap();
+    let takes = serde_json::json!({ "My voice 1B": "a.wav", "My voice 2": "b.wav" });
+    let line = |mood: &str, text: &str, real: Option<&str>| serde_json::json!({ "mood": mood, "text": text, "real": real, "takes": takes });
+    std::fs::write(made.join("compare.json"), serde_json::json!({
+        "voices": { "My voice 1B": { "like": 0.955, "wrong_words": 0.04, "pace": 3.5, "own_pace": 4.0 },
+                    "My voice 2": { "like": 0.968, "wrong_words": 0.03, "pace": 3.9, "own_pace": 4.0 } },
+        "lines": [line("hype", "Let's go! We actually did it!", None), line("chill", "Honestly, it depends on the game.", None),
+                  line("annoyed", "Mods, ban that guy.", Some("c.wav"))] }).to_string()).unwrap();
+    h.state_mut().use_for_training(None);
+    h.run_steps(3);
+    assert!(h.query_by_label("My voice 1B").is_none(), "the names must stay hidden");
+    h.get_by_label("Play the real you");
+    for line in 1..=3 {
+        h.get_by_label(&format!("Line {line}: the first is more like me")).click();
+        h.run_steps(2);
+    }
+    h.get_by_label("Line 2: the second is more like me").click();
+    h.run_steps(2);
+    h.get_by_label("3 of 3 picked");
+    shot(&mut h, "train-compare");
+    h.get_by_label("Show the result").click();
+    h.run_steps(3);
+    assert!(std::fs::read_to_string(made.join("picks.json")).unwrap().contains("Mods, ban that guy."));
+    h.get_by_label("Use My voice 2").click();
+    h.run_steps(3);
+    h.get_by_label("In use");
+    shot(&mut h, "train-result");
+    assert!(std::fs::read_to_string(data.join("settings.json")).unwrap().contains("My voice 2"));
+}

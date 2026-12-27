@@ -1,9 +1,10 @@
 //! Runs the transcript worker (Python) and passes clips to it one at a time.
 use crate::thumbs::hide_console;
+use crate::worker::{kill_tree, last_words, worker};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
@@ -34,13 +35,6 @@ pub struct Transcriber {
     pub done: usize,
     pub ready: bool,
     over: bool,
-}
-
-/// A worker script: beside the exe when installed, in the repo during development.
-pub fn worker(name: &str) -> Result<PathBuf> {
-    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("workers").join(name)));
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../workers").join(name);
-    beside.into_iter().chain([repo]).find(|p| p.exists()).with_context(|| format!("workers/{name} is missing"))
 }
 
 impl Transcriber {
@@ -103,9 +97,7 @@ impl Transcriber {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     self.over = true;
-                    let log = std::fs::read_to_string(&self.log).unwrap_or_default();
-                    let last = log.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no reason given");
-                    events.push(Event::Crashed(last.to_owned()));
+                    events.push(Event::Crashed(last_words(&self.log)));
                 }
             }
         }
@@ -115,7 +107,6 @@ impl Transcriber {
 
 impl Drop for Transcriber {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        kill_tree(&mut self.child);
     }
 }

@@ -8,5 +8,7 @@ pub mod quality;
 pub mod session;
 pub mod thumbs;
 pub mod ui;
+pub mod train;
 pub mod transcribe;
 pub mod voice;
+pub mod worker;

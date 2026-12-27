@@ -4,6 +4,7 @@ mod collect;
 mod data;
 mod live;
 pub mod theme;
+mod train;
 
 use crate::audio::Player;
 use crate::library::{Library, write_json};
@@ -17,6 +18,7 @@ pub enum Tab {
     Checklist,
     Collect,
     Data,
+    Train,
     Live,
 }
 
@@ -27,6 +29,8 @@ pub struct Settings {
     pub mute_headphones: bool,
     /// The voice at its own pace, instead of a bit faster.
     pub slow_voice: bool,
+    /// The trained voice in use. Empty means the newest.
+    pub voice: String,
     /// For the 3D body, as the owner typed it.
     pub height: String,
 }
@@ -46,6 +50,7 @@ pub struct HubApp {
     collect: collect::CollectState,
     data: data::DataState,
     live: live::LiveState,
+    train: train::TrainState,
     /// Shown along the bottom until dismissed or replaced.
     notice: Option<Notice>,
 }
@@ -78,6 +83,7 @@ impl HubApp {
             collect: Default::default(),
             data: Default::default(),
             live: Default::default(),
+            train: Default::default(),
             notice,
         }
     }
@@ -89,12 +95,14 @@ impl HubApp {
         self.run_import(ui.ctx());
         self.run_transcripts(ui.ctx());
         self.run_voice(ui.ctx());
+        self.run_training(ui.ctx());
         self.run_session(ui);
         self.notice_bar(ui);
         match self.tab {
             Tab::Checklist => self.checklist_tab(ui),
             Tab::Collect => self.collect_tab(ui),
             Tab::Data => self.data_tab(ui),
+            Tab::Train => self.train_tab(ui),
             Tab::Live => self.live_tab(ui),
         }
     }
@@ -103,7 +111,7 @@ impl HubApp {
         ui.horizontal(|ui| {
             ui.label(theme::bold("lurostream").size(17.0));
             ui.add_space(14.0);
-            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Live, "Live")] {
+            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Live, "Live")] {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
                 }
@@ -205,12 +213,17 @@ impl HubApp {
 
     /// Plays a clip, or stops it if it is the one playing.
     fn toggle_play(&mut self, id: &str) {
+        if let Some(path) = self.lib.item(id).map(|i| self.lib.path_of(i)) {
+            self.toggle_file(id, &path);
+        }
+    }
+
+    fn toggle_file(&mut self, id: &str, path: &std::path::Path) {
         if self.is_playing(id) {
             self.player.stop();
             return;
         }
-        let Some(path) = self.lib.item(id).map(|i| self.lib.path_of(i)) else { return };
-        let result = self.player.play(&path);
+        let result = self.player.play(path);
         if self.check(result).is_some() {
             self.playing = id.to_owned();
         }

@@ -11,6 +11,7 @@ Everything is done from the hub, `lurostream.exe`.
   `N` skips, `S` changes the situation, `1` to `7` pick the mood.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
   on an open group to add them.
+- **Train:** make a new version of your voice and compare it with the one before.
 - **Live:** start the voice, type a line, pick a mood and it speaks. `Esc` stops it. To use the voice as a microphone in OBS,
   follow the steps shown there once, then add an Audio Input Capture and pick **CABLE Output**.
 
@@ -19,16 +20,20 @@ The chat messages are in `data/chat.txt` once you have started a session or pres
 
 ## Training your voice
 
-Not in the hub yet. Turn the voice off in the Live tab first, because training needs about 7 GB of graphics memory.
+Open **Train**, press **Write out** if answers have no text yet, and then **Train My voice N**. It needs about 9 GB of graphics
+memory, so close games first. When it is done, listen to both voices for each line and pick the one that is more like you.
+The names stay hidden until you press **Show the result**, where you can choose which voice the Live tab uses.
 
-1. Press **Write out** in the hub and correct wrong words.
-2. `uv run --script workers/voice_clips.py data data/voices/<try>` cuts the clips. Moods that are no longer used are left out.
-3. `uv run --script workers/voice_train.py data/voices/<try> 12 6` trains 12 rounds and saves every 6.
-4. `uv run --script workers/voice_pack.py data/voices/<try>/runs/ep12.safetensors "data/voices/<name>.gguf"` makes the
-   voice. It then shows up in the Live tab.
-5. `uv run --script workers/voice_try.py data/voices/<try> "<name>=data/voices/<name>.gguf:me"` scores it.
+The button runs `workers/voice_make.py`, which calls these in order. Each also works alone:
 
-Training mixes in clips of the model's own speakers from `models/voice-anchors`, so that it keeps its moods.
+| Step | What it does |
+|---|---|
+| `voice_clips.py` | Cuts the answers that have text into clips. Moods that are no longer used are left out. |
+| `voice_train.py` | Trains on this PC. Mixes in the model's own speakers from `models/voice-anchors`, so that it keeps its moods. |
+| `voice_pack.py` | Turns the result into one file for the live voice, `data/voices/<name>.gguf`. |
+| `voice_try.py` | Speaks test lines with each voice and scores them. |
+
+Everything about one voice is in `data/voices/made/<name>`.
 
 ## Building
 
