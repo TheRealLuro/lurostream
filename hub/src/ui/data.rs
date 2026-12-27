@@ -1,5 +1,7 @@
-//! The Data screen: every group, what is in it, and what is still missing.
+//! The Data screen: look through everything collected, group by group.
+use super::checklist::total;
 use super::{HubApp, theme};
+use crate::checklist::{Need, needs};
 use crate::library::{Counts, ImportReport};
 use crate::model::*;
 use crate::thumbs::Thumb;
@@ -10,8 +12,9 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum View {
     #[default]
-    Overview,
+    All,
     Group(String),
+    SoundWarnings,
     Ungrouped,
 }
 
@@ -50,8 +53,21 @@ impl HubApp {
         self.data.item = Some(id.to_owned());
     }
 
+    pub(super) fn show_sound_warnings(&mut self) {
+        self.data.view = View::SoundWarnings;
+        self.data.item = None;
+    }
+
+    pub(super) fn new_group(&mut self, kind: GroupKind) {
+        self.data.editor = Some(Editor { group: Group::new(kind, "", kind.default_targets()), is_new: true });
+    }
+
+    fn kept(&self, want: impl Fn(&Item) -> bool) -> Vec<Item> {
+        self.lib.items().filter(|i| i.status == Status::Kept && want(i)).cloned().collect()
+    }
+
     pub(super) fn data_tab(&mut self, ui: &mut Ui) {
-        self.dropped_files(ui);
+        self.dropped_files(ui, true);
         let frame = |fill| egui::Frame::new().fill(fill).inner_margin(16);
         egui::Panel::left("data-groups").exact_size(290.0).resizable(false).frame(frame(theme::PANEL))
             .show(ui, |ui| self.group_list(ui));
@@ -60,10 +76,23 @@ impl HubApp {
                 .show(ui, |ui| ScrollArea::vertical().show(ui, |ui| self.item_details(ui)));
         }
         egui::CentralPanel::default().frame(frame(theme::BG)).show(ui, |ui| match self.data.view.clone() {
-            View::Overview => self.overview(ui),
+            View::All => {
+                ui.heading("Everything");
+                let items = self.kept(|_| true);
+                if items.is_empty() {
+                    ui.label(theme::muted("Nothing here yet. The Checklist shows what to collect first."));
+                }
+                self.item_sections(ui, &items);
+            }
+            View::SoundWarnings => {
+                ui.heading("Sound warnings");
+                let items = self.kept(needs_listen);
+                ui.label(theme::muted(if items.is_empty() { "None left." } else { "Open each one, play it, then keep it or reject it." }));
+                self.item_sections(ui, &items);
+            }
             View::Group(id) => match self.lib.group(&id).cloned() {
                 Some(g) => self.group_view(ui, &g),
-                None => self.data.view = View::Overview,
+                None => self.data.view = View::All,
             },
             View::Ungrouped => {
                 ui.heading("Not in a group");
@@ -79,15 +108,17 @@ impl HubApp {
 
     fn group_list(&mut self, ui: &mut Ui) {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            if ui.selectable_label(self.data.view == View::Overview, "Overview").clicked() {
-                self.data.view = View::Overview;
-                self.data.item = None;
-            }
-            let loose = self.lib.ungrouped().len();
-            if loose > 0
-                && ui.selectable_label(self.data.view == View::Ungrouped, format!("Not in a group ({loose})")).clicked()
-            {
-                self.data.view = View::Ungrouped;
+            let (all, noisy, loose) = (self.kept(|_| true).len(), self.kept(needs_listen).len(), self.lib.ungrouped().len());
+            for (view, name, count) in [
+                (View::All, "Everything", all),
+                (View::SoundWarnings, "Sound warnings", noisy),
+                (View::Ungrouped, "Not in a group", loose),
+            ] {
+                let selected = self.data.view == view;
+                if (count > 0 || selected || view == View::All) && list_row(ui, name, &count.to_string(), theme::MUTED, selected, name) {
+                    self.data.view = view;
+                    self.data.item = None;
+                }
             }
             for kind in GroupKind::ALL {
                 ui.add_space(10.0);
@@ -98,11 +129,14 @@ impl HubApp {
                     if title.on_hover_text(if folded { "Show" } else { "Hide" }).clicked() && !self.data.folded.remove(&kind) {
                         self.data.folded.insert(kind);
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("Add").on_hover_text(format!("New {}", kind.singular())).clicked() {
-                            self.data.editor = Some(Editor { group: Group::new(kind, "", kind.default_targets()), is_new: true });
-                        }
-                    });
+                    // The moods and message types are fixed, because the voice and the chat are built around them.
+                    if !matches!(kind, GroupKind::Voice | GroupKind::Reaction) {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.small_button("Add").on_hover_text(format!("New {}", kind.singular())).clicked() {
+                                self.new_group(kind);
+                            }
+                        });
+                    }
                 });
                 if folded {
                     continue;
@@ -121,117 +155,28 @@ impl HubApp {
     fn group_row(&mut self, ui: &mut Ui, g: &Group) {
         let selected = self.data.view == View::Group(g.id.clone());
         let counts = self.lib.counts(&g.id);
-        let fill = if selected { theme::CARD } else { Color32::TRANSPARENT };
-        let row = egui::Frame::new().fill(fill).corner_radius(8).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.spacing_mut().interact_size.y = 18.0;
-            ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(egui::Label::new(theme::small(summary(&counts, &g.targets))).selectable(false));
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        ui.add(egui::Label::new(group_name(g)).truncate().selectable(false));
-                    });
-                });
-            });
-            if let Some(p) = self.lib.progress(&g.id) {
-                theme::progress(ui, p, ui.available_width());
-            }
-        });
-        let click = row.response.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        click.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("Open {}", group_name(g))));
-        if click.clicked() {
+        let needs = needs(&counts, &g.targets);
+        let done = !needs.is_empty() && needs.iter().all(Need::met);
+        let color = if done { theme::ACCENT } else { theme::MUTED };
+        if list_row(ui, &group_name(g), &summary(&counts, &needs), color, selected, &format!("Open {}", group_name(g))) {
             self.open_group(&g.id);
         }
     }
 
     // ---- middle ----
 
-    fn overview(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.heading("Overview");
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let todo = self.lines_without_text().len();
-                match &self.transcriber {
-                    Some(t) if !t.ready => {
-                        ui.label(theme::small("Getting ready. The first time downloads what it needs."));
-                        ui.spinner();
-                    }
-                    Some(t) => {
-                        ui.label(theme::small(format!("Writing out line {} of {}", (t.done + 1).min(t.total), t.total)));
-                        ui.spinner();
-                    }
-                    None if todo > 0 => {
-                        let label = format!("Write out {todo} {}", if todo == 1 { "line" } else { "lines" });
-                        if ui.button(label).on_hover_text("Turns your spoken lines into text on this PC.").clicked() {
-                            self.start_transcripts();
-                        }
-                    }
-                    None => {}
-                }
-            });
-        });
-        ui.label(theme::muted("What you have, against what each group needs."));
-        ui.add_space(6.0);
-        let mut open = None;
-        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            egui::Grid::new("overview").num_columns(6).spacing(vec2(26.0, 9.0)).min_col_width(70.0).show(ui, |ui| {
-                for kind in GroupKind::ALL {
-                    let groups: Vec<&Group> = self.lib.groups().iter().filter(|g| g.kind == kind).collect();
-                    ui.label(theme::bold(kind.title()).size(15.5));
-                    for h in ["Lines", "Minutes", "Photos", "Videos", "Progress"] {
-                        ui.label(theme::small(if groups.is_empty() { "" } else { h }));
-                    }
-                    ui.end_row();
-                    if groups.is_empty() {
-                        ui.label(theme::small("None yet. Use Add on the left."));
-                        ui.end_row();
-                    }
-                    for g in groups {
-                        let c = self.lib.counts(&g.id);
-                        let t = g.targets;
-                        if ui.add(egui::Button::new(group_name(g)).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                            open = Some(g.id.clone());
-                        }
-                        amount(ui, c.lines as f32, t.lines as f32, 0);
-                        amount(ui, c.seconds / 60.0, t.minutes, 1);
-                        amount(ui, c.photos as f32, t.photos as f32, 0);
-                        amount(ui, c.videos as f32, t.videos as f32, 0);
-                        match self.lib.progress(&g.id) {
-                            Some(p) => {
-                                ui.horizontal(|ui| {
-                                    theme::progress(ui, p, 90.0);
-                                    ui.label(theme::small(format!("{:.0}%", (p * 100.0).floor())));
-                                });
-                            }
-                            None => drop(ui.label("")),
-                        }
-                        ui.end_row();
-                    }
-                    ui.label("");
-                    ui.end_row();
-                }
-            });
-        });
-        if let Some(id) = open {
-            self.open_group(&id);
-        }
-    }
-
     fn group_view(&mut self, ui: &mut Ui, g: &Group) {
         let counts = self.lib.counts(&g.id);
         ui.horizontal(|ui| {
             ui.heading(group_name(g));
-            ui.label(theme::small(g.kind.title()));
+            ui.label(theme::small(match counts.lines {
+                0 => g.kind.title().to_owned(),
+                1 => format!("{}, 1 line", g.kind.title()),
+                n => format!("{}, {n} lines", g.kind.title()),
+            }));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add(theme::primary("Add files")).clicked() {
-                    let picked = rfd::FileDialog::new()
-                        .set_title(format!("Add to {}", group_name(g)))
-                        .add_filter("Photos, videos and WAV", &[
-                            "jpg", "jpeg", "png", "webp", "heic", "heif", "mp4", "mov", "mkv", "webm", "avi", "m4v", "wav",
-                        ])
-                        .pick_files();
-                    self.start_import(picked.unwrap_or_default(), &g.id);
+                    self.pick_files(&g.id);
                 }
                 if ui.button("Edit").clicked() {
                     self.data.editor = Some(Editor { group: g.clone(), is_new: false });
@@ -246,10 +191,13 @@ impl HubApp {
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            tile(ui, "Lines", counts.lines as f32, g.targets.lines as f32, 0);
-            tile(ui, "Minutes", counts.seconds / 60.0, g.targets.minutes, 1);
-            tile(ui, "Photos", counts.photos as f32, g.targets.photos as f32, 0);
-            tile(ui, "Videos", counts.videos as f32, g.targets.videos as f32, 0);
+            for need in needs(&counts, &g.targets) {
+                let name = match need {
+                    Need::Count { unit, .. } => theme::title_case(unit) + "s",
+                    _ => "Speech".into(),
+                };
+                total(ui, &name, &need, 150.0);
+            }
         });
         ui.add_space(4.0);
         let show_rejected = self.data.show_rejected;
@@ -347,7 +295,7 @@ impl HubApp {
                     if item.status == Status::Rejected {
                         ui.label(RichText::new("Rejected").size(12.5).color(theme::RED));
                     }
-                    if !line.warnings.is_empty() {
+                    if line.needs_listen() {
                         ui.label(RichText::new("Check sound").size(12.5).color(theme::WARN)).on_hover_text(line.warnings.join("\n"));
                     }
                     if line.held_out {
@@ -418,7 +366,12 @@ impl HubApp {
                 self.check(result);
             }
             for w in &line.warnings {
-                ui.add(egui::Label::new(RichText::new(w).color(theme::WARN)).wrap());
+                let color = if line.sound_ok { theme::MUTED } else { theme::WARN };
+                ui.add(egui::Label::new(RichText::new(w).color(color)).wrap());
+            }
+            if line.needs_listen() && item.status == Status::Kept && ui.button("Sounds fine, keep it").clicked() {
+                let result = self.lib.keep_despite_warnings(&item.id);
+                self.check(result);
             }
         }
         ui.horizontal(|ui| {
@@ -439,19 +392,14 @@ impl HubApp {
             }
         });
         ui.separator();
-        ui.label(theme::bold("Groups"));
+        let title = ui.label(theme::bold("Groups"));
         let mut groups = item.groups.clone();
-        for kind in GroupKind::ALL {
-            let all: Vec<Group> = self.lib.groups().iter().filter(|g| g.kind == kind).cloned().collect();
-            if all.is_empty() || (kind == GroupKind::Voice && item.kind != MediaKind::Line) {
-                continue;
-            }
-            // A spoken line has one mood and answers one kind of message.
-            let only_one = item.kind == MediaKind::Line && matches!(kind, GroupKind::Voice | GroupKind::Reaction);
-            let title = ui.label(theme::small(kind.title()));
-            if only_one {
+        if item.kind == MediaKind::Line {
+            for (kind, word) in [(GroupKind::Voice, "Mood"), (GroupKind::Reaction, "Answering")] {
+                let all: Vec<Group> = self.lib.groups().iter().filter(|g| g.kind == kind).cloned().collect();
                 let now = all.iter().find(|g| groups.contains(&g.id));
-                egui::ComboBox::from_id_salt(kind.title()).width(ui.available_width() - 4.0)
+                let title = ui.label(theme::small(word));
+                egui::ComboBox::from_id_salt(word).width(ui.available_width() - 4.0)
                     .selected_text(now.map_or("None".into(), group_name)).show_ui(ui, |ui| {
                         for g in &all {
                             if ui.selectable_label(groups.contains(&g.id), group_name(g)).clicked() {
@@ -460,15 +408,39 @@ impl HubApp {
                             }
                         }
                     }).response.labelled_by(title.id);
-            } else {
-                for g in &all {
-                    let mut on = groups.contains(&g.id);
-                    if ui.checkbox(&mut on, group_name(g)).changed() {
-                        if on { groups.push(g.id.clone()) } else { groups.retain(|id| *id != g.id) }
-                    }
-                }
             }
         }
+        // One line has one mood and one message type, picked above. Anything can be in any number of the rest.
+        let free: Vec<Group> = self.lib.groups().iter()
+            .filter(|g| g.kind != GroupKind::Voice && (g.kind != GroupKind::Reaction || item.kind != MediaKind::Line))
+            .cloned().collect();
+        for g in free.iter().filter(|g| item.groups.contains(&g.id)) {
+            ui.horizontal(|ui| {
+                ui.label(group_name(g));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let remove = ui.small_button("Remove").on_hover_text("Takes it out of this group. The file stays.");
+                    remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Remove from {}", group_name(g))));
+                    if remove.clicked() {
+                        groups.retain(|id| *id != g.id);
+                    }
+                });
+            });
+        }
+        let others: Vec<&Group> = free.iter().filter(|g| !item.groups.contains(&g.id)).collect();
+        egui::ComboBox::from_id_salt("add-group").width(ui.available_width() - 4.0).height(360.0)
+            .selected_text("Add to a group").show_ui(ui, |ui| {
+                for kind in GroupKind::ALL {
+                    let of_kind: Vec<&&Group> = others.iter().filter(|g| g.kind == kind).collect();
+                    if !of_kind.is_empty() {
+                        ui.label(theme::small(kind.title()));
+                    }
+                    for g in of_kind {
+                        if ui.selectable_label(false, group_name(g)).clicked() {
+                            groups.push(g.id.clone());
+                        }
+                    }
+                }
+            }).response.labelled_by(title.id);
         if groups != item.groups {
             let result = self.lib.set_groups(&item.id, groups);
             self.check(result);
@@ -477,7 +449,7 @@ impl HubApp {
 
     // ---- new and edit ----
 
-    fn group_editor(&mut self, ui: &mut Ui) {
+    pub(super) fn group_editor(&mut self, ui: &mut Ui) {
         let Some(mut e) = self.data.editor.take() else { return };
         let (mut save, mut close, mut remove) = (false, false, false);
         let is_empty = !e.is_new && self.lib.items_in(&e.group.id).is_empty();
@@ -554,6 +526,16 @@ impl HubApp {
 
     // ---- adding files ----
 
+    pub(super) fn pick_files(&mut self, group: &str) {
+        let name = self.lib.group(group).map(group_name).unwrap_or_default();
+        let picked = rfd::FileDialog::new().set_title(format!("Add to {name}"))
+            .add_filter("Photos, videos and WAV", &[
+                "jpg", "jpeg", "png", "webp", "heic", "heif", "mp4", "mov", "mkv", "webm", "avi", "m4v", "wav",
+            ])
+            .pick_files();
+        self.start_import(picked.unwrap_or_default(), group);
+    }
+
     pub fn start_import(&mut self, files: Vec<PathBuf>, group: &str) {
         if files.is_empty() {
             return;
@@ -602,25 +584,26 @@ impl HubApp {
         }
     }
 
-    fn dropped_files(&mut self, ui: &Ui) {
+    /// Files land in the open group. Other screens only say where to drop them.
+    pub(super) fn dropped_files(&mut self, ui: &Ui, group_is_shown: bool) {
         let (dropped, hovering) = ui.input(|i| {
             let files: Vec<PathBuf> = i.raw.dropped_files.iter().map(|f| f.path().to_owned()).filter(|p| !p.as_os_str().is_empty()).collect();
             (files, !i.raw.hovered_files.is_empty())
         });
         let target = match &self.data.view {
-            View::Group(id) => self.lib.group(id).map(|g| (g.id.clone(), group_name(g))),
+            View::Group(id) if group_is_shown => self.lib.group(id).map(|g| (g.id.clone(), group_name(g))),
             _ => None,
         };
         if hovering {
             self.say(match &target {
                 Some((_, name)) => format!("Drop to add to {name}"),
-                None => "Open a group first, then drop the files".to_owned(),
+                None => "Open a group in Data first, then drop the files".to_owned(),
             });
         }
         if !dropped.is_empty() {
             match target {
                 Some((id, _)) => self.start_import(dropped, &id),
-                None => self.say("Open a group first, then drop the files on it."),
+                None => self.say("Open a group in Data first, then drop the files on it. Or use Add files here."),
             }
         }
     }
@@ -630,46 +613,36 @@ fn group_name(g: &Group) -> String {
     theme::title_case(&g.name)
 }
 
-/// "5/12 photos, 1/1 video". Things with neither a count nor a target are left out.
-fn summary(c: &Counts, t: &Targets) -> String {
-    let mut parts = Vec::new();
-    let mut add = |have: u32, want: u32, one: &str, many: &str| match (have, want) {
-        (0, 0) => {}
-        (h, 0) => parts.push(format!("{h} {}", if h == 1 { one } else { many })),
-        (h, w) => parts.push(format!("{h}/{w} {}", if w == 1 { one } else { many })),
-    };
-    if t.minutes > 0.0 {
-        return format!("{:.1}/{:.1} min", c.seconds / 60.0, t.minutes);
+/// "7/12 photos, 0/1 video". Groups without a target just show what they hold.
+fn summary(c: &Counts, needs: &[Need]) -> String {
+    if !needs.is_empty() {
+        return needs.iter().map(|n| n.text().replace(" / ", "/")).collect::<Vec<_>>().join(", ");
     }
-    add(c.lines, t.lines, "line", "lines");
-    add(c.photos, t.photos, "photo", "photos");
-    add(c.videos, t.videos, "video", "videos");
+    let parts: Vec<String> = [(c.lines, "line"), (c.photos, "photo"), (c.videos, "video")].into_iter()
+        .filter(|(n, _)| *n > 0).map(|(n, unit)| format!("{n} {unit}{}", if n == 1 { "" } else { "s" })).collect();
     if parts.is_empty() { "Empty".into() } else { parts.join(", ") }
 }
 
-fn figure(have: f32, want: f32, decimals: usize) -> String {
-    if want > 0.0 { format!("{have:.decimals$} / {want:.decimals$}") } else { format!("{have:.decimals$}") }
+fn needs_listen(item: &Item) -> bool {
+    item.line.as_ref().is_some_and(LineDetails::needs_listen)
 }
 
-fn amount(ui: &mut Ui, have: f32, want: f32, decimals: usize) {
-    if have == 0.0 && want == 0.0 {
-        ui.label("");
-    } else {
-        let color = if want > 0.0 && have >= want { theme::ACCENT } else { theme::TEXT };
-        ui.label(RichText::new(figure(have, want, decimals)).color(color));
-    }
-}
-
-fn tile(ui: &mut Ui, name: &str, have: f32, want: f32, decimals: usize) {
-    if have == 0.0 && want == 0.0 {
-        return;
-    }
-    theme::card(ui).inner_margin(egui::Margin::symmetric(14, 9)).show(ui, |ui| {
-        ui.vertical(|ui| {
-            ui.set_min_width(82.0);
-            ui.label(theme::small(name));
-            let color = if want > 0.0 && have >= want { theme::ACCENT } else { theme::TEXT };
-            ui.label(theme::bold(figure(have, want, decimals)).size(18.0).color(color));
+/// One line in the list on the left. True when clicked.
+fn list_row(ui: &mut Ui, name: &str, amount: &str, color: Color32, selected: bool, label: &str) -> bool {
+    let fill = if selected { theme::CARD } else { Color32::TRANSPARENT };
+    let row = egui::Frame::new().fill(fill).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().interact_size.y = 18.0;
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add(egui::Label::new(theme::small(amount).color(color)).selectable(false));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(egui::Label::new(name).truncate().selectable(false));
+                });
+            });
         });
     });
+    let click = row.response.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    click.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
+    click.clicked()
 }

@@ -1,4 +1,5 @@
 //! Colours, fonts and the few shared widgets.
+pub use crate::checklist::clock;
 use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke, TextStyle, Ui, vec2};
 use std::sync::Arc;
 
@@ -107,11 +108,6 @@ pub fn progress(ui: &mut Ui, share: f32, width: f32) {
         done.set_width((rect.width() * share.min(1.0)).max(4.0));
         p.rect_filled(done, 2.0, ACCENT);
     }
-}
-
-pub fn clock(seconds: f32) -> String {
-    let s = seconds.max(0.0) as u32;
-    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 /// "hype" becomes "Hype".

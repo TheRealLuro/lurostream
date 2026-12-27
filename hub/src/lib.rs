@@ -3,6 +3,7 @@ pub mod library;
 pub mod model;
 pub mod audio;
 pub mod chat;
+pub mod checklist;
 pub mod quality;
 pub mod session;
 pub mod thumbs;

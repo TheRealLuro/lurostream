@@ -138,6 +138,17 @@ impl Reaction {
         }
     }
 
+    fn how(self) -> &'static str {
+        match self {
+            Self::Normal => "Questions, jokes and opinions.",
+            Self::Gift => "Thank people the way you would live.",
+            Self::Game => "React to what just happened in the game.",
+            Self::Suggestion => "Chat tells you what to do next.",
+            Self::Troll => "Rude messages, handled your way.",
+            Self::Politics => "Get out of it without picking a side.",
+        }
+    }
+
     pub fn target_lines(self) -> u32 {
         match self {
             Self::Normal => 240,
@@ -152,25 +163,57 @@ impl Reaction {
     }
 }
 
+/// Minutes for each mood, in the order of MOODS. 55 in total: about 50 for training and 5 kept aside for testing.
+const MOOD_GUIDE: [(f32, &str); 8] = [
+    (16.0, "Relaxed, everyday talking."),
+    (7.0, "Big win energy, loud and fast."),
+    (7.0, "Really laughing while you talk."),
+    (7.0, "Fed up, but not shouting."),
+    (7.0, "Dry, saying the opposite of what you mean."),
+    (4.0, "You can't believe what just happened."),
+    (5.0, "Calm and honest, no jokes."),
+    (2.0, "Quiet and close to the mic."),
+];
+
+/// Five photos each. The last three are mouth shapes, for lip-sync.
+const EXPRESSIONS: [(&str, &str); 12] = [
+    ("Small smile", "Mouth closed."),
+    ("Big smile", "Teeth showing."),
+    ("Laughing", "Caught mid laugh."),
+    ("Angry", "Brows down, jaw tight."),
+    ("Surprised", "Brows up, mouth open."),
+    ("Smirk", "One side of your mouth, one eyebrow up."),
+    ("Sad", "Brows up in the middle, mouth corners down."),
+    ("Disgusted", "Nose wrinkled, top lip up."),
+    ("Eyes closed", "The rest of your face relaxed."),
+    ("Mouth: Ah", "Wide open, as if saying Ah."),
+    ("Mouth: Ee", "Stretched wide, as if saying Ee."),
+    ("Mouth: Oo", "Small and round, as if saying Oo."),
+];
+
+const TALKING_VIDEO: &str = "Talking, chest up";
+
+/// Nice to have, so it never holds anything up.
+pub fn talking_video_id() -> String {
+    format!("face-{}", slug(TALKING_VIDEO))
+}
+
 /// The groups a new library starts with. Outfits are added by the owner.
 pub fn starter_groups() -> Vec<Group> {
-    // Targets include the held-out share: 50 training minutes plus 5 for testing.
-    let minutes = [16.5, 6.6, 6.6, 6.6, 6.6, 4.4, 5.5, 2.2];
-    let mut groups: Vec<Group> = MOODS
-        .iter()
-        .zip(minutes)
-        .map(|(mood, minutes)| {
-            Group::new(GroupKind::Voice, mood, Targets { minutes, ..Default::default() })
-        })
-        .collect();
-    groups.extend(Reaction::ALL.iter().map(|r| {
-        let targets = Targets { lines: r.target_lines(), ..Default::default() };
-        Group::new(GroupKind::Reaction, r.name(), targets)
-    }));
+    let group = |kind, name: &str, targets, how: &str| Group { notes: how.to_owned(), ..Group::new(kind, name, targets) };
     let photos = |photos| Targets { photos, ..Default::default() };
-    groups.push(Group::new(GroupKind::Face, "Neutral, all around", photos(40)));
-    groups.push(Group::new(GroupKind::Face, "Expressions", photos(60)));
-    groups.push(Group::new(GroupKind::Body, "Full body, all around", photos(8)));
+    let mut groups: Vec<Group> = MOODS.iter().zip(MOOD_GUIDE)
+        .map(|(mood, (minutes, how))| group(GroupKind::Voice, mood, Targets { minutes, ..Default::default() }, how))
+        .collect();
+    groups.extend(Reaction::ALL.iter()
+        .map(|r| group(GroupKind::Reaction, r.name(), Targets { lines: r.target_lines(), ..Default::default() }, r.how())));
+    groups.push(group(GroupKind::Face, "Neutral, all around", photos(40),
+        "Face relaxed. Have someone circle you at eye level, then once from above and once from below."));
+    groups.extend(EXPRESSIONS.iter().map(|(name, how)| group(GroupKind::Face, name, photos(5), how)));
+    groups.push(group(GroupKind::Face, TALKING_VIDEO, Targets { videos: 3, ..Default::default() },
+        "Film yourself during each recording session. It helps with gestures later."));
+    groups.push(group(GroupKind::Body, "Full body, all around", photos(8),
+        "Arms slightly out. Front, back, both sides and the four corners in between."));
     groups
 }
 
@@ -246,4 +289,16 @@ pub struct LineDetails {
     pub session: String,
     /// Problems found by the audio check, in plain words.
     pub warnings: Vec<String>,
+    /// The owner listened and kept it despite the warnings.
+    pub sound_ok: bool,
+}
+
+impl LineDetails {
+    pub fn has_text(&self) -> bool {
+        !self.text.is_empty() || self.text_checked
+    }
+
+    pub fn needs_listen(&self) -> bool {
+        !self.warnings.is_empty() && !self.sound_ok
+    }
 }

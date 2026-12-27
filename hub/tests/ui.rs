@@ -65,6 +65,7 @@ fn app(dir: &Path) -> Harness<'static, HubApp> {
     let lib = sample_library(dir);
     let mut h = Harness::builder().with_size([1320.0, 860.0]).wgpu()
         .build_eframe(move |cc| HubApp::new(&cc.egui_ctx, lib));
+    h.state_mut().use_for_live(None, vec![speaker("Headphones (HyperX Cloud III)", true)]);
     h.run_steps(3);
     h
 }
@@ -99,6 +100,7 @@ fn shot(h: &mut Harness<'static, HubApp>, name: &str) {
 fn collect_records_answers_with_the_keyboard() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(dir.path());
+    click(&mut h, "Collect");
     shot(&mut h, "collect-start");
     start_fake_session(&mut h);
     let before = h.state().lib.items().count();
@@ -127,19 +129,92 @@ fn collect_records_answers_with_the_keyboard() {
     assert!(h.state().session.is_none());
 }
 
+/// Presses a button that may be outside the visible part.
+fn press(h: &mut Harness<'static, HubApp>, role: egui::accesskit::Role, label: &str) {
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run_steps(8);
+    h.get_by_role_and_label(role, label).click();
+    h.run_steps(3);
+}
+
+#[test]
+fn the_checklist_leads_to_what_is_missing_and_counts_by_itself() {
+    use egui::accesskit::Role;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    assert_eq!(h.state().tab, Tab::Checklist);
+    // The sample has four answers, so the mic test is done and the first session is next.
+    h.get_by_label("0:07 / 2:20");
+    h.get_by_label("7 / 144");
+    shot(&mut h, "checklist-voice");
+
+    // A new answer shows up without pressing anything.
+    let groups = vec![mood_group_id("hype"), Reaction::Normal.group_id()];
+    h.state_mut().lib.add_line(&tone(5.0), 48_000, LineInfo { groups, ..Default::default() }).unwrap();
+    h.run_steps(2);
+    h.get_by_label("0:12 / 2:20");
+
+    press(&mut h, Role::Button, "Show Outfits");
+    h.get_by_label("7 / 12 photos, 0 / 1 video");
+    press(&mut h, Role::Button, "New outfit");
+    h.get_by_label("Name").type_text("Red jacket");
+    h.run_steps(2);
+    press(&mut h, Role::Button, "Create");
+    let id = "outfit-red-jacket";
+    assert_eq!(h.state().lib.group(id).unwrap().name, "Red jacket");
+    h.get_by_label("3 / 3 outfits");
+    h.state_mut().start_import(vec![photo(dir.path(), 50), photo(dir.path(), 51)], id);
+    h.run_steps(5);
+    h.get_by_label("2 / 12 photos, 0 / 1 video");
+    shot(&mut h, "checklist-outfits");
+
+    press(&mut h, Role::Button, "Show Body");
+    press(&mut h, Role::TextInput, "Your height");
+    h.get_by_role_and_label(Role::TextInput, "Your height").type_text("180 cm");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let saved = std::fs::read_to_string(dir.path().join("data/settings.json")).unwrap();
+    assert!(saved.contains("180 cm"));
+
+    press(&mut h, Role::Button, "Hide Outfits");
+    press(&mut h, Role::Button, "Hide Body");
+    press(&mut h, Role::Button, "Hide First recording session");
+    press(&mut h, Role::Button, "Show Face");
+    shot(&mut h, "checklist-face");
+    h.set_size(egui::vec2(1000.0, 640.0));
+    h.run_steps(4);
+    h.get_by_label("Laughing").scroll_to_me();
+    h.run_steps(8);
+    shot(&mut h, "checklist-small-window");
+    h.set_size(egui::vec2(1320.0, 860.0));
+    h.run_steps(4);
+
+    press(&mut h, Role::Button, "Show Check your answers");
+    press(&mut h, Role::Button, "Listen");
+    assert_eq!(h.state().tab, Tab::Data);
+    let id = h.state().lib.items().find(|i| i.line.as_ref().is_some_and(|l| l.needs_listen())).unwrap().id.clone();
+    press(&mut h, Role::Button, &format!("Open line {id}"));
+    press(&mut h, Role::Button, "Sounds fine, keep it");
+    h.get_by_label("None left.");
+
+    click(&mut h, "Checklist");
+    press(&mut h, Role::Button, "Record");
+    assert_eq!(h.state().tab, Tab::Collect);
+}
+
 #[test]
 fn a_new_outfit_can_be_made_and_filled() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(dir.path());
-    h.get_by_label("Data").click();
-    h.run_steps(2);
+    click(&mut h, "Data");
     assert_eq!(h.state().tab, Tab::Data);
-    shot(&mut h, "data-overview");
+    shot(&mut h, "data-everything");
 
     // Fold the two long sections, so Outfits is in view.
     click(&mut h, "▾ Voice moods");
     click(&mut h, "▾ Reactions");
-    h.get_all_by_label("Add").nth(2).unwrap().click();
+    h.get_all_by_label("Add").next().unwrap().click();
     h.run_steps(3);
     assert!(h.query_by_label("New outfit").is_some());
     h.get_by_label("Name").type_text("Red jacket");
@@ -166,7 +241,10 @@ fn photos_and_lines_open_and_can_be_regrouped_and_rejected() {
     click(&mut h, "Open Black hoodie");
     click(&mut h, "Open IMG_0003.jpg");
     shot(&mut h, "data-outfit");
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Suit").click();
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Groups").click();
+    h.run_steps(3);
+    // The list on the left has a Suit too, so take the one in the menu.
+    h.get_all_by_label("Suit").last().unwrap().click();
     h.run_steps(3);
     assert_eq!(h.state().lib.counts("outfit-suit").photos, 1);
     assert_eq!(h.state().lib.counts("outfit-black-hoodie").photos, 7);

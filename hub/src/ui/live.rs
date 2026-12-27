@@ -78,14 +78,18 @@ impl HubApp {
         }
     }
 
-    fn obs_section(&mut self, ui: &mut Ui) {
-        ui.label(theme::bold("Microphone for OBS"));
+    /// True once the driver that carries the voice to OBS is installed.
+    pub(super) fn has_cable(&mut self) -> bool {
         if self.live.speakers.is_none() {
             let found = speakers();
             self.live.speakers = Some(self.check(found).unwrap_or_default());
         }
-        let cable = self.live.speakers.iter().flatten().any(Speaker::is_cable);
-        if cable {
+        self.live.speakers.iter().flatten().any(Speaker::is_cable)
+    }
+
+    fn obs_section(&mut self, ui: &mut Ui) {
+        ui.label(theme::bold("Microphone for OBS"));
+        if self.has_cable() {
             ui.label(RichText::new("Connected").color(theme::ACCENT));
             ui.label("In OBS, add an Audio Input Capture and pick:");
             ui.label(theme::bold("CABLE Output"));

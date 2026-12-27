@@ -117,16 +117,9 @@ impl Planner {
 
     /// A new mood and situation. Moods missing the most minutes come up more often.
     pub fn next_scene(&mut self, lib: &Library, current_mood: Option<&str>) -> Scene {
-        let missing: Vec<f32> = MOODS
+        let missing: Vec<f32> = crate::checklist::voice_goals(lib).1
             .iter()
-            .map(|mood| {
-                if Some(*mood) == current_mood {
-                    return 0.0;
-                }
-                let id = mood_group_id(mood);
-                let want = lib.group(&id).map_or(0.0, |g| g.targets.minutes);
-                (want - lib.counts(&id).seconds / 60.0).max(0.0)
-            })
+            .map(|g| if Some(g.mood) == current_mood { 0.0 } else { (g.want - g.have).max(0.0) })
             .collect();
         let any: Vec<f32> = MOODS.iter().map(|m| if Some(*m) == current_mood { 0.0 } else { 1.0 }).collect();
         let mood = MOODS[self.rng.weighted(&missing).or_else(|| self.rng.weighted(&any)).unwrap_or(0)];

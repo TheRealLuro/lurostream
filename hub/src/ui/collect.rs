@@ -1,6 +1,7 @@
 //! The Collect screen: answer a fake live chat out loud.
 use super::{HubApp, pressed, theme};
 use crate::audio::{Mic, Recorder, mics};
+use crate::checklist::voice_goals;
 use crate::chat::{BUNDLED, ChatBank, Planner};
 use crate::model::*;
 use crate::quality::db;
@@ -139,44 +140,29 @@ impl HubApp {
 
     fn progress_section(&mut self, ui: &mut Ui) {
         let current = self.session.as_ref().map(|s| s.scene.mood.clone());
-        ui.label(theme::bold("Moods"));
+        let (first, goals) = voice_goals(&self.lib);
+        ui.label(theme::bold(if first { "Goals for the first session" } else { "Goals for all sessions" }));
         let mut pick = None;
-        for (n, mood) in MOODS.iter().enumerate() {
-            let id = mood_group_id(mood);
-            let have = self.lib.counts(&id).seconds / 60.0;
-            let want = self.lib.group(&id).map_or(0.0, |g| g.targets.minutes);
-            let left = (want - have).max(0.0);
-            let is_current = current.as_deref() == Some(*mood);
+        for (n, goal) in goals.iter().enumerate() {
+            let is_current = current.as_deref() == Some(goal.mood);
+            let done = goal.have >= goal.want;
             ui.horizontal(|ui| {
                 ui.add_sized([14.0, 18.0], egui::Label::new(theme::small((n + 1).to_string())));
-                let name = RichText::new(theme::title_case(mood)).color(if is_current { theme::ACCENT } else { theme::TEXT });
+                let name = RichText::new(theme::title_case(goal.mood)).color(if is_current { theme::ACCENT } else { theme::TEXT });
                 if current.is_none() {
                     ui.label(name);
                 } else if ui.add(egui::Button::new(name).frame(false)).clicked() {
-                    pick = Some(*mood);
+                    pick = Some(goal.mood);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(theme::small(if left > 0.05 { format!("{left:.1} min left") } else { "Done".into() }));
+                    let amount = format!("{} / {}", theme::clock(goal.have), theme::clock(goal.want));
+                    ui.label(theme::small(amount).color(if done { theme::ACCENT } else { theme::MUTED }));
                 });
             });
-            theme::progress(ui, if want > 0.0 { have / want } else { 1.0 }, ui.available_width());
+            theme::progress(ui, goal.have / goal.want.max(1.0), ui.available_width());
         }
         if let (Some(mood), Some(s)) = (pick, &mut self.session) {
             s.set_mood(mood);
-        }
-        ui.add_space(12.0);
-        ui.label(theme::bold("Reactions"));
-        for r in Reaction::ALL {
-            let id = r.group_id();
-            let have = self.lib.counts(&id).lines;
-            let want = self.lib.group(&id).map_or(0, |g| g.targets.lines);
-            ui.horizontal(|ui| {
-                ui.label(r.name());
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(theme::small(format!("{have} of {want}")));
-                });
-            });
-            theme::progress(ui, if want > 0 { have as f32 / want as f32 } else { 1.0 }, ui.available_width());
         }
     }
 

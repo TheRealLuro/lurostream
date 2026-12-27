@@ -279,6 +279,15 @@ impl Library {
         })
     }
 
+    /// The owner listened to a line with warnings and is happy with it.
+    pub fn keep_despite_warnings(&mut self, id: &str) -> Result<()> {
+        self.change(id, |item| {
+            if let Some(line) = &mut item.line {
+                line.sound_ok = true;
+            }
+        })
+    }
+
     /// Saves the changed copy first, so a failed write leaves memory and disk agreeing.
     fn change(&mut self, id: &str, edit: impl FnOnce(&mut Item)) -> Result<()> {
         let mut item = self.items.get(id).context("unknown item")?.clone();

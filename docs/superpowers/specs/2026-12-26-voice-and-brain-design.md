@@ -1,7 +1,7 @@
 # Stage 1 design: hub, voice and brain
 
 Date: 2026-12-26
-Status: approved 2026-12-26, revision 4 (OBS microphone, faster voice engine, comment picker, stream delay)
+Status: approved 2026-12-26, revision 5 (local Luro confirmed, checklist)
 
 ## Goal
 
@@ -67,11 +67,8 @@ That leaves about 3.6 GB for the avatar and a game. The hub never trains and run
 - NVFP4 was tested and is not worth switching to for Luro: it reads about 11% faster, but writes at the same speed (141 against
   140 tokens per second) and uses the same memory. Luro's model card also measures it drifting three times further from
   the original than Q4_K_M. The file stays available as an option.
-- **Cloud brain (Claude or Gemini): possible, not decided.** `reply(event, context)` is the only thing the rest of the
-  app sees, so a cloud model can sit behind it with Luro as the fallback when the internet or the service fails. It
-  frees about 3.3 GB. It costs money per reply, starts later, may refuse some material, cannot be fine-tuned on the
-  owner's replies through the normal Claude or Gemini API, and sends chat plus the profile off this PC, so it needs the
-  owner's explicit OK. The voice always stays local.
+- **Local only.** The owner chose Luro over Claude or Gemini on 2026-12-26, because it is faster. No chat or profile
+  leaves this PC.
 
 ## Mood tags
 
@@ -92,16 +89,18 @@ minimum per mood was found; the split below is our estimate, to be adjusted afte
 
 | Mood | Usable minutes |
 |---|---|
-| chill | 15 |
-| hype | 6 |
-| laughing | 6 |
-| annoyed | 6 |
-| sarcastic | 6 |
+| chill | 16 |
+| hype | 7 |
+| laughing | 7 |
+| annoyed | 7 |
+| sarcastic | 7 |
 | serious | 5 |
 | shocked | 4 |
 | whisper | 2 |
-| **Training total** | **50** |
-| Held-out test set, all moods, never trained on | 5 |
+| **Total** | **55** |
+
+One line in 11 of each mood, about 5 minutes in all, is held out for testing and never trained on. The first session aims
+for a third of every mood, about 18 minutes, so that a first voice can be trained before the other two.
 
 | Fake chat message type | Replies |
 |---|---|
@@ -130,14 +129,16 @@ One Rust program, `lurostream.exe`, built with egui, a light interface library.
 
 | Tab | What it does | Stage |
 |---|---|---|
-| **Collect** | Fake live chat, current situation, level meter. Records mono WAV at the mic's own rate (96 kHz on the HyperX Cloud III) and marks which message is being answered. Warns on clipping, noise and low level. Shows minutes left per mood. | 1 |
-| **Data** | Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts against targets. Play, fix text, regroup, reject. | 1 |
+| **Checklist** | Opens first. What to collect, in order, with ticks and counts worked out from the saved files, and one next step. | 1 |
+| **Collect** | Fake live chat, current situation, level meter. Records mono WAV at the mic's own rate (96 kHz on the HyperX Cloud III) and marks which message is being answered. Warns on clipping, noise and low level. Shows time against the goal per mood. | 1 |
+| **Data** | Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts. Play, fix text, regroup, reject. | 1 |
 | **Train** | Start, stop and resume training. Progress, loss chart, VRAM use, saved versions. | 1 |
 | **Compare** | Same lines from several versions side by side, plus the blind tests. | 1 |
 | **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
 | **Games** | Game setup and controls. | 2 |
 | **Avatar** | Model, skeleton, expressions and outfits. | 3 |
 
+- Tabs that are not built yet are not shown.
 - The interface is Rust; the models are not. Voice training and speech run in Python, and Luro runs in `llama-server`,
   because that is where working code for these models exists. The hub starts, watches and stops them as separate
   processes, so a crash in one does not take down the app.
@@ -364,9 +365,9 @@ Blender stays installed as a one-time editing fallback and is never part of the 
 
 Not needed for stage 1. The amounts are estimates, to be confirmed in the stage 3 spec.
 
-- **Face:** about 40 neutral photos all around the head, plus about 20 expressions and mouth shapes from 3 angles
-  (about 60 photos). Even light, no glasses, hair off the face.
-- **Body:** 8 full-body photos all around in plain fitted clothes, height and basic measurements. The skeleton is
+- **Face:** about 40 neutral photos all around the head, plus 9 expressions and 3 mouth shapes from 5 angles
+  (60 photos). Even light, no glasses, hair off the face.
+- **Body:** 8 full-body photos all around in plain fitted clothes, and height. The skeleton is
   fitted to the resulting body, so it needs no recordings.
 - **Outfits:** about 12 photos each: 8 all around and 4 close-ups of prints and details. Start with 3 outfits. All
   outfits fit one body and skeleton, so they can be swapped.

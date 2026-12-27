@@ -5,10 +5,11 @@ Everything is done from the hub, `lurostream.exe`.
 
 ## Using the hub
 
+- **Checklist:** what to collect next, with counts that update as you add things.
 - **Collect:** start a session and answer the fake chat out loud. `Space` starts and finishes an answer, `R` redoes it,
   `N` skips, `S` changes the situation, `1` to `8` pick the mood.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
-  on an open group to add them. The Overview shows what is still missing.
+  on an open group to add them.
 - **Live:** start the voice, type a line, pick a mood and it speaks. `Esc` stops it. To use the voice as a microphone in OBS,
   follow the steps shown there once, then add an Audio Input Capture and pick **CABLE Output**.
 

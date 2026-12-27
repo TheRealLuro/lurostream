@@ -1,4 +1,5 @@
 //! The window: tabs along the top, one screen each.
+mod checklist;
 mod collect;
 mod data;
 mod live;
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
+    Checklist,
     Collect,
     Data,
     Live,
@@ -23,6 +25,8 @@ pub enum Tab {
 pub struct Settings {
     pub mic_id: String,
     pub mute_headphones: bool,
+    /// For the 3D body, as the owner typed it.
+    pub height: String,
 }
 
 pub struct HubApp {
@@ -36,6 +40,7 @@ pub struct HubApp {
     thumbs: Thumbs,
     transcriber: Option<Transcriber>,
     transcript_failures: usize,
+    checklist: checklist::ChecklistState,
     collect: collect::CollectState,
     data: data::DataState,
     live: live::LiveState,
@@ -60,13 +65,14 @@ impl HubApp {
         Self {
             thumbs: Thumbs::new(ctx.clone(), lib.dir().join("thumbs")),
             lib,
-            tab: Tab::Collect,
+            tab: Tab::Checklist,
             session: None,
             settings,
             player: Player::default(),
             transcriber: None,
             transcript_failures: 0,
             playing: String::new(),
+            checklist: Default::default(),
             collect: Default::default(),
             data: Default::default(),
             live: Default::default(),
@@ -83,6 +89,7 @@ impl HubApp {
         self.run_voice(ui.ctx());
         self.notice_bar(ui);
         match self.tab {
+            Tab::Checklist => self.checklist_tab(ui),
             Tab::Collect => self.collect_tab(ui),
             Tab::Data => self.data_tab(ui),
             Tab::Live => self.live_tab(ui),
@@ -93,18 +100,10 @@ impl HubApp {
         ui.horizontal(|ui| {
             ui.label(theme::bold("lurostream").size(17.0));
             ui.add_space(14.0);
-            for (tab, name) in [(Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Live, "Live")] {
+            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Live, "Live")] {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
                 }
-            }
-            for (name, about) in [
-                ("Train", "Train your voice from the lines you collect. Built next."),
-                ("Compare", "Hear trained versions side by side. Built next."),
-                ("Games", "Comes in stage 2."),
-                ("Avatar", "Comes in stage 3."),
-            ] {
-                ui.add_enabled(false, egui::Button::selectable(false, name)).on_disabled_hover_text(about);
             }
             if let Some(s) = &self.session {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -149,7 +148,7 @@ impl HubApp {
     fn lines_without_text(&self) -> Vec<(String, std::path::PathBuf)> {
         self.lib.items()
             .filter(|i| i.status == crate::model::Status::Kept)
-            .filter(|i| i.line.as_ref().is_some_and(|l| l.text.is_empty() && !l.text_checked))
+            .filter(|i| i.line.as_ref().is_some_and(|l| !l.has_text()))
             .map(|i| (i.id.clone(), self.lib.path_of(i)))
             .collect()
     }
