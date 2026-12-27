@@ -1,0 +1,59 @@
+// Opens the real game with the trained player in it:   node games/watch.mjs dropper --crowd normal
+// Only this PC can reach it. Viewer events can be sent the way the app sends them:
+//   http://127.0.0.1:7410/gift?giftName=Push&username=someone
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { files, GAMES } from "./lib/files.mjs";
+import { tapped } from "./lib/load.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html; charset=utf-8", json: "application/json", jpg: "image/jpeg", png: "image/png", glb: "model/gltf-binary", woff2: "font/woff2", svg: "image/svg+xml" };
+
+export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`) } = {}) {
+  const held = files(game), live = new Set();
+  let facts = "null";
+  const server = http.createServer((q, a) => {
+    const url = new URL(q.url, "http://127.0.0.1"), name = decodeURIComponent(url.pathname).slice(1);
+    const give = (body, type) => { a.writeHead(200, { "content-type": TYPES[type] ?? "application/octet-stream", "cache-control": "no-store" }); a.end(body); };
+    try {
+      // Another website open in the browser must not be able to press buttons here.
+      if (q.headers.origin && q.headers.origin !== `http://127.0.0.1:${server.address().port}`) { a.writeHead(403); return a.end(); }
+      if (name === "" || name === "index.html") return give(held.get("index.html").toString("utf8").replace(/<script type="module"/, `<script>window.__game="${game}"</script><script src="/_watch/first.js"></script><script type="module"`).replace("</body>", `<script type="module" src="/_watch/play.mjs"></script></body>`), "html");
+      if (name === GAMES[game].script) return give(tapped(game, false), "js");
+      if (name === "_player.json") return give(fs.readFileSync(player), "json");
+      const own = /^_(watch|play)\/([\w-]+\.m?js)$/.exec(name);
+      if (own) return give(fs.readFileSync(path.join(HERE, own[1], own[2])), "js");
+      if (name === "_live") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(":\n\n"); live.add(a); return void q.on("close", () => live.delete(a)); }
+      if (name === "_facts") {
+        if (q.method !== "POST") return give(facts, "json");
+        let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => { facts = got; give("ok"); });
+        return;
+      }
+      if (name === "gift") {
+        const g = Object.fromEntries(url.searchParams), out = { type: "gift", username: String(g.username ?? g.nickname ?? "A viewer").slice(0, 32), giftName: String(g.giftName ?? ""), count: Math.min(1000, Number(g.count) || 1) };
+        const amount = Number(g.amount ?? g.seconds ?? g.blocks);
+        if (Number.isFinite(amount) && amount > 0) out.amount = Math.min(10000, amount);
+        for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`);
+        return give(JSON.stringify({ sent: live.size > 0 }), "json");
+      }
+      if (held.has(name)) return give(held.get(name), name.split(".").pop());
+      a.writeHead(404); a.end();
+    } catch (e) { a.writeHead(500); a.end(String(e.message)); }
+  });
+  return new Promise((ok, bad) => server.once("error", bad).listen(port, "127.0.0.1", () => ok(server)));
+}
+
+export const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find((p) => fs.existsSync(p));
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [game = "dropper", ...rest] = process.argv.slice(2), ask = new URLSearchParams();
+  for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
+  if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
+  const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}) });
+  const url = `http://127.0.0.1:${server.address().port}/?${ask}`;
+  console.log(url);
+  if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check"], { detached: true, stdio: "ignore" }).unref();
+}

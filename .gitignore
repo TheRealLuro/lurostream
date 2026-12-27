@@ -27,3 +27,8 @@ __pycache__/
 target/
 *.exe
 /pictures/
+
+# Training leftovers. The finished players (games/players/*.json) are kept.
+games/players/*.pt
+games/players/*-last.json
+games/players/*.part
