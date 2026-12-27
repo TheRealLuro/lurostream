@@ -3,12 +3,17 @@ import { LeafBlower, SENSES, ACTIONS } from "../play/leaf-blower.mjs";
 export { SENSES, ACTIONS, EXTRA, SCORE };
 
 const AROUND = 48; // cells each way, 12 m: further than the blower reaches
-/** How far every spot is from the nearest working shredder, in metres. Worked out again when one moves or jams. */
+/** Maps of how far every spot is from a shredder. All games in a process share them, because the shredders mostly stand in the same places. */
+const maps = new Map();
+/** How far every spot is from the nearest working shredder, in metres. */
 function distances(w) {
   const { tap } = w, on = tap.shredders.filter((s) => s.working && !s.away).map((s) => [s.group.position.x, s.group.position.z]), key = on.map((p) => p.map((v) => v.toFixed(1))).join();
   if (w.key === key) return w.far;
   w.key = key;
-  w.far ??= new Float32Array(tap.SIDE * tap.SIDE);
+  const known = maps.get(key);
+  if (known) return (w.far = known);
+  if (maps.size > 40) maps.delete(maps.keys().next().value);
+  maps.set(key, (w.far = new Float32Array(tap.SIDE * tap.SIDE)));
   for (let j = 0, i = 0; j < tap.SIDE; j++) for (let k = 0; k < tap.SIDE; k++, i++) {
     const x = (k + 0.5) * tap.CELL - tap.HALF, z = (j + 0.5) * tap.CELL - tap.HALF;
     let best = 30;
@@ -40,7 +45,9 @@ const points = {
 function spoil(tap, random) {
   const f = tap.field;
   if (random() < 0.5) for (let n = Math.floor(random() * 40); n > 0; n--) f.suck((random() * 2 - 1) * 52, (random() * 2 - 1) * 52, 2 + random() * 8, 1e5);
-  const p = f.openNear((random() * 2 - 1) * 52, (random() * 2 - 1) * 52);
+  // Half the time it starts a few steps from a shredder, where what it does pays off soon.
+  const s = tap.shredders[Math.floor(random() * tap.shredders.length)].group.position, near = random() < 0.5, way = random() * 2 * Math.PI, far = 4 + random() * 10;
+  const p = near ? f.openNear(s.x + Math.cos(way) * far, s.z + Math.sin(way) * far) : f.openNear((random() * 2 - 1) * 52, (random() * 2 - 1) * 52);
   tap.body.position.set(p.x, 0, p.z);
   tap.body.rotation.y = random() * 2 * Math.PI;
 }

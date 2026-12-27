@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as starter from "../lib/starter.mjs";
 import { check } from "../check.mjs";
+import { judge } from "../judge.mjs";
 
 const quick = { decisions: 700 };
 /** The starter game with one thing broken. */
@@ -51,4 +52,11 @@ test("the trainer gets the right numbers from serve.mjs", async () => {
   assert.ok(now[2] > 0 && now[wide + 2] < 0 && now[2 * wide + 2] === 0, "each game got its own move");
   p.stdin.end();
   await new Promise((r) => p.on("exit", r));
+});
+
+test("the judge is fair: the same player twice scores the same, and a better one wins", async () => {
+  const lazy = { think: () => [0] }, catcher = { think: (s) => { for (let i = 8; i < s.length; i += 4) if (s[i] && !s[i + 3]) return [Math.max(-1, Math.min(1, s[i + 1] * 6)) * (s[4] ? -1 : 1)]; return [0]; } };
+  const [a, b] = await judge("starter", [lazy, lazy], { tries: 6, crowd: "busy" }), [c, d] = await judge("starter", [lazy, catcher], { tries: 6, crowd: "busy" });
+  assert.deepEqual(a, b);
+  assert.ok(d.every((v, i) => v > c[i]), `${c} against ${d}`);
 });

@@ -4,14 +4,14 @@ import { controls } from "./quiet.mjs";
 import { dice } from "./page.mjs";
 import { Viewers } from "../play/viewers.mjs";
 
-const FRAME = 1 / 60, FRAMES = 6;
+const DECISION = 0.1; // seconds
 export const EXTRA = ["ended", "done", "seconds", "turned", "stood_still", "score"];
 export const SCORE = "score";
 /** These would only end or pause the practice, so they are left out here. Tests cover them. */
 const SKIP = ["Reset Game", "Reset Game Timer", "Reset Game Save"];
 
 /** How often each kind of crowd turns up in practice. Raids cost the most time to play out, so they come least. */
-const MIX = [["none", 0.25], ["normal", 0.35], ["busy", 0.3], ["raid", 0.1]];
+const MIX = [["none", 0.25], ["normal", 0.3], ["busy", 0.25], ["raid", 0.1], ["storm", 0.1]];
 function pickCrowd(random) {
   let at = random();
   for (const [name, share] of MIX) if ((at -= share) <= 0) return name;
@@ -20,7 +20,13 @@ function pickCrowd(random) {
 
 export class Walk {
   /** `points` measures what the last decision earned. `spoil` puts the garden in some state other than brand new. */
-  constructor(game, Player, seed, { crowd = "mixed", points, spoil, seconds = 45 }) {
+  /**
+   * Practice (the mixed crowd) runs at 30 pictures a second, which is twice as fast. The hand and the games go by the clock, so it
+   * plays the same at 60, which is what the tests and the real screen use.
+   */
+  constructor(game, Player, seed, { crowd = "mixed", points, spoil, seconds = 45, fps = crowd === "mixed" ? 30 : 60 }) {
+    this.dt = 1 / fps;
+    this.frames = Math.round(DECISION * fps);
     this.random = dice(seed ^ 0x5bd1e995);
     Object.assign(this, start(game, { seed }));
     this.game = game;
@@ -51,16 +57,16 @@ export class Walk {
     this.clock = 0;
   }
   frame() {
-    for (const g of this.viewers.wait(FRAME)) this.tap.gift(g);
-    this.me.frame(FRAME);
-    this.page.refresh(1000 * FRAME);
+    for (const g of this.viewers.wait(this.dt)) this.tap.gift(g);
+    this.me.frame(this.dt);
+    this.page.refresh(1000 * this.dt);
   }
   step(action) {
     const { me, extra } = this, old = me.want.slice(), before = this.points.before(this);
     me.act(action);
-    for (let f = 0; f < FRAMES; f++) this.frame();
+    for (let f = 0; f < this.frames; f++) this.frame();
     const earned = this.points.after(this, before), turn = Math.abs(me.want[3] - old[3]), still = Math.hypot(me.speed.x, me.speed.z) < 0.5 ? 1 : 0;
-    this.clock += FRAME * FRAMES;
+    this.clock += DECISION;
     extra[1] += earned.count; extra[2] = this.clock; extra[3] += Math.abs(me.speed.turn) * 0.1; extra[4] += still / (this.long * 10);
     const ended = this.clock >= this.long - 1e-6 ? 1 : 0;
     extra[0] = ended; extra[5] = extra[1] / this.clock;

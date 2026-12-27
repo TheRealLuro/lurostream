@@ -110,7 +110,7 @@ def main():
     a.add_argument("game"); a.add_argument("--minutes", type=float, default=10); a.add_argument("--processes", type=int, default=max(1, min(6, (os.cpu_count() or 4) - 2))); a.add_argument("--each", type=int, default=64)
     a.add_argument("--steps", type=int, default=128); a.add_argument("--rate", type=float, default=3e-4); a.add_argument("--gamma", type=float, default=0.985); a.add_argument("--seed", type=int, default=1)
     a.add_argument("--crowd", default="mixed"); a.add_argument("--serve", help="your own program instead of serve.mjs, such as \"python mygame.py\""); a.add_argument("--score", help="which extra says how good a finished game was, when it is not the game's own SCORE"); a.add_argument("--out"); a.add_argument("--resume", help="carry on from this player")
-    a.add_argument("--loose", type=float, default=None); a.add_argument("--entropy", type=float, default=0.002)
+    a.add_argument("--stop", type=Path, help="finish early and save as soon as this file is there"); a.add_argument("--loose", type=float, default=None); a.add_argument("--entropy", type=float, default=0.002)
     o = a.parse_args()
     torch.manual_seed(o.seed); torch.set_num_threads(2)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -133,7 +133,7 @@ def main():
     print(f"{o.game}: {g.n} games at once, {g.S} senses, {g.A} actions, on {dev}", flush=True)
     s, *_ = g.hear(); s = torch.as_tensor(s.copy(), device=dev)
     T, N, start, said, best, total, done = o.steps, g.n, time.time(), 0, -1e9, 0, []
-    while (spent := time.time() - start) < o.minutes * 60:
+    while (spent := time.time() - start) < o.minutes * 60 and not (o.stop and o.stop.exists()):
         for q in opt.param_groups: q["lr"] = o.rate * max(0.08, 1 - spent / (o.minutes * 60))
         S = torch.zeros(T, N, g.S, device=dev); A = torch.zeros(T, N, g.A, device=dev); L = torch.zeros(T, N, device=dev); V = torch.zeros(T + 1, N, device=dev); R = torch.zeros(T, N, device=dev); D = torch.zeros(T, N, device=dev)
         with torch.no_grad():
