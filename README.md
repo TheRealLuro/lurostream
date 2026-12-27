@@ -51,6 +51,8 @@ Put the clip in `data/avatar/real/source` as `rebuild.sh` in `workers/face` desc
 
 For OBS, tick **Separate window for OBS**, then capture that window. The **3D model** also has a **Green screen**.
 
+More video of you talking makes the lips better in every outfit. Add the clips the same way and run the script again.
+
 The 3D body is in `data/avatar/live`. `workers/avatar/rebuild.sh` makes it again from `data/avatar/build`.
 To check it without the hub: `cargo run --release --example twin_shot -- ../data <output folder> stills`.
 

@@ -8,7 +8,7 @@
 # url = "https://download.pytorch.org/whl/cu128"
 # explicit = true
 # ///
-"""Draws the owner live: their real video, with a mouth that says what the voice says.
+"""Draws the owner live. Their 3D mesh does the acting: the voice, the mood and the head movement set its 72 face controls. The drawing follows the mesh.
 
 One endless row of pictures, 25 a second. Reads one JSON request per line:
   {"id": 3, "rate": 24000, "pcm": "<16-bit mono, base64>"}   more of what is being said
@@ -18,7 +18,7 @@ One endless row of pictures, 25 a second. Reads one JSON request per line:
   {"look": "grey"}, {"mood": "hype"}, {"shown": 41}           outfit, mood while quiet, and how far the pictures have been shown
 Writes messages of [1 byte kind][4 bytes size][data] to standard output:
   J  a JSON note: {"ready": true, "looks": [...], "size": [w, h]}, {"id": 3, "starts": 57, "turn": 0}: line 3 begins at picture 57, or {"error": ...}
-  P  a picture: [4 bytes number][4 bytes how many stops came before it][RGB]
+  P  a picture: [4 bytes number][4 bytes how many stops came before it][72 numbers of 4 bytes: the mesh's face controls][RGB]
 Usage: uv run --script workers/face/live.py [--rest] <ditto code> <models> <looks dir> <you.npz>
 """
 import base64, json, os, pathlib, queue, struct, sys, threading, time
@@ -29,7 +29,11 @@ os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", str(pathlib.Path(sys.argv[-1]).
 from lib import *
 import fit, soxr
 FPS, HEAR, AHEAD, SPARE = 25, 16000, 5, 25                                                # pictures kept ready while quiet, and while speaking
-MOODS = {"chill": {}, "hype": {"laugh": .35, "surprised": .35}, "laughing": {"laugh": .8}, "annoyed": {"angry": .7}, "sarcastic": {"smirk": .8}, "serious": {"angry": .25}, "shocked": {"surprised": .85}}
+CALM = .55                                                                      # how strongly a mood shows: 1 is as strong as in the owner's posed photos
+MOODS = {"chill": {}, "hype": {"laugh": .2, "surprised": .3}, "laughing": {"laugh": .45}, "annoyed": {"angry": .7}, "sarcastic": {"smirk": .7}, "serious": {"angry": .3}, "shocked": {"surprised": .7}}
+BROWS = ("annoyed", "shocked")                                                            # only these redraw the eyes and brows; the owner's real eyes look more like them
+LIPS = np.array([j*3+k for j in (6, 12, 14, 17, 19, 20) for k in range(3)])                # the drawing's own numbers for the lips
+CRISP, GRAIN = float(os.environ.get("FACE_CRISP", .8)), 7      # the drawn face comes out softer than the camera's picture; this brings the skin back
 lock = threading.Lock(); helpers = ThreadPoolExecutor(4)
 def send(kind, *data):
     with lock:
@@ -43,9 +47,10 @@ def loudness(x, n):
 
 class You:
     def __init__(self, path):
-        z = np.load(path); self.m = {k: z[k] for k in ("mu", "V", "rest", "mid", "lo", "hi")} | {k: tuple(z[f"{k}_{i}"] for i in range(4)) for k in ("speak", "follow", "open")}
+        z = np.load(path); self.m = {k: z[k] for k in ("mu", "V", "rest", "mid", "lo", "hi", "way", "wide_said", "wide_real", "face_mu", "face_W", "face_far", "face_C")} | {k: tuple(z[f"{k}_{i}"] for i in range(4)) for k in ("speak", "follow", "open", "link")} | {k: z[k].astype(int) for k in "IO"}
         self.moods = {}
-        for name, mix in MOODS.items(): self.moods[name] = sum((a*z["mood_"+k] for k, a in mix.items() if "mood_"+k in z), np.zeros(63, np.float32)).astype(np.float32)
+        for name, mix in MOODS.items(): self.moods[name] = sum((a*z["mood_"+k] for k, a in mix.items() if "mood_"+k in z), np.zeros(72, np.float32)).astype(np.float32)*CALM
+        self.talking = {k: fit.talking(self.m, v) for k, v in self.moods.items()}
 
 class Hearing:
     """Turns sound into mouth positions, as the sound comes in."""
@@ -75,7 +80,7 @@ class Hearing:
 
 class Look:
     """One outfit: a video of the owner, or one photo that borrows its head movement from the video."""
-    def __init__(self, folder, name, video=None):
+    def __init__(self, folder, name, you, video=None):
         z = np.load(folder/f"{name}.npz"); self.p = {k: z[k] for k in z.files}; self.file = np.memmap(folder/f"{name}.frames", np.uint8, "r"); self.n = len(z["at"]); self.video = video if self.n == 1 else None
         self.still = self.n == 1; self.soon = {}; self.quiet = {}; rest = folder/f"{name}.rest"      # by mood and picture; the calm ones were drawn beforehand
         if rest.exists():
@@ -85,6 +90,7 @@ class Look:
             for c in self.p["cuts"]: r.append(np.stack([np.convolve(np.pad(v, 4, "edge"), K, "valid") for v in m[s:s+c].T], 1)); s += c
             self.pts = np.concatenate(r).reshape(self.n, -1, 3)
         else: self.pts = self.p["mp"]
+        self.own = self.p["exp"]-fit.use(you.m["link"], self.p["face"]); a, b = self.take() if not self.still else (0, 1); self.own[:, LIPS] = self.own[a:b, LIPS].mean(0)      # what the mesh cannot say about each picture; of the lips only the average, or the old words would show
     def take(self): c = (self.video or self).p["cuts"].astype(int); k = int(c.argmax()); a = int(c[:k].sum()); return a, a+int(c[k])
     def index(self, t):
         """There and back again inside the longest take, so the picture never jumps."""
@@ -104,7 +110,7 @@ class Look:
         if self.still: k = np.zeros((512, 512), np.float32); top = -self.p["M"][0][1, 2]/self.p["M"][0][1, 1]; k[0 if top > -40 else 26:470, 26:486] = 1; return cv2.GaussianBlur(k, (51, 51), 0, borderType=cv2.BORDER_REPLICATE)      # the headset reaches the top of the photo
         q = self.pts[i][:, :2]*512; chin, nose, top = q[152], q[2], q[10]; half = np.linalg.norm(q[234]-q[454])/2; u = (chin-nose)/np.linalg.norm(chin-nose); k = np.zeros((512, 512), np.float32); turn = float(np.degrees(np.arctan2(u[1], u[0]))-90)
         cv2.ellipse(k, ((nose+(chin-nose)*.72).tolist(), (half*1.6, np.linalg.norm(chin-nose)*1.96), turn), 1, -1)
-        if whole: cv2.ellipse(k, (((top+chin)/2).tolist(), (half*1.66, np.linalg.norm(top-chin)*.86), turn), 1, -1)
+        if whole > .02: up = np.zeros_like(k); cv2.ellipse(up, (((top+chin)/2).tolist(), (half*1.66, np.linalg.norm(top-chin)*.86), turn), float(whole), -1); k = np.maximum(k, up)
         s = int(half*.32)//2*2+1; return cv2.GaussianBlur(k, (s, s), 0)
 
 class Painter:
@@ -116,31 +122,39 @@ class Painter:
         self.look_at, self.warp, self.draw, self.join = net(AppearanceFeatureExtractor, "appearance_extractor.pth"), net(WarpingNetwork, "warp_network.pth"), net(SPADEDecoder, "decoder.pth"), net(StitchingNetwork, "stitch_network.pth", False)
         torch.backends.cudnn.benchmark = True
         if os.environ.get("FACE_COMPILE", "1") == "1": self.warp, self.draw = torch.compile(self.warp), torch.compile(self.draw)
-    def face(self, look, t, lips, mood, resting=None):
-        """The 512 picture of the face, still on the graphics card. A face that rests in one mood is only drawn once, then kept."""
+    def plain(self, look, t, lips):
+        """The mesh's face controls for time t with these lips, before any mood. For a photo the eyes and brows move as they do in the video."""
+        i = look.index(t); p = look.p; e = p["face"][0 if look.still else i][None].copy(); I, O = self.you.m["I"], self.you.m["O"]
+        if look.still: e += (look.video.p["face"][i]-look.mean["face"])*.9; e[0, I] = p["face"][0, I]
+        e[0, O] += fit.use(self.you.m["follow"], lips[None])[0]-fit.use(self.you.m["follow"], e[:, I])[0]; e[0, I] = lips; return e[0]
+    def face(self, look, t, face, resting=None, brow=0.):
+        """The mesh's controls drawn as the owner: the 512 picture of the face, still on the graphics card. A face that rests in one mood is only drawn once, then kept."""
         i = look.index(t)
-        if (resting, i) in look.quiet: return look.frame(t)[0], look.p["M"][0 if look.still else i][:2], (look, i, bool(np.abs(mood).sum() > .02)), look.quiet[resting, i]
-        j = 0 if look.still else i; p = look.p; inf = {k: p[k][j:j+1].copy() for k in ("pitch", "yaw", "roll", "t", "exp", "scale", "kp")}; xs = self.tk(inf); e = inf["exp"].copy(); I, O = fit.I, fit.O
-        if look.still:                                                          # head, eyes and brows move as they do in the video
-            v = look.video.p; e += (v["exp"][i]-look.mean["exp"])*.9; e[0, I] = p["exp"][0, I]
-            for k, most in (("pitch", 3), ("yaw", 3), ("roll", 2)): a = self.deg(v[k][i:i+1])-look.mean[k]; inf[k] = self.deg(inf[k])+most*np.tanh(a*.75/most)      # a photo has nothing behind the head, so big turns smear
+        if (resting, i) in look.quiet: return look.frame(t)[0], look.p["M"][0 if look.still else i][:2], (look, i, brow), look.quiet[resting, i]
+        j = 0 if look.still else i; p = look.p; inf = {k: p[k][j:j+1].copy() for k in ("pitch", "yaw", "roll", "t", "exp", "scale", "kp")}; xs = self.tk(inf)
+        if look.still:                                                          # the head moves as it does in the video
+            v = look.video.p
+            for x, (k, most) in enumerate((("pitch", 3), ("yaw", 3), ("roll", 2))): a = v["head"][i:i+1, x]-look.mean["head"][x]; inf[k] = self.deg(inf[k])+most*np.tanh(a*.75/most)      # a photo has nothing behind the head, so big turns smear
             inf["t"] = inf["t"]+.01*np.tanh((v["t"][i:i+1]-look.mean["t"])*.5/.01)
-        e[0, O] += fit.use(self.you.m["follow"], lips[None])[0]-fit.use(self.you.m["follow"], e[:, I])[0]; e[0, I] = lips; e[0] += mood; inf["exp"] = e; xd = self.tk(inf)
+        inf["exp"] = (look.own[j]+fit.use(self.you.m["link"], face[None])).astype(np.float32); xd = self.tk(inf)
         ks, kd = torch.from_numpy(np.concatenate([xs, xd])).float().cuda().split(1); kd = self.join(ks, kd); M = p["M"][j][:2]; fr, small = look.frame(t)
         if not look.still or look.last_feature is None:
             look.last_feature = self.look_at(torch.from_numpy(small).cuda().permute(2, 0, 1)[None].half()/255)
-        g = self.draw(self.warp(look.last_feature, ks.half(), kd.half()).clone())[0]; return fr, M, (look, i, bool(np.abs(mood).sum() > .02)), (g.clamp(0, 1)*255).byte().permute(1, 2, 0)
+        g = self.draw(self.warp(look.last_feature, ks.half(), kd.half()).clone())[0]; g = g+(CRISP if look.still else CRISP/4)*(g-torch.nn.functional.avg_pool2d(g[None], 3, 1, 1, count_include_pad=False)[0]); return fr, M, (look, i, brow), (g.clamp(0, 1)*255).byte().permute(1, 2, 0)
 def small(g): return cv2.imencode(".jpg", g, [cv2.IMWRITE_JPEG_QUALITY, 96, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])[1].ravel()
-def paste(fr, M, k, g, width):
+def paste(fr, M, k, g, width, grain=1.):
+    """Puts the drawn face into the picture, with the real picture's fine skin grain on top, which is too small for the drawing to hold."""
     h, w = fr.shape[:2]; mw = cv2.warpAffine(k, M, (w, h)); ys, xs = np.flatnonzero(mw[::8, ::8].any(1)), np.flatnonzero(mw[::8, ::8].any(0)); y0, y1, x0, x1 = max(ys[0]*8-8, 0), min(ys[-1]*8+16, h), max(xs[0]*8-8, 0), min(xs[-1]*8+16, w)
-    M = M.copy(); M[:, 2] -= (x0, y0); gw = cv2.warpAffine(g, M, (int(x1-x0), int(y1-y0)), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); q = cv2.merge([mw[y0:y1, x0:x1]]*3); r = fr.copy(); r[y0:y1, x0:x1] = cv2.blendLinear(gw, fr[y0:y1, x0:x1].copy(), q[..., 0], 1-q[..., 0])
+    M = M.copy(); M[:, 2] -= (x0, y0); gw = cv2.warpAffine(g, M, (int(x1-x0), int(y1-y0)), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); real = fr[y0:y1, x0:x1].copy(); q = mw[y0:y1, x0:x1].copy(); r = fr.copy()
+    if grain: s = real.shape[1::-1]; fine = cv2.subtract(real, cv2.resize(cv2.resize(real, (s[0]*10//19, s[1]*10//19), interpolation=cv2.INTER_AREA), s, interpolation=cv2.INTER_LINEAR), dtype=cv2.CV_16S); gw = cv2.add(gw, cv2.max(cv2.min(fine, (GRAIN,)*4), (-GRAIN,)*4), dtype=cv2.CV_8U)      # only the grain: an edge of the real mouth must not show through
+    r[y0:y1, x0:x1] = cv2.blendLinear(gw, real, q, 1-q)
     return r if width == w else cv2.resize(r, (width, width*h//w), interpolation=cv2.INTER_AREA)
 
 def load(models, looks, you):
-    you = You(you); looks = pathlib.Path(looks); L = {"grey": Look(looks, "grey")}
+    you = You(you); looks = pathlib.Path(looks); L = {"grey": Look(looks, "grey", you)}
     for f in sorted(looks.glob("*.npz")):
-        if f.stem != "grey": L[f.stem] = Look(looks, f.stem, L["grey"])
-    P = Painter(models, you); v = L["grey"].p; a, b = L["grey"].take(); mean = {k: P.deg(v[k][a:b]).mean() for k in ("pitch", "yaw", "roll")} | {k: v[k][a:b].mean(0) for k in ("exp", "t")}
+        if f.stem != "grey": L[f.stem] = Look(looks, f.stem, you, L["grey"])
+    P = Painter(models, you); v = L["grey"].p; a, b = L["grey"].take(); mean = {k: v[k][a:b].mean(0) for k in ("face", "head", "t")}
     for k in L.values(): k.last_feature, k.mean = None, mean
     return you, L, P, Hearing(models, you)
 
@@ -152,7 +166,7 @@ def rest(repo, models, folder, you):
     for name, look in looks.items():
         a, b = look.take(); o, run = [], 0
         with torch.inference_mode(), open(folder/f"{name}.rest", "wb") as f:
-            for i, q in enumerate(helpers.map(small, (P.face(look, i, you.m["rest"], np.zeros(63, np.float32))[3].cpu().numpy() for i in range(b-a)))): f.write(q.tobytes()); o.append((a+i, run, len(q))); run += len(q)
+            for i, q in enumerate(helpers.map(small, (P.face(look, i, P.plain(look, i, you.m["rest"]))[3].cpu().numpy() for i in range(b-a)))): f.write(q.tobytes()); o.append((a+i, run, len(q))); run += len(q)
         np.save(folder/f"{name}.rest.npy", np.array(o)); print(name, len(o), "resting pictures,", round(run/1e6), "MB", file=sys.stderr, flush=True)
 
 def main(repo, models, looks, you, width=1920):
@@ -167,16 +181,16 @@ def main(repo, models, looks, you, width=1920):
         todo.put(None)
     def finish():                                                                # the slow copying happens beside the drawing
         while (d := drawn.get()) is not None:
-            turn, n, fr, M, k, g, done, resting = d
+            turn, n, fr, M, k, g, done, resting, face = d
             if done:
                 done.synchronize(); g = g.numpy()
                 if resting: k[0].quiet[resting, k[1]] = small(g)
             else: g = cv2.imdecode(g, cv2.IMREAD_COLOR)
-            if turn == wanted["stop"]: send(b"P", struct.pack("<II", n, turn), paste(fr, M, k[0].shape(*k[1:]), g, width).tobytes())
-    look, mood, now, target = looks["grey"], np.zeros(63, np.float32), you.m["rest"].copy(), "chill"; n = t = 0; shown = -1; lines = []; speaking = None; turn = 0; base, quiet = target, 99
+            if turn == wanted["stop"]: send(b"P", struct.pack("<II", n, turn), face.astype("<f4").tobytes(), paste(fr, M, k[0].shape(*k[1:]), g, width, not k[0].still).tobytes())
+    look, mood, now, target = looks["grey"], np.zeros(72, np.float32), you.m["rest"].copy(), "chill"; n = t = 0; shown = -1; lines = []; speaking = None; turn = 0; base, quiet = target, 99; ease, brow = 1., 0.
     with torch.inference_mode():
-        for i in range(4): P.face(look, i, now, mood)
-        for k in looks.values(): P.face(k, 0, now, mood)
+        for i in range(4): P.face(look, i, P.plain(look, i, now))
+        for k in looks.values(): P.face(k, 0, P.plain(k, 0, now))
         threading.Thread(target=listen, daemon=True).start(); threading.Thread(target=finish, daemon=True).start(); note(ready=True, looks=list(looks), size=[width, width*9//16])
         while True:
             try: m = todo.get(timeout=.004 if speaking or n-shown <= AHEAD else .02)
@@ -207,11 +221,13 @@ def main(repo, models, looks, you, width=1920):
                 if y is not None: speaking["lips"].insert(0, y)
                 continue
             quiet = 0 if y is not None else quiet+1; target = base if quiet == 45 else target
-            now = y if y is not None else now+(you.m["rest"]-now)*.35; mood = mood+(you.moods[target]-mood)*.12; resting = target if y is None and np.abs(now-you.m["rest"]).max() < 3e-4 and np.abs(mood-you.moods[target]).max() < 3e-4 else None
-            fr, M, k, g = P.face(look, t, now, mood, resting); done = None
+            now = y if y is not None else now+(you.m["rest"]-now)*.35; mood = mood+((you.moods if quiet > 12 else you.talking)[target]-mood)*.12
+            brow += ((target in BROWS)-brow)*.12; plain = P.plain(look, t, now); fits = fit.room(you.m, plain, mood); ease += (fits-ease)*(.6 if fits < ease else .1)          # a wide open mouth leaves less room for the mood
+            resting = target if y is None and np.abs(now-you.m["rest"]).max() < 3e-4 and np.abs(mood-you.moods[target]).max() < 3e-4 and (target == "chill" or abs(fits-ease) < .02) and abs(brow-(target in BROWS)) < .02 else None
+            face = plain+mood*ease; fr, M, k, g = P.face(look, t, face, resting, brow); done = None
             if torch.is_tensor(g): g = g.to("cpu", non_blocking=True); done = torch.cuda.Event(); done.record()
             while True:
-                try: drawn.put((turn, n, fr, M, k, g, done, resting), timeout=.1); break
+                try: drawn.put((turn, n, fr, M, k, g, done, resting, face), timeout=.1); break
                 except queue.Full: continue
             n += 1; t += 1
 if __name__ == "__main__":

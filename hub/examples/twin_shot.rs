@@ -1,5 +1,6 @@
 //! Draws the avatar without the hub, for pictures, videos and speed checks.
 //! twin_shot <data folder> <out folder> stills
+//! twin_shot <data folder> <out folder> look <mood> <pose> <distance> <around> ...   (close stills, as many as wanted)
 //! twin_shot <data folder> <out folder> hub       (the whole window; use a copy of the data folder)
 //! twin_shot <data folder> <out folder> talk <line or .wav> ...  (starts the real voice and Luro, without sound)
 //! twin_shot <data folder> <out folder> say <voice.wav> <mood> <outfit>
@@ -36,6 +37,14 @@ impl eframe::App for App {
                     unsafe { gl.finish() };
                 }
                 println!("{}x{}: {:.2} ms a frame", size[0], size[1], start.elapsed().as_secs_f32() * 1000.0 / 240.0);
+            }
+        } else if self.0[2] == "look" {
+            for (i, q) in self.0[3..].as_chunks::<4>().0.iter().enumerate() {
+                p.gesture(&q[1], 99.0);
+                p.mood = q[0].clone();
+                let f = (0..150).map(|_| p.step(&a, 1.0 / 60.0, None)).last().unwrap();
+                stage.draw(&gl, &a, &f, "greytshirt", &Shot { far: q[2].parse().unwrap(), around: q[3].parse().unwrap(), ..Default::default() }, [1600, 1000]).unwrap();
+                stage.pixels(&gl).unwrap().save(out.join(format!("look{i}.png"))).unwrap();
             }
         } else {
             let mut wav = hound::WavReader::open(&self.0[3]).unwrap();

@@ -6,57 +6,104 @@ use std::path::{Path, PathBuf};
 
 type Gl = glow::Context;
 const SHADOW: i32 = 2048;
-/// Layers of hair. More looks denser and costs more.
-const LAYERS: i32 = 14;
+const SAMPLES: i32 = 8;
+/// Bytes for each hair in the avatar file.
+const STRAND: i32 = 48;
+/// Points along one hair, two for each side.
+const HAIR_POINTS: i32 = 8;
 
 const VERTEX: &str = r#"#version 330 core
 layout(location=0) in vec3 at; layout(location=1) in vec3 facing; layout(location=2) in vec2 uv_in; layout(location=3) in uvec4 b0; layout(location=4) in uvec4 b1;
-layout(location=5) in vec4 w0; layout(location=6) in vec4 w1; layout(location=7) in vec4 tint_in; layout(location=8) in vec2 kind_in; layout(location=9) in vec3 still;
-uniform vec4 bones[381]; uniform mat4 view; uniform mat4 lamp; uniform float shell; uniform float layers;
-out vec3 P; out vec3 N; out vec2 uv; out vec4 tint; out vec2 kind; out vec4 L; out vec3 S;
+layout(location=5) in vec4 w0; layout(location=6) in vec4 w1; layout(location=7) in vec4 tint_in; layout(location=8) in vec2 kind_in; layout(location=9) in vec4 open_in;
+uniform vec4 bones[381]; uniform mat4 view; uniform mat4 lamp;
+out vec3 P; out vec3 N; out vec2 uv; out vec4 tint; out vec2 kind; out vec4 L; out float open;
 void main() {
   vec4 r0 = vec4(0), r1 = vec4(0), r2 = vec4(0);
   for (int i = 0; i < 4; i++) {
     int a = int(b0[i]) * 3, b = int(b1[i]) * 3;
     r0 += w0[i] * bones[a] + w1[i] * bones[b]; r1 += w0[i] * bones[a + 1] + w1[i] * bones[b + 1]; r2 += w0[i] * bones[a + 2] + w1[i] * bones[b + 2];
   }
-  vec3 p = at;
-  if (shell >= 0.0) { float k = shell / layers; p += facing * (kind_in.y * (shell + .3) / layers + .02 * step(.02, kind_in.y)) + vec3(0, 0, .35) * kind_in.y * k * k; }
-  vec4 q = vec4(p, 1); P = vec3(dot(r0, q), dot(r1, q), dot(r2, q)); N = vec3(dot(r0.xyz, facing), dot(r1.xyz, facing), dot(r2.xyz, facing));
-  uv = uv_in; tint = tint_in; kind = kind_in; S = still; L = lamp * vec4(P + normalize(N) * .25, 1); gl_Position = view * vec4(P, 1);
+  vec4 q = vec4(at, 1); P = vec3(dot(r0, q), dot(r1, q), dot(r2, q)); N = vec3(dot(r0.xyz, facing), dot(r1.xyz, facing), dot(r2.xyz, facing));
+  uv = uv_in; tint = tint_in; kind = kind_in; open = open_in.x; L = lamp * vec4(P + normalize(N) * .22, 1); gl_Position = view * vec4(P, 1);
 }"#;
 
-const FRAGMENT: &str = r#"#version 330 core
-in vec3 P; in vec3 N; in vec2 uv; in vec4 tint; in vec2 kind; in vec4 L; in vec3 S;
-uniform sampler2D skin; uniform sampler2D cloth; uniform sampler2DShadow shade; uniform vec3 eye; uniform vec3 collar; uniform float shell; uniform float layers; uniform float lights; uniform float clay;
-out vec4 color;
-vec3 hash(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-float strand(vec3 p) { vec3 c = floor(p), f = p - c; float d = 9.; for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) { vec3 g = vec3(x, y, z); vec3 r = g + hash(c + g + 200.) - f; d = min(d, dot(r, r)); } return sqrt(d); }
-float lit() { vec3 q = L.xyz / L.w * .5 + .5; float s = 0.; for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) s += texture(shade, vec3(q.xy + vec2(x, y) * 1.4 / 2048., q.z - .0012)); return s / 9.; }
-float shine(vec3 n, vec3 v, vec3 l, float rough) { vec3 h = normalize(v + l); float a = rough * rough, nh = max(dot(n, h), 0.), nv = max(dot(n, v), .05), nl = max(dot(n, l), 0.), d = nh * nh * (a * a - 1.) + 1.; float k = a * .5; return a * a / (3.1416 * d * d) * nl / (4. * (nv * (1. - k) + k) * (nl * (1. - k) + k)); }
+/// One hair: rooted in a triangle of the skin, read from the points the face has already moved.
+const STRAND_V: &str = r#"#version 330 core
+layout(location=0) in uvec3 root; layout(location=1) in vec3 shape; layout(location=2) in vec3 lean; layout(location=3) in vec3 extra;
+uniform usamplerBuffer body; uniform int stride; uniform vec4 bones[381]; uniform mat4 view; uniform mat4 lamp; uniform vec3 eye; uniform float dot_size;
+out vec3 P; out vec3 T; out vec3 N; out vec4 L; out float along; flat out float luck; flat out vec2 uv; flat out float beard;
+uint word(int i) { return texelFetch(body, i).r; }
+vec3 three(int i) { return uintBitsToFloat(uvec3(word(i), word(i + 1), word(i + 2))); }
 void main() {
-  vec3 n = normalize(N); if (!gl_FrontFacing) n = -n; vec3 v = normalize(eye - P); vec3 base; float rough = tint.a, fresnel = .03, fuzz = 0., a = 1.; vec3 wrap = vec3(0.);
-  if (shell >= 0.) {
-    float k = shell / (layers - 1.), r = .62 - .38 * k; r *= mix(.55, 1., clamp((kind.y - .1) / .18, 0., 1.)); if (kind.y < .03 + .04 * k) discard;
-    float d = strand(S * 5.2), w = fwidth(d) + .02; a = 1. - smoothstep(r - w, r + w, d); if (a < .03) discard;
-    base = vec3(.225, .138, .074) * (.45 + .75 * k); rough = .7; wrap = vec3(.25); fresnel = .02;
-  } else if (kind.x < .5) { base = pow(texture(skin, uv).rgb, vec3(2.2)); wrap = vec3(.38, .17, .11); }
-  else if (kind.x < 1.5) { base = pow(texture(cloth, uv).rgb, vec3(2.2)); wrap = vec3(.12); fuzz = .22; fresnel = .006; }
-  else if (tint.r > .99) { base = pow(collar, vec3(2.2)); wrap = vec3(.12); fuzz = .15; fresnel = .006; }
-  else { base = pow(tint.rgb, vec3(2.2)); if (tint.r > .7 && tint.g < .3) { fresnel = .22; } }
-  if (clay > .5) { base = vec3(.42, .45, .49) * (kind.x > .5 ? .55 : 1.); if (kind.x > 1.5 && tint.r < .5) base = vec3(.06); wrap = vec3(.1); }
-  float s = lit(); vec3 sum = vec3(0);
-  vec3 dir[4] = vec3[4](normalize(vec3(-.62, .62, .95)), normalize(vec3(.9, .25, .8)), normalize(vec3(.35, .8, -.85)), normalize(vec3(-.85, .3, -.6)));
-  vec3 lamp[4] = vec3[4](vec3(1.75, 1.68, 1.58), vec3(.62, .66, .74), vec3(1.25, 1.25, 1.3), vec3(.75, .33, .28));
-  for (int i = 0; i < 4; i++) {
-    float nl = dot(n, dir[i]); vec3 soft = max((vec3(nl) + wrap) / (1. + wrap), 0.); float cast = i == 0 ? s : 1.;
-    sum += lamp[i] * lights * (base * soft * mix(vec3(cast), vec3(1.), wrap * .35) / 1.55 + vec3(fresnel) * shine(n, v, dir[i], max(rough, .12)) * 5. * cast);
-  }
-  float up = n.y * .5 + .5; sum += base * mix(vec3(.16, .15, .16), vec3(.42, .43, .46), up) * mix(.72, 1., s) * lights; sum += base * fuzz * pow(1. - max(dot(n, v), 0.), 3.) * 1.6 * lights;
-  sum = sum / (1. + max(sum - .72, 0.) * .55); color = vec4(pow(sum, vec3(1. / 2.2)), a);
+  ivec3 r = ivec3(root) * stride; vec3 w = vec3(1. - shape.x - shape.y, shape.xy);
+  vec3 p = w.x * three(r.x) + w.y * three(r.y) + w.z * three(r.z), n = normalize(w.x * three(r.x + 3) + w.y * three(r.y + 3) + w.z * three(r.z + 3));
+  vec4 r0 = vec4(0), r1 = vec4(0), r2 = vec4(0);
+  for (int k = 0; k < 2; k++) { uint b = word(r.x + 8 + k), v = word(r.x + 10 + k); for (int i = 0; i < 4; i++) { int a = int((b >> (8 * i)) & 255u) * 3; float g = float((v >> (8 * i)) & 255u) / 255.; r0 += g * bones[a]; r1 += g * bones[a + 1]; r2 += g * bones[a + 2]; } }
+  float t = float(gl_VertexID / 2) / 3., side = float(gl_VertexID & 1) * 2. - 1.; vec3 from = normalize(n + lean), q = p + shape.z * (from * t + (lean - from) * t * t * .5), d = from + (lean - from) * t;
+  vec4 h = vec4(q, 1); P = vec3(dot(r0, h), dot(r1, h), dot(r2, h)); T = normalize(vec3(dot(r0.xyz, d), dot(r1.xyz, d), dot(r2.xyz, d))); N = normalize(vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n)));
+  beard = step(1.5, extra.x); luck = fract(extra.x); vec3 v = eye - P; float px = length(v) * dot_size; float thick = mix(.021, .017, beard) * (1. - .7 * t);
+  P += normalize(cross(T, v)) * side * .5 * max(thick, .42 * px); along = t; uv = extra.yz; L = lamp * vec4(P + N * .3, 1); gl_Position = view * vec4(P, 1);
 }"#;
 
-const DEPTH: &str = "#version 330 core\nin vec2 kind; uniform float shell; void main() { if (shell >= 0. && kind.y < .1) discard; }";
+/// The room: one big soft lamp in front, the screen on the other side, two coloured lights behind.
+const LIGHT: &str = r#"#version 330 core
+uniform sampler2DShadow shade; uniform vec3 eye; uniform float lights;
+const vec3 dir[4] = vec3[4](vec3(-.538, .478, .694), vec3(.743, .131, .656), vec3(.651, .390, -.651), vec3(-.755, .330, -.566));
+const vec3 lamp_[4] = vec3[4](vec3(2.05, 1.97, 1.88), vec3(.44, .47, .56), vec3(.95, .62, 1.35), vec3(.40, .62, 1.10));
+const vec2 disc[16] = vec2[16](vec2(-.94, -.40), vec2(.95, -.77), vec2(-.09, -.93), vec2(.34, .29), vec2(-.92, .46), vec2(-.82, -.88), vec2(-.38, .28), vec2(.97, .76), vec2(.44, -.98), vec2(.54, -.47), vec2(-.26, -.42), vec2(.79, .19), vec2(-.24, .997), vec2(-.81, .91), vec2(.20, .79), vec2(.14, -.14));
+float luck_(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+float lit(vec4 L) { vec3 q = L.xyz / L.w * .5 + .5; float a = luck_(gl_FragCoord.xy) * 6.2832, c = cos(a), z = sin(a), s = 0.; mat2 turn = mat2(c, z, -z, c); for (int i = 0; i < 16; i++) s += texture(shade, vec3(q.xy + turn * disc[i] * 4.2 / 2048., q.z - .0011)); return s / 16.; }
+float shine(vec3 n, vec3 v, vec3 l, float rough) { vec3 h = normalize(v + l); float a = rough * rough, nh = max(dot(n, h), 0.), nv = max(dot(n, v), .05), nl = max(dot(n, l), 0.), d = nh * nh * (a * a - 1.) + 1.; float k = a * .5; return a * a / (3.1416 * d * d) * nl / (4. * (nv * (1. - k) + k) * (nl * (1. - k) + k)); }
+vec3 around(vec3 r, float rough) { float w = mix(.05, .6, rough); vec2 a = r.xy / max(r.z, .2); float box = smoothstep(.55 + w, .55 - w, abs(a.x + .78)) * smoothstep(.6 + w, .6 - w, abs(a.y - .72)) * step(0., r.z), screen = smoothstep(.45 + w, .45 - w, abs(a.x - .95)) * smoothstep(.32 + w, .32 - w, abs(a.y - .1)) * step(0., r.z); return vec3(.05, .05, .06) * (1. + r.y) + box * vec3(2.6, 2.45, 2.3) + screen * vec3(.5, .6, .9); }
+vec3 film(vec3 x) { x *= .82; return pow(clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.), vec3(1. / 2.2)); }
+"#;
+
+const FRAGMENT: &str = r#"
+in vec3 P; in vec3 N; in vec2 uv; in vec4 tint; in vec2 kind; in vec4 L; in float open;
+uniform sampler2D skin; uniform sampler2D cloth; uniform sampler2D relief; uniform vec3 collar; uniform float clay;
+out vec4 color;
+vec3 bump(vec3 n, sampler2D map, float deep) {
+  vec2 dx = dFdx(uv), dy = dFdy(uv); float h = texture(map, uv).r; vec3 px = dFdx(P), py = dFdy(P); vec3 a = cross(py, n), b = cross(n, px); float det = dot(px, a);
+  vec3 g = sign(det) * ((texture(map, uv + dx).r - h) * a + (texture(map, uv + dy).r - h) * b) * deep; return normalize(abs(det) * n - g);
+}
+void main() {
+  vec3 n = normalize(N); if (!gl_FrontFacing) n = -n; vec3 v = normalize(eye - P), smooth_ = n, base; float rough = tint.a, fresnel = .04, fuzz = 0., is_skin = 0., wet = 0., dent = 1.; vec3 soak = vec3(0.);
+  if (kind.x < .5) {
+    base = pow(texture(skin, uv, -.6).rgb, vec3(2.2)); vec3 r = texture(relief, uv, -.4).rgb; float wide = textureLod(relief, uv, 5.).r; wet = r.b; rough = r.g; dent = clamp(1. + (r.r - wide) * 1.5, .55, 1.12);
+    n = bump(n, relief, .045); fresnel = .026; is_skin = 1. - wet; soak = vec3(.30, .15, .10) * is_skin;
+  } else if (kind.x < 1.5) { base = pow(texture(cloth, uv).rgb, vec3(2.2)); n = bump(n, cloth, .10); fuzz = .30; fresnel = .02; rough = .95; }
+  else if (tint.r > .99) { base = pow(collar, vec3(2.2)); fuzz = .22; fresnel = .02; }
+  else base = pow(tint.rgb, vec3(2.2));
+  if (clay > .5) { base = vec3(.42, .45, .49) * (kind.x > .5 ? .55 : 1.); if (kind.x > 1.5 && tint.r < .5) base = vec3(.06); is_skin = 0.; wet = 0.; soak = vec3(.05); n = smooth_; dent = 1.; rough = .6; }
+  float s = lit(L), ao = open * open * .35 + open * .65; vec3 cast = mix(vec3(s), vec3(mix(s, sqrt(s), .45), s, s), is_skin), sum = vec3(0), gloss = vec3(0);
+  vec3 nr = normalize(mix(n, smooth_, .75)), ng = normalize(mix(n, smooth_, .35));
+  for (int i = 0; i < 4; i++) {
+    vec3 nl = is_skin > .5 ? vec3(dot(nr, dir[i]), dot(ng, dir[i]), dot(n, dir[i])) : vec3(dot(n, dir[i])); vec3 soft = max((nl + soak) / (1. + soak), 0.); soft = i == 0 ? soft * cast : soft * mix(ao, 1., .3);
+    sum += lamp_[i] * lights * base * soft / 1.6;
+    float edge = fresnel + (1. - fresnel) * pow(1. - max(dot(v, normalize(v + dir[i])), 0.), 5.); float lobe = is_skin > .5 ? mix(shine(n, v, dir[i], rough), shine(ng, v, dir[i], rough * 1.55), .55) : shine(n, v, dir[i], max(rough, .14)); gloss += lamp_[i] * lights * edge * lobe * (i == 0 ? s : ao) * 1.5;
+  }
+  float up = n.y * .5 + .5; vec3 room = mix(vec3(.11, .10, .12), vec3(.30, .31, .34), up); vec3 bounce = mix(vec3(ao), pow(vec3(ao), vec3(.7, 1., 1.1)), is_skin); sum += base * room * bounce * lights; sum += base * fuzz * pow(1. - max(dot(n, v), 0.), 2.5) * 1.3 * ao * lights;
+  if (rough < .5 || wet > .3) { vec3 m = wet > .3 ? smooth_ : n; float f = .04 + .96 * pow(1. - max(dot(m, v), 0.), 5.); gloss += around(reflect(-v, m), rough) * f * ao * (wet > .3 ? .8 : 1.) * lights; }
+  color = vec4(film(sum * dent + gloss * mix(1., dent * dent, is_skin)), 1);
+}"#;
+
+const STRAND_F: &str = r#"
+in vec3 P; in vec3 T; in vec3 N; in vec4 L; in float along; flat in float luck; flat in vec2 uv; flat in float beard;
+uniform sampler2D skin; uniform float clay; out vec4 color;
+void main() {
+  vec3 t = normalize(T), n = normalize(N), v = normalize(eye - P); vec3 root = pow(textureLod(skin, uv, 5.).rgb, vec3(2.2)), base = beard > .5 ? mix(root * .75, vec3(.205, .108, .052), .62) : mix(root, vec3(.115, .072, .042), .66);
+  base *= .55 + .95 * luck * luck; if (clay > .5) base = vec3(.2); float s = lit(L), deep = mix(beard > .5 ? .62 : .30, 1., smoothstep(0., .8, along)); vec3 sum = vec3(0);
+  for (int i = 0; i < 4; i++) {
+    float tl = dot(t, dir[i]), kaj = sqrt(max(1. - tl * tl, 0.)), nl = clamp((dot(n, dir[i]) + .35) / 1.35, 0., 1.), c = i == 0 ? s : 1.; vec3 h = normalize(v + dir[i]); float th = dot(t, h) - .06 + .1 * (luck - .5), sh = pow(max(1. - th * th, 0.), 60.), sh2 = pow(max(1. - pow(dot(t, h) + .1, 2.), 0.), 14.);
+    sum += lamp_[i] * lights * c * nl * (base * kaj * .85 + (vec3(.022) * sh + base * sh2 * .25));
+  }
+  sum += base * mix(vec3(.10), vec3(.30, .31, .34), n.y * .5 + .5) * lights; color = vec4(film(sum * deep), 1);
+}"#;
+
+/// Soft coloured glow behind, far out of focus.
+const BACK_F: &str = "#version 330 core\nin vec2 uv; uniform vec3 back; uniform float wide; out vec4 color; float glow(vec2 c, float r) { vec2 d = (uv - c) * vec2(wide, 1.); return exp(-dot(d, d) / (r * r)); } float luck(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }\nvoid main() { vec3 c = back * back * .55; c += vec3(.16, .045, .24) * glow(vec2(.92, .78), .55) + vec3(.02, .07, .15) * glow(vec2(.06, .62), .6) + vec3(.05, .035, .03) * glow(vec2(.3, .1), .5); c *= 1. - .35 * dot(uv - .5, uv - .5); color = vec4(pow(c, vec3(1. / 2.2)) + (luck(gl_FragCoord.xy) - .5) / 200., 1); }";
+
+const DEPTH: &str = "#version 330 core\nvoid main() {}";
 const FLAT_V: &str = "#version 330 core\nout vec2 uv; void main() { uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(uv * 2. - 1., 0, 1); }";
 const FLAT_F: &str = "#version 330 core\nin vec2 uv; uniform sampler2D image; out vec4 color; void main() { color = vec4(texture(image, uv).rgb, 1); }";
 
@@ -75,7 +122,7 @@ pub struct Shot {
 
 impl Default for Shot {
     fn default() -> Self {
-        Self { far: 86.0, around: 0.0, back: [0.17, 0.185, 0.21], light: 1.0, clay: false }
+        Self { far: 68.0, around: 0.0, back: [0.17, 0.185, 0.21], light: 1.0, clay: false }
     }
 }
 
@@ -91,6 +138,11 @@ pub struct Stage {
     body: glow::Program,
     depth: glow::Program,
     flat: glow::Program,
+    strand: glow::Program,
+    behind: glow::Program,
+    hairs: (glow::VertexArray, i32),
+    body_points: glow::Texture,
+    relief: glow::Texture,
     array: glow::VertexArray,
     empty: glow::VertexArray,
     moving: glow::Buffer,
@@ -99,8 +151,7 @@ pub struct Stage {
     shadow: (glow::Framebuffer, glow::Texture),
     target: Option<Target>,
     points: Vec<u8>,
-    solid: (i32, i32),
-    hair: (i32, i32),
+    solid: Vec<(i32, i32)>,
 }
 
 fn program(gl: &Gl, vertex: &str, fragment: &str) -> Result<glow::Program> {
@@ -130,6 +181,7 @@ fn picture(gl: &Gl, file: &Path) -> Result<glow::Texture> {
         gl.generate_mipmap(glow::TEXTURE_2D);
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR_MIPMAP_LINEAR as i32);
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+        gl.tex_parameter_f32(glow::TEXTURE_2D, glow::TEXTURE_MAX_ANISOTROPY_EXT, 8.0);
         gl.bind_texture(glow::TEXTURE_2D, None);
         Ok(t)
     }
@@ -171,14 +223,30 @@ impl Stage {
             gl.vertex_attrib_pointer_f32(6, 4, glow::UNSIGNED_BYTE, true, stride, 44);
             gl.vertex_attrib_pointer_f32(7, 4, glow::UNSIGNED_BYTE, true, stride, 48);
             gl.vertex_attrib_pointer_f32(8, 2, glow::FLOAT, false, stride, 52);
-            gl.vertex_attrib_pointer_f32(9, 3, glow::FLOAT, false, stride, 0);
+            gl.vertex_attrib_pointer_f32(9, 4, glow::UNSIGNED_BYTE, true, stride, 60);
             for i in 0..10 {
                 gl.enable_vertex_attrib_array(i);
             }
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(index));
             let raw: Vec<u8> = avatar.index.iter().flat_map(|i| i.to_le_bytes()).collect();
             gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, &raw, glow::STATIC_DRAW);
+            let (hairs, roots) = (gl.create_vertex_array().map_err(|e| anyhow!(e))?, make()?);
+            gl.bind_vertex_array(Some(hairs));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(roots));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &avatar.strands, glow::STATIC_DRAW);
+            gl.vertex_attrib_pointer_i32(0, 3, glow::UNSIGNED_INT, STRAND, 0);
+            for i in 1..4 {
+                gl.vertex_attrib_pointer_f32(i, 3, glow::FLOAT, false, STRAND, i as i32 * 12);
+            }
+            for i in 0..4 {
+                gl.enable_vertex_attrib_array(i);
+                gl.vertex_attrib_divisor(i, 1);
+            }
             gl.bind_vertex_array(None);
+            let body_points = gl.create_texture().map_err(|e| anyhow!(e))?;
+            gl.bind_texture(glow::TEXTURE_BUFFER, Some(body_points));
+            gl.tex_buffer(glow::TEXTURE_BUFFER, glow::R32UI, Some(moving));
+            gl.bind_texture(glow::TEXTURE_BUFFER, None);
             let map = gl.create_texture().map_err(|e| anyhow!(e))?;
             gl.bind_texture(glow::TEXTURE_2D, Some(map));
             gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::DEPTH_COMPONENT24 as i32, SHADOW, SHADOW, 0, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT, glow::PixelUnpackData::Slice(None));
@@ -191,9 +259,13 @@ impl Stage {
             gl.draw_buffer(glow::NONE);
             gl.read_buffer(glow::NONE);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            let hair = avatar.parts.iter().find(|p| p.name == "hair").context("The avatar has no hair")?;
             Ok(Self {
-                body: program(gl, VERTEX, FRAGMENT)?,
+                body: program(gl, VERTEX, &[LIGHT, FRAGMENT].concat())?,
+                strand: program(gl, STRAND_V, &[LIGHT, STRAND_F].concat())?,
+                behind: program(gl, FLAT_V, BACK_F)?,
+                hairs: (hairs, avatar.strands.len() as i32 / STRAND),
+                body_points,
+                relief: picture(gl, &dir.join("relief.jpg"))?,
                 depth: program(gl, VERTEX, DEPTH)?,
                 flat: program(gl, FLAT_V, FLAT_F)?,
                 array,
@@ -204,8 +276,8 @@ impl Stage {
                 shadow: (dark, map),
                 target: None,
                 points: avatar.points.clone(),
-                solid: (avatar.index.len() as i32, 0),
-                hair: (hair.count, hair.first * 4),
+                // The old layer of scalp is still in the file but is not drawn: single hairs took its place.
+                solid: avatar.parts.iter().filter(|p| p.name != "hair").map(|p| (p.count, p.first * 4)).collect(),
             })
         }
     }
@@ -229,7 +301,7 @@ impl Stage {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(many));
             for (b, format, place) in [(buffers[0], glow::RGBA8, glow::COLOR_ATTACHMENT0), (buffers[1], glow::DEPTH_COMPONENT24, glow::DEPTH_ATTACHMENT)] {
                 gl.bind_renderbuffer(glow::RENDERBUFFER, Some(b));
-                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, 4, format, size[0], size[1]);
+                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, SAMPLES, format, size[0], size[1]);
                 gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, place, glow::RENDERBUFFER, Some(b));
             }
             gl.bind_texture(glow::TEXTURE_2D, Some(image));
@@ -282,38 +354,51 @@ impl Stage {
                 gl.uniform_4_f32_slice(gl.get_uniform_location(p, "bones").as_ref(), &bones);
                 gl.uniform_matrix_4_f32_slice(gl.get_uniform_location(p, "view").as_ref(), false, view);
                 gl.uniform_matrix_4_f32_slice(gl.get_uniform_location(p, "lamp").as_ref(), false, &lamp);
-                set(p, "layers", LAYERS as f32);
-                set(p, "shell", -1.0);
             };
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.shadow.0));
             gl.viewport(0, 0, SHADOW, SHADOW);
             gl.clear(glow::DEPTH_BUFFER_BIT);
             common(self.depth, &lamp);
-            gl.draw_elements(glow::TRIANGLES, self.solid.0, glow::UNSIGNED_INT, self.solid.1);
+            for (count, first) in &self.solid {
+                gl.draw_elements(glow::TRIANGLES, *count, glow::UNSIGNED_INT, *first);
+            }
 
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(t.many));
             gl.viewport(0, 0, t.size[0], t.size[1]);
-            gl.clear_color(shot.back[0], shot.back[1], shot.back[2], 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            common(self.body, &view);
-            for (i, (name, tex)) in [("skin", self.skin), ("cloth", *cloth), ("shade", self.shadow.1)].into_iter().enumerate() {
+            gl.depth_mask(false);
+            gl.use_program(Some(self.behind));
+            gl.uniform_3_f32_slice(gl.get_uniform_location(self.behind, "back").as_ref(), &shot.back);
+            set(self.behind, "wide", t.size[0] as f32 / t.size[1] as f32);
+            gl.bind_vertex_array(Some(self.empty));
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            gl.depth_mask(true);
+            for (i, (kind, tex)) in [(glow::TEXTURE_2D, self.skin), (glow::TEXTURE_2D, *cloth), (glow::TEXTURE_2D, self.shadow.1), (glow::TEXTURE_2D, self.relief), (glow::TEXTURE_BUFFER, self.body_points)].into_iter().enumerate() {
                 gl.active_texture(glow::TEXTURE0 + i as u32);
-                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                gl.bind_texture(kind, Some(tex));
                 gl.bind_sampler(i as u32, None);
-                gl.uniform_1_i32(gl.get_uniform_location(self.body, name).as_ref(), i as i32);
             }
-            gl.uniform_3_f32_slice(gl.get_uniform_location(self.body, "eye").as_ref(), &from);
-            gl.uniform_3_f32_slice(gl.get_uniform_location(self.body, "collar").as_ref(), &collar);
-            set(self.body, "lights", shot.light);
-            set(self.body, "clay", shot.clay as u8 as f32);
-            gl.draw_elements(glow::TRIANGLES, self.solid.0, glow::UNSIGNED_INT, self.solid.1);
-            // Hair edges are smoothed by the same four samples as everything else.
-            gl.enable(glow::SAMPLE_ALPHA_TO_COVERAGE);
-            for k in 0..LAYERS {
-                set(self.body, "shell", k as f32);
-                gl.draw_elements(glow::TRIANGLES, self.hair.0, glow::UNSIGNED_INT, self.hair.1);
+            for p in [self.body, self.strand] {
+                common(p, &view);
+                for (i, name) in ["skin", "cloth", "shade", "relief", "body"].into_iter().enumerate() {
+                    gl.uniform_1_i32(gl.get_uniform_location(p, name).as_ref(), i as i32);
+                }
+                gl.uniform_3_f32_slice(gl.get_uniform_location(p, "eye").as_ref(), &from);
+                set(p, "lights", shot.light);
+                set(p, "clay", shot.clay as u8 as f32);
+                if p == self.body {
+                    gl.uniform_3_f32_slice(gl.get_uniform_location(p, "collar").as_ref(), &collar);
+                    gl.bind_vertex_array(Some(self.array));
+                    for (count, first) in &self.solid {
+                        gl.draw_elements(glow::TRIANGLES, *count, glow::UNSIGNED_INT, *first);
+                    }
+                } else {
+                    gl.uniform_1_i32(gl.get_uniform_location(p, "stride").as_ref(), avatar.stride as i32 / 4);
+                    set(p, "dot_size", 2.0 / (up * t.size[1] as f32));
+                    gl.bind_vertex_array(Some(self.hairs.0));
+                    gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, HAIR_POINTS, self.hairs.1);
+                }
             }
-            gl.disable(glow::SAMPLE_ALPHA_TO_COVERAGE);
             gl.disable(glow::DEPTH_TEST);
             gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(t.many));
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(t.one));

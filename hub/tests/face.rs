@@ -1,11 +1,11 @@
 use egui::ColorImage;
-use hub::face::{Face, Sound, Sync, looks};
+use hub::face::{Face, Picture, Sound, Sync, looks};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-fn dot() -> Arc<ColorImage> {
-    Arc::new(ColorImage::from_rgb([1, 1], &[1, 2, 3]))
+fn dot() -> Picture {
+    Picture { image: Arc::new(ColorImage::from_rgb([1, 1], &[1, 2, 3])), face: Arc::new([0.0; 72]) }
 }
 
 fn second(id: u64) -> Sound {
@@ -110,7 +110,7 @@ fn python(code: &str) -> Command {
 #[test]
 fn pictures_come_through_the_pipe_and_a_crash_is_explained() {
     let dir = tempfile::tempdir().unwrap();
-    let code = "import sys,json,struct\no=sys.stdout.buffer\ndef s(k,d): o.write(k+struct.pack('<I',len(d))+d); o.flush()\ns(b'J',json.dumps({'ready':True,'looks':['grey'],'size':[2,1]}).encode())\ns(b'P',struct.pack('<II',0,0)+bytes([255,0,0,0,0,255]))\ns(b'P',struct.pack('<II',1,0)+b'short')\nl=sys.stdin.readline()\nsys.exit('it read '+l.strip())";
+    let code = "import sys,json,struct\no=sys.stdout.buffer\ndef s(k,d): o.write(k+struct.pack('<I',len(d))+d); o.flush()\ns(b'J',json.dumps({'ready':True,'looks':['grey'],'size':[2,1]}).encode())\ns(b'P',struct.pack('<II',0,0)+struct.pack('<72f',*range(72))+bytes([255,0,0,0,0,255]))\ns(b'P',struct.pack('<II',1,0)+b'short')\nl=sys.stdin.readline()\nsys.exit('it read '+l.strip())";
     let mut f = Face::start_with(python(code), dir.path().join("log")).unwrap();
     let start = Instant::now();
     let mut seen = vec![];
@@ -120,7 +120,9 @@ fn pictures_come_through_the_pipe_and_a_crash_is_explained() {
     }
     assert!(f.ready);
     assert_eq!(seen.len(), 1);
-    assert_eq!((seen[0].resolution(), seen[0].pixels()[0].r(), seen[0].pixels()[1].b()), ([2, 1], 255, 255));
+    let image = &seen[0].image;
+    assert_eq!((image.resolution(), image.pixels()[0].r(), image.pixels()[1].b()), ([2, 1], 255, 255));
+    assert_eq!((seen[0].face.len(), seen[0].face[0], seen[0].face[71]), (72, 0.0, 71.0));
     assert_eq!(f.over.as_deref(), Some(r#"it read {"shown":0}"#));
 }
 

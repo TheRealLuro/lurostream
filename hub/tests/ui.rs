@@ -472,7 +472,7 @@ n=0; turn=0; seen=open(sys.argv[1],'a')
 def s(k,d): o.write(k+struct.pack('<I',len(d))+d); o.flush()
 def p():
  global n
- s(b'P',struct.pack('<II',n,turn)+bytes([40*(n%6),120,200])*(16*9)); n+=1
+ s(b'P',struct.pack('<II',n,turn)+struct.pack('<72f',*[.5]*72)+bytes([40*(n%6),120,200])*(16*9)); n+=1
 s(b'J',json.dumps({'ready':True,'size':[16,9]}).encode())
 for i in range(5): p()
 known=set()

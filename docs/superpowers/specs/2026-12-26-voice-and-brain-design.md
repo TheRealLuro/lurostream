@@ -538,8 +538,31 @@ The owner said the 3D body does not look like them or realistic at all, and aske
   had to answer again), a spoken one after 4 s. Waking up takes 20 to 25 s, and about 100 s when the files have to come from the hard disk first.
 - **Lips:** on clips left out of the learning, the mouth opening follows the real one at 0.57 (reading the real lips themselves gives 0.94, chance about 0.1), and 0.31 to 0.36
   when measured again in the finished picture. The size of the movement matches (1.03). There are only 1.8 minutes of talking video to learn from; more will help most.
+- **The mesh steers the picture (2026-12-27):** the owner wants the mesh to place and move the features, and the picture drawn from that. `mesh.py` fits
+  their mesh to every picture of their clips, voice and mood move the mesh's 72 face controls, and Ditto draws them. Pictures that drift from their
+  likeness went from 51 of 950 to 19 of 947. The 3D model in the hub makes the same face from the same numbers.
+- **Calmer moods:** a mood shows at 0.55 of what was learned from the expression photos (`CALM` in `live.py`).
+- **Mouth fixed (2026-12-27):** the owner said the mouth was the only problem left. In their clips the picture is 0.12 s behind the sound, so the lips had
+  learned to be late. `BEHIND` in `fit.py` now takes that out: in the finished video the mouth opens 21 ms after the sound, before 128 ms. `widen` opens and
+  shuts the mouth as wide as the owner does: it catches 63% of their real closings on left-out clips, before 49%.
+- **Jumping fixed (2026-12-27):** the webcam films 30 pictures a second inside a recording of 60. Cutting that to 25 made every fifth step twice as big, and the
+  twin copied it. `smooth.py` finds the really new pictures and moves each to its moment. The five-a-second beat went from 2.7 to 0.7 times the rest of the movement.
+- **Ditto's own mouth model, measured:** followed directly it does not match the owner's mouth at all. As an extra input to the fit it would raise the opening from
+  0.56 to 0.60 and the lip shapes from 0.46 to 0.50. It needs 0.13 s for each 3.2 s of speech. Not used yet; more talking video comes first.
 - **Private data:** clips, photos and everything made from them stay in `data/avatar/real`, out of git. The other person at the left edge is cropped out.
 - **Rebuild:** `workers/face/rebuild.sh`. **Try without the hub:** `workers/face/try_live.py`.
+
+## Stage 3: the game character, waiting for the install
+
+The owner wants their real face on a 3D character that looks as real as in big games. The hub's own renderer got a scanned skin, relief, single hairs and the real
+grey shirt (`workers/avatar`: `scan.py`, `light.py`, `shirt.py`), and they still found that it looks animated.
+
+- **Next:** Unreal Engine 5.9 with MetaHuman. `workers/avatar/metahuman.py` writes the owner's head, body and skin in the form it imports.
+- **State:** the licence is accepted and the options are chosen. The install needs the owner to press Yes in the Windows permission prompt.
+- **Cloud:** the owner agreed that the mesh of their face goes to Epic for the rig. Photos and recordings do not.
+- **DLSS 5:** the AI model that repaints a 3D scene to look real. It runs on RTX 50 cards like the owner's, but NVIDIA's staff wrote on 2026-11-09 and again on
+  2026-11-20 that the developer kit is not public yet. The unofficial Unreal plugins need a leaked NVIDIA file, so they are not used. Add it when NVIDIA releases it.
+- **To measure:** voice and Luro use about 6.9 GB, so the character has to fit in 4 to 5 GB.
 
 ## Stage 3 notes: 3D tools
 

@@ -55,3 +55,20 @@ fn every_mood_has_a_face() {
         assert!(!mood_face(m).is_empty(), "{m}");
     }
 }
+
+#[test]
+fn the_mesh_makes_the_face_of_the_live_picture() {
+    let Some(a) = mine() else { return };
+    let mut p = Performer::new(&a);
+    p.mood = "laughing".into();
+    let own = p.step(&a, 0.02, None).face;
+    let wanted: Vec<f32> = (0..FACE).map(|i| (i as f32 * 0.7).sin() * 0.5).collect();
+    p.follow = Some(wanted.clone().into());
+    let near = |f: &[f32]| f.iter().zip(&wanted).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    let first = p.step(&a, 0.016, None).face;
+    assert!(near(&first) < near(&own) && near(&first) > 0.05, "it glides there, without a jump");
+    let settled = (0..20).map(|_| p.step(&a, 0.016, None).face).last().unwrap();
+    assert!(near(&settled) < 0.01);
+    p.follow = None;
+    assert!(near(&p.step(&a, 0.016, None).face) > 0.1, "on its own it goes by its mood again");
+}

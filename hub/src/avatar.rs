@@ -3,6 +3,7 @@ use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 pub const JOINTS: usize = 127;
 pub const PARAMS: usize = 204;
@@ -48,6 +49,8 @@ pub struct Avatar {
     pub stride: usize,
     pub points: Vec<u8>,
     pub index: Vec<u32>,
+    /// Every hair, 48 bytes each: the triangle it grows from, where in it, how long, which way, a random number, its place on the skin picture.
+    pub strands: Vec<u8>,
     pub eye: [f32; 3],
     /// Collar colour of each outfit; its cloth is `<name>.jpg`.
     pub outfits: Vec<(String, [f32; 3])>,
@@ -156,6 +159,7 @@ impl Avatar {
             rest_facing: Vec::new(),
             morph_slot: morph_at.iter().enumerate().map(|(k, i)| (*i, k as u32)).collect(),
             index: ints("index")?,
+            strands: bytes("strands", "uint32", 4)?.to_vec(),
             parents: bytes("parents", "int32", 4)?.as_chunks::<4>().0.iter().map(|b| i32::from_le_bytes(*b)).collect(),
             offsets: floats("offsets")?,
             prerot: floats("prerot")?,
@@ -356,6 +360,9 @@ pub struct Performer {
     pub pose: String,
     /// Shows the recorded talking clip as it was.
     pub replay: bool,
+    /// The face controls the live picture is drawn from. The mesh then makes the same face.
+    pub follow: Option<Arc<[f32]>>,
+    followed: Vec<f32>,
     time: f32,
     pose_ends: f32,
     arms: Vec<usize>,
@@ -373,7 +380,7 @@ impl Performer {
         let own = ["clavicle", "uparm", "elbow", "lowarm", "wrist", "thumb", "index", "middle", "ring", "pinky"];
         let arms: Vec<usize> = (0..PARAMS).filter(|i| own.iter().any(|k| a.params[*i].contains(k)) && !a.params[*i].contains("length")).collect();
         let hands = arms.iter().map(|i| a.poses[0].frame.body[*i]).collect();
-        Self { mood: "chill".into(), pose: "desk".into(), replay: false, time: 0.0, pose_ends: f32::MAX, rush: vec![0.0; arms.len()], arms, hands, feel: [0.0; FACE], lips: Mouth::default(), lively: 0.4, blink: 2.0, seed: 7 }
+        Self { mood: "chill".into(), pose: "desk".into(), replay: false, follow: None, followed: vec![], time: 0.0, pose_ends: f32::MAX, rush: vec![0.0; arms.len()], arms, hands, feel: [0.0; FACE], lips: Mouth::default(), lively: 0.4, blink: 2.0, seed: 7 }
     }
 
     /// Makes a gesture for a while, then goes back to the desk.
@@ -446,6 +453,19 @@ impl Performer {
         for k in [66, 67] { add(k, 0.25 * l.open); }
         for k in [68, 69] { add(k, 0.32 * (1.0 - shut)); }
         for k in [12, 13] { add(k, shut); }
+        match &self.follow {
+            Some(to) if to.len() == FACE => {
+                if self.followed.len() != FACE {
+                    self.followed = out.face.clone();
+                }
+                // The controls come 25 times a second and the mesh is drawn more often, so it glides between them.
+                for (f, t) in self.followed.iter_mut().zip(to.iter()) {
+                    *f += (t - *f) * ease(40.0);
+                }
+                out.face.copy_from_slice(&self.followed);
+            }
+            _ => self.followed.clear(),
+        }
         out
     }
 }

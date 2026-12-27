@@ -22,12 +22,22 @@ const SPARE: u32 = 3;
 /// A line is heard without its picture rather than not at all.
 const PATIENCE: Duration = Duration::from_secs(6);
 
+/// What comes before the colours of a picture: its number, its turn and the mesh's face controls.
+const HEAD: usize = 8 + crate::avatar::FACE * 4;
+
 /// A piece of the voice, ready to be played.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sound {
     pub id: u64,
     pub rate: u32,
     pub samples: Vec<f32>,
+}
+
+/// One picture of the owner, and the face controls of the 3D mesh it was drawn from.
+#[derive(Clone)]
+pub struct Picture {
+    pub image: Arc<ColorImage>,
+    pub face: Arc<[f32]>,
 }
 
 struct Line {
@@ -43,7 +53,7 @@ struct Line {
 /// Decides which picture is on screen, and when each line may be heard.
 #[derive(Default)]
 pub struct Sync {
-    pictures: VecDeque<(u32, Arc<ColorImage>)>,
+    pictures: VecDeque<(u32, Picture)>,
     /// How often it was told to be quiet. Anything made before the last time is dropped.
     turn: u32,
     /// The picture to show next.
@@ -57,9 +67,9 @@ pub struct Sync {
 }
 
 impl Sync {
-    pub fn picture(&mut self, number: u32, turn: u32, image: Arc<ColorImage>) {
+    pub fn picture(&mut self, number: u32, turn: u32, picture: Picture) {
         if turn == self.turn && number >= self.next {
-            self.pictures.push_back((number, image));
+            self.pictures.push_back((number, picture));
         }
     }
 
@@ -104,7 +114,7 @@ impl Sync {
     }
 
     /// The sound to play now, and the picture to show if it is a new one.
-    pub fn step(&mut self, now: Instant) -> (Vec<Sound>, Option<(u32, Arc<ColorImage>)>) {
+    pub fn step(&mut self, now: Instant) -> (Vec<Sound>, Option<(u32, Picture)>) {
         let newest = self.pictures.back().map(|p| p.0);
         let mut last = u32::MAX;
         if let Some(l) = self.lines.iter_mut().find(|l| !l.playing) {
@@ -156,7 +166,7 @@ impl Sync {
 enum Message {
     Ready,
     Starts { id: u64, number: u32, turn: u32 },
-    Picture { number: u32, turn: u32, image: Arc<ColorImage> },
+    Picture { number: u32, turn: u32, picture: Picture },
     Problem(String),
 }
 
@@ -274,12 +284,12 @@ impl Face {
     }
 
     /// Call often. Gives the sound to play now and the picture to show, if there is a new one.
-    pub fn step(&mut self, now: Instant) -> (Vec<Sound>, Option<Arc<ColorImage>>) {
+    pub fn step(&mut self, now: Instant) -> (Vec<Sound>, Option<Picture>) {
         while self.over.is_none() {
             match self.messages.try_recv() {
                 Ok(Message::Ready) => self.ready = true,
                 Ok(Message::Starts { id, number, turn }) => self.sync.starts(id, number, turn),
-                Ok(Message::Picture { number, turn, image }) => self.sync.picture(number, turn, image),
+                Ok(Message::Picture { number, turn, picture }) => self.sync.picture(number, turn, picture),
                 Ok(Message::Problem(why)) => self.over = Some(why),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => self.over = Some(last_words(&self.log)),
@@ -305,18 +315,21 @@ fn read(from: &mut impl Read, size: &mut [usize; 2]) -> Option<Option<Message>> 
     from.read_exact(&mut head).ok()?;
     let long = u32::from_le_bytes(head[1..].try_into().unwrap()) as usize;
     // No message is larger than a 4K picture. Anything else means the stream is broken.
-    if long > 3840 * 2160 * 3 + 8 {
+    if long > 3840 * 2160 * 3 + HEAD {
         return None;
     }
     let mut data = vec![0; long];
     from.read_exact(&mut data).ok()?;
     if head[0] == b'P' {
         let number = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?));
-        let (n, turn, rgb) = (number(0)?, number(4)?, &data[8..]);
+        let (n, turn) = (number(0)?, number(4)?);
+        let Some(rgb) = data.get(HEAD..) else { return Some(None) };
+        let face = data[8..HEAD].as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
         if size[0] * size[1] * 3 != rgb.len() || rgb.is_empty() {
             return Some(None);
         }
-        return Some(Some(Message::Picture { number: n, turn, image: Arc::new(ColorImage::from_rgb(*size, rgb)) }));
+        let picture = Picture { image: Arc::new(ColorImage::from_rgb(*size, rgb)), face };
+        return Some(Some(Message::Picture { number: n, turn, picture }));
     }
     let Ok(note) = serde_json::from_slice::<Note>(&data) else { return Some(None) };
     if note.ready {

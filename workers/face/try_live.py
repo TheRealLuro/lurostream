@@ -18,7 +18,7 @@ def read():
             if m.get("ready"): info.update(m); ready.set()
             elif "starts" in m: S[m["id"]] = (m["starts"], time.perf_counter())
             else: problem.append(m); ready.set()
-        else: n = struct.unpack("<I", d[:4])[0]; came[n] = time.perf_counter(); P[n] = d[8:]
+        else: n = struct.unpack("<I", d[:4])[0]; came[n] = time.perf_counter(); P[n] = d[8+72*4:]
     ready.set()
 threading.Thread(target=read, daemon=True).start(); t0 = time.perf_counter(); ready.wait(170)
 if problem or not info: print("PROBLEM", problem); print(open(out+".log").read()[-1500:]); p.kill(); sys.exit(1)

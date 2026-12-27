@@ -90,6 +90,8 @@ struct Real {
     face: Option<Face>,
     /// On the screen and running, so the voice waits for it.
     live: bool,
+    /// The mesh's face controls in the picture that is shown now.
+    acting: Option<Arc<[f32]>>,
     texture: Option<egui::TextureHandle>,
     /// The outfit in `texture` before the live picture runs.
     still: String,
@@ -158,14 +160,15 @@ impl HubApp {
     }
 
     /// Shows the live picture and lets the voice be heard with it.
-    fn run_real(&mut self, ctx: &egui::Context, wanted: bool) {
+    /// `real` is whether the picture itself is on the screen. The 3D model needs it to run too, because it makes the same face.
+    fn run_real(&mut self, ctx: &egui::Context, wanted: bool, real: bool) {
         let Some(f) = &mut self.twin.real.face else { return };
         let (sound, picture) = f.step(Instant::now());
         if let Some(why) = f.over.take() {
             // The voice goes on without a picture.
             let rest = f.release();
             self.twin.real.face = None;
-            self.twin.real.live = false;
+            (self.twin.real.live, self.twin.real.acting) = (false, None);
             self.twin.real.still.clear();
             for s in sound.into_iter().chain(rest) {
                 self.play_sound(s.id, s.rate, &s.samples);
@@ -187,8 +190,11 @@ impl HubApp {
             self.play_sound(s.id, s.rate, &s.samples);
         }
         if let Some(p) = picture.filter(|_| wanted) {
-            self.twin.real.still.clear();
-            self.show_picture(ctx, p);
+            self.twin.real.acting = Some(p.face);
+            if real {
+                self.twin.real.still.clear();
+                self.show_picture(ctx, p.image);
+            }
         }
     }
 
@@ -252,7 +258,7 @@ impl HubApp {
             self.answer_chat();
         }
         let real = self.shows_real();
-        self.run_real(ctx, on_screen && real);
+        self.run_real(ctx, on_screen, real);
         if !on_screen {
             return;
         }
@@ -276,6 +282,7 @@ impl HubApp {
             self.twin.speaking = None;
             b.performer.mood = MOODS[0].into();
         }
+        b.performer.follow = self.twin.real.acting.clone().filter(|_| self.twin.real.live);
         b.frame = Arc::new(b.performer.step(&b.avatar, (now - b.last).as_secs_f32(), talking));
         b.last = now;
         b.number += 1;
@@ -439,6 +446,10 @@ impl HubApp {
             for mood in MOODS {
                 if ui.selectable_label(b.performer.mood == mood, theme::title_case(mood)).clicked() {
                     b.performer.mood = mood.into();
+                    self.twin.real.mood = MOODS.iter().position(|m| *m == mood).unwrap_or(0);
+                    if let Some(f) = &mut self.twin.real.face {
+                        f.mood(mood);
+                    }
                 }
             }
         });
@@ -536,7 +547,8 @@ impl HubApp {
             let started = Brain::start(self.lib.dir(), self.lib.dir().join("luro.log"));
             self.live.brain = self.check(started);
         }
-        if self.twin.real.face.is_none() && self.shows_real() {
+        self.shows_real();
+        if self.twin.real.face.is_none() && !self.twin.real.look.is_empty() {
             let started = Face::start(self.lib.dir(), self.lib.dir().join("face.log"));
             self.twin.real.face = self.check(started);
         }
@@ -549,7 +561,7 @@ impl HubApp {
     fn sleep(&mut self) {
         self.twin.auto = false;
         self.twin.lips.stop();
-        (self.twin.real.face, self.twin.real.live) = (None, false);
+        (self.twin.real.face, self.twin.real.live, self.twin.real.acting) = (None, false, None);
         self.turn_voice_off();
         self.live.brain = None;
         self.twin.ears = None;
