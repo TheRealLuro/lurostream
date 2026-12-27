@@ -328,7 +328,7 @@ fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
     h.get_by_value("My voice 1");
     h.get_by_label("Talk faster").click();
     h.run_steps(2);
-    assert!(std::fs::read_to_string(dir.path().join("data/settings.json")).unwrap().contains("\"slow_voice\": true"));
+    assert!(std::fs::read_to_string(dir.path().join("data/settings.json")).unwrap().contains("\"fast_voice\": true"));
     h.get_by_label("Talk faster").click();
     h.run_steps(2);
     shot(&mut h, "live-trained");

@@ -337,12 +337,35 @@ it. Training runs on this card in about 35 s a round at 7.1 GB. The packed voice
 - **The owner's verdict:** round 12 ("My voice 1B") sounds most like them, but the pacing and wording are a little off.
 - **Pacing, measured:** on the 3 unused answers the owner says 4.04 syllables a second and 1B 3.46 (4 takes). On new lines
   1B says 2.68, where the owner averages 3.43. Adding "Talking fast." to the mood gives 3.78 and 3.31 with the same
-  likeness (0.954, 0.956) and the same share of wrong words (4.3%, 4.8%), so the Live tab does that unless it is
-  switched off. Measure again after the next training.
+  likeness (0.954, 0.956) and the same share of wrong words (4.3%, 4.8%). The Live tab offers it as "Talk faster", off by
+  default, because the trial on 92 clips below needs it much less.
 - **Wording:** a literal speech model agrees with about 97% of the written words. The next training uses the text in the
   hub, which keeps more of the owner's repeats and slang. Phrases of their own come from Luro, once it learns from the answers.
 - The owner does not whisper, so that mood is gone. The 6 answers whispered before that count for wording, not for the voice.
 - `voice.py` limits how long a line may take, so an overtrained voice cannot ramble.
+
+**Trial on 92 clips, 16.9 minutes, same day, not installed:** the loss on the 6 unused answers stayed level from round 7 to 12,
+but the voices were no better than 1B. Two takes each, scored before the spelling rules below, so "outta" heard as "out of"
+counts as wrong for all of them.
+
+| Voice | Like the owner | Words wrong | Syllables a second | Lines over 1.6x and 2.5x their usual length |
+|---|---|---|---|---|
+| Owner's own unused recordings | 0.977 | - | 3.52 | - |
+| 1B, "Talking fast." | 0.960 | 7.2% | 3.70 | 2.3%, 0% |
+| Round 8 | 0.958 | 9.7% | 3.83 | 9.1%, 8.0% |
+| Round 8, "Talking fast." | 0.957 | 11.0% | 3.87 | 5.7%, 2.3% |
+| Round 12 | 0.951 | 10.7% | 3.31 | 6.8%, 1.1% |
+| Round 12, "Talking fast." | 0.955 | 9.4% | 3.94 | 9.1%, 2.3% |
+
+- The last column is from 88 short lines a voice. A line that is far too long goes on with nonsense after its text ends.
+- So the owner asked to normalise the text and train again. What changed for that training:
+  - **Spelling (`spoken.py`):** numbers, units, slang and capitals are written the way they sound ("32GB" is "thirty two gigs").
+    Repeats, fillers and cut-off words stay. Written-out answers, training clips and the live voice all use it. Saved text that
+    the owner had not checked was changed once with `tidy_text.py`; the text before that is in `data/backups`.
+  - **Text check (`voice_check.py`):** a literal speech model listens to every clip, and clips whose text does not match stay
+    out of training. On 132 clips it left out 2.
+  - **Stopping:** the end of a line counts 5 times as much as any other moment in training.
+  - **8 rounds** instead of 12.
 
 First sound in the tables is the voice model alone. Whisper heard the right words in every line. The first line after starting
 takes about 15 s, so the Live tab must warm up before it says it is ready.

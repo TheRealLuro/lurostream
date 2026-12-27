@@ -35,6 +35,7 @@ ANCHORS = ROOT / "models/voice-anchors"
 ME = "me"
 RANK, ALPHA, LR, SPEAKER_LR, BATCH = 16, 32, 2.5e-5, 4e-4, 8
 LONGEST = 360  # frames, 28.8 seconds
+STOP = 5  # how much more the end of a line counts than any other moment, so the voice learns not to go on after it
 
 
 def say(**message):
@@ -129,12 +130,13 @@ def main(folder, epochs=24, save_every=6):
             out = talker(inputs_embeds=torch.cat([before, heard], 1), output_hidden_states=True,
                          attention_mask=torch.ones((1, p + n), device=dev, dtype=torch.long))
             goal = torch.cat([codes[:, 0], torch.tensor([t.codec_eos_token_id], device=dev)])
-            coarse = F.cross_entropy(out.logits[0, p - 1:p + n].float(), goal)
+            each = F.cross_entropy(out.logits[0, p - 1:p + n].float(), goal, reduction="none")
+            coarse, stop = each.mean(), each[-1]
             state, fine = out.hidden_states[0][-1][0, p - 1:p + n - 1], 0
             for a in range(0, n, 24):
                 guess, _ = talker.forward_sub_talker_finetune(codes[a:a + 24], state[a:a + 24])
                 fine = fine + F.cross_entropy(guess.float().reshape(-1, guess.shape[-1]), codes[a:a + 24, 1:].reshape(-1), reduction="sum")
-        return coarse, fine / (n * 15)
+        return coarse, fine / (n * 15), stop, n
 
     @torch.no_grad()
     def check():
@@ -143,7 +145,9 @@ def main(folder, epochs=24, save_every=6):
         both = [loss_of(r, moods[r["mood"]]) for r in test]
         for d in drops:
             d.train()
-        return [round(sum(x[i].item() for x in both) / max(1, len(both)), 3) for i in (0, 1)]
+        # The third number is how sure the voice is that the line is over when it is over, from 0 to 1.
+        return [round(sum(x[i].item() for x in both) / max(1, len(both)), 3) for i in (0, 1)] + [
+            round(sum(math.exp(-x[2].item()) for x in both) / max(1, len(both)), 3)]
 
     steps = math.ceil(len(train) / BATCH) * epochs
     opt = torch.optim.AdamW([{"params": lora, "lr": LR, "weight_decay": 0.01}, {"params": [speaker], "lr": SPEAKER_LR, "weight_decay": 0.0}])
@@ -156,8 +160,8 @@ def main(folder, epochs=24, save_every=6):
         for i, r in enumerate(train, 1):
             # Sometimes without the instruction, so the voice also holds when there is none.
             bare = r["speaker"] == ME and random.random() < 0.10
-            coarse, fine = loss_of(r, "" if bare else moods[r["mood"]])
-            ((coarse + 0.5 * fine) / BATCH).backward()
+            coarse, fine, stop, n = loss_of(r, "" if bare else moods[r["mood"]])
+            ((coarse + (STOP - 1) * stop / (n + 1) + 0.5 * fine) / BATCH).backward()
             (seen if r["speaker"] == ME else stock).append((coarse.item(), fine.item()))
             if i % BATCH == 0 or i == len(train):
                 torch.nn.utils.clip_grad_norm_(lora + [speaker], 1.0)

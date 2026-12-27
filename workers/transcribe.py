@@ -12,6 +12,8 @@ The first line written is {"ready": true}. Runs on the processor, so the graphic
 import json
 import sys
 
+from spoken import spoken
+
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -39,7 +41,7 @@ def main():
                 request["path"], language="en", beam_size=5, condition_on_previous_text=False,
                 initial_prompt="Um, uh, yo, like, bro, I mean... haha, no way!",
             )
-            send({"id": request["id"], "text": " ".join(s.text.strip() for s in segments)})
+            send({"id": request["id"], "text": spoken(" ".join(s.text.strip() for s in segments))})
         except Exception as e:
             send({"id": request["id"], "error": str(e)})
 

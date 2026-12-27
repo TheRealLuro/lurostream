@@ -19,6 +19,8 @@ import threading
 import time
 from pathlib import Path
 
+from spoken import spoken
+
 # Whatever the engine prints goes to the log, so it cannot break the answers.
 answers = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
 os.dup2(2, 1)
@@ -69,9 +71,10 @@ def main(talker, tokenizer, voice):
     while (request := waiting.get()) is not None:
         cancel.clear()
         id, start, first, made = request["id"], time.perf_counter(), None, 0.0
+        text = spoken(request["text"])
         try:
-            for piece, rate in tts.stream(text=request["text"], speaker=voice, instruct=moods[request["mood"]] + (FAST if request.get("fast") else ""),
-                                          max_new_tokens=longest(request["text"]), cancel_event=cancel):
+            for piece, rate in tts.stream(text=text, speaker=voice, instruct=moods[request["mood"]] + (FAST if request.get("fast") else ""),
+                                          max_new_tokens=longest(text), cancel_event=cancel):
                 if cancel.is_set():
                     break
                 first = first or time.perf_counter() - start

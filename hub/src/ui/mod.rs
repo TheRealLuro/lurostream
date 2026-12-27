@@ -27,8 +27,8 @@ pub enum Tab {
 pub struct Settings {
     pub mic_id: String,
     pub mute_headphones: bool,
-    /// The voice at its own pace, instead of a bit faster.
-    pub slow_voice: bool,
+    /// Makes the voice hurry. Version 1 needs it; later ones learned the owner's pace.
+    pub fast_voice: bool,
     /// The trained voice in use. Empty means the newest.
     pub voice: String,
     /// For the 3D body, as the owner typed it.

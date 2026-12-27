@@ -11,6 +11,8 @@ import json
 import sys
 from pathlib import Path
 
+from spoken import spoken
+
 RATE = 24000
 LEAD, TAIL = 0.10, 0.22  # seconds kept around the speech, so soft endings survive
 
@@ -43,11 +45,11 @@ def main(data, out):
             print("left out, mood not used:", mood, id)
             continue
         x, rate = sf.read(data / "lines" / item["file"], dtype="float32")
-        spoken = get_speech_timestamps(soxr.resample(x, rate, 16000), VadOptions(threshold=0.4, min_silence_duration_ms=300))
-        if not spoken:
+        speech = get_speech_timestamps(soxr.resample(x, rate, 16000), VadOptions(threshold=0.4, min_silence_duration_ms=300))
+        if not speech:
             print("no speech", id)
             continue
-        first, last = spoken[0]["start"] / 16000 - LEAD, spoken[-1]["end"] / 16000 + TAIL
+        first, last = speech[0]["start"] / 16000 - LEAD, speech[-1]["end"] / 16000 + TAIL
         y = soxr.resample(x[max(0, int(first * rate)):int(last * rate)], rate, RATE)
         goal = 10 ** (-20 / 20)
         y = y * min(goal / loudness(y), 0.84 / (np.abs(y).max() + 1e-9))
@@ -55,7 +57,7 @@ def main(data, out):
         y[:fade] *= np.linspace(0, 1, fade)
         y[-fade:] *= np.linspace(1, 0, fade)
         sf.write(out / "clips" / f"{id}.wav", y, RATE, subtype="PCM_16")
-        rows.append({"id": id, "audio": f"clips/{id}.wav", "text": line["text"].strip(), "mood": mood, "seconds": round(len(y) / RATE, 2),
+        rows.append({"id": id, "audio": f"clips/{id}.wav", "text": spoken(line["text"]), "mood": mood, "seconds": round(len(y) / RATE, 2),
                      "test": line["held_out"], "distorted": any("distorts" in w for w in line["warnings"])})
     (out / "clips.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
     print(len(rows), "clips,", round(sum(r["seconds"] for r in rows) / 60, 2), "minutes; test", sum(r["test"] for r in rows),

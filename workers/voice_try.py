@@ -16,7 +16,7 @@ like you:    how close the voice is to the owner's recordings, judged by a speak
              training (WavLM). The owner's own unused recordings show the best possible score, stock voices the worst.
 wrong words: share of words a speech model hears differently from the text.
 pace:        syllables a second on the owner's unused answers, next to the owner's own pace for the same words.
-Usage: uv run --script workers/voice_try.py <folder made by voice_clips.py> [--takes N] [--fast] <name=file.gguf:speaker> [...]
+Usage: uv run --script workers/voice_try.py <folder made by voice_clips.py> [--takes N] <name=file.gguf:speaker[+fast]> [...]
 Writes <folder>/listen/<name>/*.wav, <folder>/scores.json and <folder>/compare.json, which the hub shows.
 """
 import base64
@@ -25,6 +25,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+from spoken import spoken
 
 ROOT = Path(__file__).resolve().parent.parent
 TOKENIZER = ROOT / "models/qwen3-tts-gguf/qwen-tokenizer-12hz-Q8_0.gguf"
@@ -78,20 +80,19 @@ def main(folder, *versions):
     from transformers import AutoFeatureExtractor, WavLMForXVector
 
     folder, versions = Path(folder), list(versions)
-    if fast := "--fast" in versions:
-        versions.remove("--fast")
     takes = 1
     if "--takes" in versions:
         at = versions.index("--takes")
         takes = int(versions[at + 1])
         del versions[at:at + 2]
     clips = json.loads((folder / "clips.json").read_text(encoding="utf-8"))
-    unused = [c for c in clips if c["test"]]
+    unused = [c for c in clips if c["test"] and not c.get("skip")]
     lines = (LINES + [(c["mood"], c["text"]) for c in unused]) * takes
     made = {}
     for v in versions:
         name, where = v.split("=", 1)
         gguf, speaker = where.rsplit(":", 1)
+        speaker, fast = speaker.removesuffix("+fast"), speaker.endswith("+fast")
         made[name] = speak(gguf, speaker, lines, folder / "listen" / name, fast)
 
     prepare = AutoFeatureExtractor.from_pretrained("microsoft/wavlm-base-plus-sv")
@@ -107,7 +108,8 @@ def main(folder, *versions):
     known /= np.linalg.norm(known)
     like = lambda files: [round(float(who(f) @ known), 3) for f in files]
     listener = WhisperModel("large-v3-turbo", device="cpu", compute_type="int8", cpu_threads=8)
-    plain = lambda s: re.sub(r"[^a-z0-9' ]", " ", s.lower().replace("okay", "ok")).split()
+    same_sound = {"outta": "out of", "gonna": "going to", "cause": "because", "'cause": "because", "wanna": "want to", "yeah": "yep"}
+    plain = lambda s: " ".join(same_sound.get(w, w).replace("'s", "s") for w in re.sub(r"[^a-z' ]", " ", spoken(s).lower()).split()).split()
 
     def wrong(path, text):
         heard = plain(" ".join(s.text for s in listener.transcribe(str(path), language="en", beam_size=1)[0]))
