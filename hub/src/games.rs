@@ -2,10 +2,13 @@
 use crate::thumbs::hide_console;
 use crate::worker::{kill_tree, script};
 use anyhow::{Context, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::net::UdpSocket;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 pub const GAMES: [(&str, &str); 3] = [("dropper", "Dropper"), ("strimmer", "Strimmer"), ("leaf-blower", "Leaf Blower")];
 /// What `games/nonstop.py` writes down.
@@ -37,6 +40,19 @@ pub struct Lane {
     /// For each crowd, the scores of the player from the first day and of the best one now, on the same tries.
     pub since_start: BTreeMap<String, [f32; 2]>,
     pub streak: BTreeMap<String, Streak>,
+    /// The busiest step it trains for.
+    pub goal: u32,
+    /// Every round so far with the events as they are set now.
+    pub history: Vec<Round>,
+}
+
+/// One round of practice, and how the player that came out on top did in each chat.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Round {
+    /// The new player beat the old one.
+    pub won: bool,
+    pub scores: BTreeMap<String, f32>,
 }
 
 /// Dropper's endless levels: how many in a row it finishes before a crash.
@@ -88,6 +104,202 @@ impl Watching {
 impl Drop for Watching {
     fn drop(&mut self) {
         kill_tree(&mut self.0);
+    }
+}
+
+/// How often gifts come at a step, in seconds. The same sum as `gapAt` in games/play/viewers.mjs.
+pub fn seconds_between(step: u32) -> f32 {
+    40.0 * (3.0f32 / 40.0).powf((step.max(1) - 1) as f32 / 9.0)
+}
+
+/// Out of 100 viewers' gifts at a step, how many are sent by someone who wants the player to lose. The same as `trollsAt` there.
+pub fn trolls(step: u32) -> f32 {
+    100.0 * (0.1 + 0.5 * (step.max(1) - 1) as f32 / 9.0)
+}
+
+/// What the owner decides about viewers' events. The training and the games on screen read the same file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chat {
+    /// The busiest step to train for.
+    pub goal: u32,
+    /// How many events may run at once.
+    pub most: u32,
+    /// Per game, the events whose price in coins was changed. 0 is off.
+    pub coins: BTreeMap<String, BTreeMap<String, u32>>,
+}
+
+impl Default for Chat {
+    fn default() -> Self {
+        Self { goal: 8, most: 10, coins: BTreeMap::new() }
+    }
+}
+
+impl Chat {
+    fn file(data: &Path) -> PathBuf {
+        data.join("games/events.json")
+    }
+
+    pub fn read(data: &Path) -> Self {
+        std::fs::read(Self::file(data)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self, data: &Path) -> Result<()> {
+        let file = Self::file(data);
+        let part = file.with_extension("part");
+        std::fs::create_dir_all(file.parent().context("no folder")?)?;
+        std::fs::write(&part, serde_json::to_vec_pretty(self)?)?;
+        std::fs::rename(part, file).context("Could not save the events")
+    }
+
+    /// A crowd as games/play/viewers.mjs wants it, such as "7:4:Push=0,Blur=99".
+    pub fn crowd(&self, name: &str, game: &str) -> String {
+        let changes: Vec<_> = self.coins.get(game).into_iter().flatten().map(|(event, coins)| format!("{event}={coins}")).collect();
+        format!("{name}:{}:{}", self.most, changes.join(","))
+    }
+}
+
+/// games/play/prices.mjs: which gifts there are, and what every event costs unless the owner changed it.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Prices {
+    /// Out of 100 gifts, how many cost this much.
+    pub share: BTreeMap<u32, f32>,
+    /// Well-known gifts at each price.
+    pub gifts: BTreeMap<u32, Vec<String>>,
+    pub events: BTreeMap<String, BTreeMap<String, Price>>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Price {
+    pub coins: u32,
+    /// "help" or "hinder".
+    pub kind: String,
+}
+
+impl Prices {
+    pub fn read() -> Result<Self> {
+        let text = std::fs::read_to_string(script("games/play", "prices.mjs")?)?;
+        let (_, rest) = text.split_once("/*json*/").context("prices.mjs has no list")?;
+        let (list, _) = rest.split_once("/*end*/").context("prices.mjs has no end")?;
+        serde_json::from_str(list).context("prices.mjs could not be read")
+    }
+}
+
+/// What one practice game looks like right now, from above.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct View {
+    pub side: usize,
+    #[serde(deserialize_with = "unpack")]
+    pub cells: Vec<u8>,
+    /// Where the player is, from 0 to 1.
+    pub x: f32,
+    pub z: f32,
+    pub way: [f32; 2],
+    pub dots: Vec<[f32; 2]>,
+    pub title: String,
+    pub note: String,
+    /// The events that are on.
+    pub on: Vec<String>,
+    /// "won" or "crashed" for a moment after a try ended.
+    pub just: String,
+    /// Gifts that came in since the last picture.
+    pub said: Vec<Said>,
+}
+
+/// A viewer's gift: its number, who sent it, the TikTok gift, its coins, the event, and 1 if that does harm.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct Said(pub u64, pub String, pub String, pub u32, pub String, pub u8);
+
+fn unpack<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Vec<u8>, D::Error> {
+    use base64::Engine;
+    let text = String::deserialize(d)?;
+    base64::engine::general_purpose::STANDARD.decode(text).map_err(serde::de::Error::custom)
+}
+
+/// The games of one practice program.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Batch {
+    game: String,
+    seed: u32,
+    /// The pictures come in parts: this one starts at game `from`, out of `of`.
+    #[serde(default)]
+    from: usize,
+    #[serde(default)]
+    of: usize,
+    pub views: Vec<View>,
+    #[serde(skip)]
+    came: Option<Instant>,
+    /// Goes up with every new picture.
+    #[serde(skip)]
+    pub number: u64,
+}
+
+impl Batch {
+    fn sound(&self) -> bool {
+        let side = self.views.first().map_or(0, |v| v.side);
+        (1..=64).contains(&side) && self.of <= 1024 && self.from + self.views.len() <= self.of && self.views.iter().all(|v| v.side == side && v.cells.len() == side * side)
+    }
+}
+
+type Batches = Arc<Mutex<BTreeMap<(String, u32), Batch>>>;
+
+/// Pictures of all the practice games. They are only made while this exists and `look` is called.
+pub struct Feed {
+    batches: Batches,
+    port: u16,
+    asked: Option<Instant>,
+}
+
+impl Feed {
+    pub fn open(ctx: egui::Context) -> Result<Self> {
+        let door = UdpSocket::bind("127.0.0.1:0").context("Could not open the live view")?;
+        door.set_read_timeout(Some(Duration::from_millis(500)))?;
+        let port = door.local_addr()?.port();
+        let batches = Batches::default();
+        let shared = Arc::downgrade(&batches);
+        std::thread::spawn(move || {
+            let (mut buffer, mut number) = (vec![0; 65536], 0);
+            // Ends by itself once the feed is dropped.
+            while let Some(batches) = shared.upgrade() {
+                let Ok((n, _)) = door.recv_from(&mut buffer) else { continue };
+                let Ok(part) = serde_json::from_slice::<Batch>(&buffer[..n]) else { continue };
+                if !part.sound() {
+                    continue;
+                }
+                number += 1;
+                let mut batches = batches.lock().unwrap();
+                let whole = batches.entry((part.game.clone(), part.seed)).or_insert_with(|| Batch { views: Vec::new(), ..part.clone() });
+                if whole.views.len() != part.of || whole.views[0].side != part.views[0].side {
+                    let blank = View { side: part.views[0].side, cells: vec![0; part.views[0].side.pow(2)], ..View::default() };
+                    whole.views = vec![blank; part.of];
+                }
+                for (old, mut new) in whole.views[part.from..].iter_mut().zip(part.views) {
+                    // Gifts nobody has read yet are kept.
+                    let mut said = std::mem::take(&mut old.said);
+                    said.append(&mut new.said);
+                    said.drain(..said.len().saturating_sub(3));
+                    *old = View { said, ..new };
+                }
+                (whole.came, whole.number) = (Some(Instant::now()), number);
+                drop(batches);
+                ctx.request_repaint();
+            }
+        });
+        Ok(Self { batches, port, asked: None })
+    }
+
+    /// Keeps the pictures coming, and gives the newest of each program, in a steady order.
+    pub fn look(&mut self, data: &Path) -> Vec<(String, Batch)> {
+        if self.asked.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
+            self.asked = Some(Instant::now());
+            let _ = std::fs::write(data.join("games/live.port"), self.port.to_string());
+        }
+        let mut batches = self.batches.lock().unwrap();
+        batches.retain(|_, b| b.came.is_some_and(|t| t.elapsed() < Duration::from_secs(3)));
+        let newest = batches.iter().map(|((game, _), b)| (game.clone(), b.clone())).collect();
+        batches.values_mut().flat_map(|b| &mut b.views).for_each(|v| v.said.clear());
+        newest
     }
 }
 

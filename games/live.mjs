@@ -7,10 +7,11 @@ import { fileURLToPath } from "node:url";
 
 const HOME = process.env.GAMES_DATA ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../data/games");
 const EVERY = 200, LOOK = 1000; // milliseconds
+const PART = 24; // games in one message, which must stay under 64 KB
 
 export class Live {
   constructor(game, seed, games) {
-    Object.assign(this, { game, seed, games, port: 0, next: 0, look: 0, recent: games.map(() => null) });
+    Object.assign(this, { game, seed, games, port: 0, next: 0, look: 0, recent: games.map(() => null), heard: games.map(() => 0) });
     if (!games[0]?.view) return void (this.next = Infinity);
     this.door = dgram.createSocket("udp4");
     this.door.on("error", () => {}); // the hub was closed a moment ago
@@ -29,9 +30,12 @@ export class Live {
     if (!(this.port > 0 && this.port < 65536)) return;
     const views = this.games.map((g, i) => {
       const v = g.view(), last = this.recent[i], just = last && now - last.at < 900 ? last.result : "";
-      return { ...v, cells: Buffer.from(v.cells).toString("base64"), just };
+      const said = (g.viewers?.said ?? []).filter(([n]) => n > this.heard[i]);
+      if (said.length) this.heard[i] = said.at(-1)[0];
+      return { ...v, cells: Buffer.from(v.cells).toString("base64"), just, said };
     });
-    this.door.send(JSON.stringify({ game: this.game, seed: this.seed, views }), this.port, "127.0.0.1");
+    for (let from = 0; from < views.length; from += PART)
+      this.door.send(JSON.stringify({ game: this.game, seed: this.seed, from, of: views.length, views: views.slice(from, from + PART) }), this.port, "127.0.0.1");
   }
 }
 /** The names of the events that are on, as the hub shows them: "slow_down" and "slowDown" become "Slow down". */

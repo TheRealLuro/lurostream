@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const SERVE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../serve.mjs");
-for (const [game, count] of [["dropper", 64], ["strimmer", 3], ["leaf-blower", 3]]) test(`${game}: every practice game sends its picture, and only while the hub looks`, { timeout: 60000 }, async () => {
+for (const [game, count] of [["dropper", 64], ["strimmer", 8], ["leaf-blower", 8]]) test(`${game}: every practice game sends its picture, and only while the hub looks`, { timeout: 60000 }, async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "live-")), hub = dgram.createSocket("udp4"), got = [];
   hub.on("message", (m) => got.push(JSON.parse(m)));
   await new Promise((r) => hub.bind(0, "127.0.0.1", r));
@@ -27,16 +27,22 @@ for (const [game, count] of [["dropper", 64], ["strimmer", 3], ["leaf-blower", 3
     await until(() => about); await wait(1500);
     assert.equal(got.length, 0);
     fs.writeFileSync(path.join(home, "live.port"), String(hub.address().port));
-    await until(() => got.length > 3);
-    const { game: name, seed, views } = got.at(-1);
-    assert.equal(name, game); assert.equal(seed, 7); assert.equal(views.length, count);
-    for (const v of views) {
+    await until(() => got.length > 20);
+    const newest = new Map();
+    for (const m of got) { assert.equal(m.game, game); assert.equal(m.seed, 7); assert.equal(m.of, count); assert.ok(JSON.stringify(m).length < 60000); m.views.forEach((v, i) => newest.set(m.from + i, v)); }
+    assert.equal(newest.size, count);
+    for (const v of newest.values()) {
       const cells = Buffer.from(v.cells, "base64");
       assert.equal(cells.length, v.side * v.side);
       assert.ok(new Set(cells).size > 1, "an empty picture");
       assert.ok(v.x >= 0 && v.x <= 1 && v.z >= 0 && v.z <= 1 && v.way.length === 2 && v.title && v.note && Array.isArray(v.on));
     }
+    const said = () => got.flatMap((g) => g.views.flatMap((v) => v.said));
+    await until(() => said().length > 5 && got.some((g) => g.views.some((v) => v.on.length)));
     assert.ok(got.some((g) => g.views.some((v) => v.on.length)), "no events on any picture");
+    assert.ok(said().length > 5, "no gifts in the chat");
+    assert.equal(new Set(said().map(([n]) => n)).size, said().length, "a gift was told twice");
+    for (const [, who, gift, coins, event, harm] of said()) assert.ok(who && gift && coins >= 1 && event && (harm === 0 || harm === 1));
     if (game === "dropper") { await until(() => got.some((g) => g.views.some((v) => v.just === "crashed"))); assert.ok(got.some((g) => g.views.some((v) => v.just === "crashed"))); }
   } finally { p.kill(); hub.close(); fs.rmSync(home, { recursive: true, force: true }); }
 });

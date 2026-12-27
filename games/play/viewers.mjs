@@ -113,6 +113,7 @@ const PAIRS = [["Slow Down", "Speed Up"], ["Freeze Obstacles", "Spin Obstacles F
 const OPPOSITE = Object.fromEntries(PAIRS.flatMap(([a, b]) => [[a, b], [b, a]]));
 /** About how long an event that comes in an amount keeps a player busy, in seconds. */
 const LASTS = 6;
+let told = 0;
 
 /**
  * A crowd of people who donate. Each one has a side and a purse: trolls pile on when it is going well or when
@@ -129,6 +130,8 @@ export class Viewers {
     this.byKind = { any: events, help: events.filter((e) => e.kind === "help"), hinder: events.filter((e) => e.kind === "hinder") };
     this.rows = new Map(); // the events at each price
     for (const e of events) { const c = SHARE.findLast(([c]) => c <= price(e))[0]; this.rows.set(c, [...(this.rows.get(c) ?? []), e]); }
+    this.price = price;
+    this.said = []; // the last few gifts, for the hub to show
     this.trolls = trolls;
     this.attacks = attacks;
     this.attack = { row: [], who: null, until: 0 };
@@ -211,6 +214,7 @@ export class Viewers {
       // With as many events going on as the streamer allows, the next one waits its turn.
       if (!g || !this.fits(g, room)) { this.next = 0.3; break; }
       this.note(g);
+      this.tell(g);
       out.push(g);
       this.sent++;
       if (rushing || attacking) continue;
@@ -222,6 +226,11 @@ export class Viewers {
       if (this.rushes && this.random() < 0.01) this.rush = { size: 3 + Math.floor(this.random() * 8), until: this.clock + 6 + this.random() * 8 };
     }
     return out;
+  }
+  /** Remembers who sent what: [number, viewer, TikTok gift, coins, event, 1 if it does harm]. */
+  tell(g) {
+    const e = this.byKind.any.find((e) => e.gift === g.giftName), coins = this.price(e), gifts = PRICES.gifts[coins] ?? ["gift"];
+    this.said = [...this.said.slice(-2), [++told, g.username, gifts[told % gifts.length], coins, g.giftName, e.kind === "hinder" ? 1 : 0]];
   }
   /** Is there room for one more? An event that is on already, or that undoes one, always fits. */
   fits(g, room = this.most) { return this.running.size < room || this.running.has(g.giftName) || this.running.has(OPPOSITE[g.giftName]); }
@@ -254,6 +263,7 @@ export class Viewers {
       this.running.delete(foe);
       if (more > 0) this.running.set(e.gift, this.clock + more); else if (more < 0) this.running.set(foe, this.clock - more);
       this.sent++;
+      this.tell(out1);
       out.push(out1);
     }
     this.next = Math.max(this.next, 0);

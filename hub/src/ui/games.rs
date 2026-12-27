@@ -1,10 +1,20 @@
-//! The Games screen: training that goes on until it is turned off, how far each player has come, and watching them play.
-use super::{HubApp, theme};
-use crate::games::{self, GAMES, Lane, Training, Watching};
-use egui::{RichText, ScrollArea, Ui, vec2};
+//! The Games screen: training that goes on until it is turned off, all the practice games at once, how far each player has come, and the events.
+use super::{HubApp, theme, wall::Wall};
+use crate::games::{self, Chat, GAMES, Lane, Prices, Training, Watching};
+use egui::{Align2, Color32, FontId, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const CROWDS: [(&str, &str); 5] = [("none", "No events"), ("normal", "Normal chat"), ("busy", "Busy chat"), ("storm", "Nonstop trolls"), ("10", "10 events at once")];
+/// A typical TikTok live is close to this step, see games/README.md.
+const TYPICAL: u32 = 4;
+const CROWDS: [&str; 4] = ["No events", "A typical live", "Your busiest chat", "10 events at once"];
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Page {
+    #[default]
+    Live,
+    Progress,
+    Events,
+}
 
 #[derive(Default)]
 pub struct GamesState {
@@ -16,6 +26,13 @@ pub struct GamesState {
     /// Which of `CROWDS` to watch with.
     crowd: usize,
     watching: Option<Watching>,
+    page: Page,
+    pub(super) wall: Wall,
+    /// What the owner set, once it was read.
+    pub(super) chat: Option<Chat>,
+    pub(super) prices: Option<Prices>,
+    /// Whose events are shown.
+    pub(super) event_game: usize,
 }
 
 impl HubApp {
@@ -25,19 +42,52 @@ impl HubApp {
             self.games.running = self.games.now.is_running();
             self.games.read = Some(Instant::now());
         }
+        if self.games.chat.is_none() {
+            self.games.chat = Some(Chat::read(self.lib.dir()));
+            let prices = Prices::read();
+            self.games.prices = self.check(prices);
+        }
         ui.ctx().request_repaint_after(Duration::from_secs(1));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(16)).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                theme::page(ui, 860.0, |ui| {
-                    self.training_switch(ui);
-                    ui.add_space(14.0);
+            self.training_switch(ui);
+            ui.add_space(8.0);
+            match self.games.page {
+                Page::Live => self.wall(ui),
+                Page::Progress => self.scrolling(ui, |app, ui| {
                     for (id, name) in GAMES {
-                        self.player_card(ui, id, name);
+                        app.player_card(ui, id, name);
                         ui.add_space(10.0);
                     }
-                });
-            });
+                }),
+                Page::Events => self.scrolling(ui, Self::events_page),
+            }
         });
+    }
+
+    fn scrolling(&mut self, ui: &mut Ui, add: impl FnOnce(&mut Self, &mut Ui)) {
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| theme::page(ui, 860.0, |ui| add(self, ui)));
+    }
+
+    pub(super) fn lane(&self, id: &str) -> Lane {
+        self.games.now.games.get(id).cloned().unwrap_or_default()
+    }
+
+    pub(super) fn is_training(&self) -> bool {
+        self.games.running
+    }
+
+    /// Opens the real game with the best player in it.
+    pub(super) fn watch(&mut self, id: &str) {
+        self.games.watching = None; // both would use the same address
+        let chat = self.games.chat.clone().unwrap_or_default();
+        let crowd = match self.games.crowd {
+            0 => chat.crowd("none", id), // real gifts still come in, with the limits the owner set
+            1 => chat.crowd(&TYPICAL.to_string(), id),
+            2 => chat.crowd(&chat.goal.to_string(), id),
+            _ => "pile10".to_owned(),
+        };
+        let opened = Watching::start(id, &crowd);
+        self.games.watching = self.check(opened);
     }
 
     fn training_switch(&mut self, ui: &mut Ui) {
@@ -72,20 +122,25 @@ impl HubApp {
         }));
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label("Watch with");
-            egui::ComboBox::from_id_salt("watch-crowd").selected_text(CROWDS[self.games.crowd].1).show_ui(ui, |ui| {
-                for (i, (_, name)) in CROWDS.iter().enumerate() {
-                    ui.selectable_value(&mut self.games.crowd, i, *name);
-                }
-            });
-            if self.games.watching.is_some() && ui.button("Close the game").clicked() {
-                self.games.watching = None;
+            for (page, name) in [(Page::Live, "Live view"), (Page::Progress, "Progress"), (Page::Events, "Events")] {
+                ui.selectable_value(&mut self.games.page, page, name);
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.games.watching.is_some() && ui.button("Close the game").clicked() {
+                    self.games.watching = None;
+                }
+                egui::ComboBox::from_id_salt("watch-crowd").selected_text(CROWDS[self.games.crowd]).width(150.0).show_ui(ui, |ui| {
+                    for (i, name) in CROWDS.iter().enumerate() {
+                        ui.selectable_value(&mut self.games.crowd, i, *name);
+                    }
+                });
+                ui.label("Watch in 3D with");
+            });
         });
     }
 
     fn player_card(&mut self, ui: &mut Ui, id: &str, name: &str) {
-        let lane = self.games.now.games.get(id).cloned().unwrap_or_default();
+        let lane = self.lane(id);
         let running = self.games.running;
         let mut watch = false;
         theme::card(ui).show(ui, |ui| {
@@ -109,33 +164,32 @@ impl HubApp {
             for line in progress(id, &lane) {
                 ui.label(line);
             }
+            chart(ui, id, &lane);
             ui.label(theme::small(format!("{} games at once. Practised for {}. A better player took over {}.", lane.sessions, hours(lane.minutes), times(lane.better))));
             if !lane.problem.is_empty() {
                 ui.add(egui::Label::new(RichText::new(format!("The last round failed and will be tried again. {}", lane.problem)).color(theme::WARN)).wrap());
             }
         });
         if watch {
-            self.games.watching = None; // both would use the same address
-            let opened = Watching::start(id, CROWDS[self.games.crowd].0);
-            self.games.watching = self.check(opened);
+            self.watch(id);
         }
     }
 }
 
-/// One box for each step from rare events to ten at once, filled up to where it practises.
+/// One box for each step from rare gifts to many, filled up to where it practises. It stops at the busiest chat the owner chose.
 fn steps(ui: &mut Ui, lane: &Lane, all: u32) {
     ui.horizontal(|ui| {
-        ui.label(theme::small("Rare events"));
+        ui.label(theme::small("Few gifts"));
         ui.spacing_mut().item_spacing.x = 4.0;
         for step in 1..=all {
             let (rect, hover) = ui.allocate_exact_size(vec2(34.0, 12.0), egui::Sense::hover());
             let fill = if step < lane.step { theme::ACCENT.gamma_multiply(0.45) } else if step == lane.step { theme::ACCENT } else { theme::LINE };
             ui.painter().rect_filled(rect, 3.0, fill);
             if let Some(kept) = lane.kept.get(&step.to_string()) {
-                hover.on_hover_text(format!("Step {step}: plays {:.0}% as well as with no events", kept * 100.0));
+                hover.on_hover_text(format!("Step {step}, a gift every {:.0} seconds: plays {:.0}% as well as with no events", games::seconds_between(step), kept * 100.0));
             }
         }
-        ui.label(theme::small("10 at once"));
+        ui.label(theme::small("Many gifts"));
         ui.add_space(8.0);
         ui.label(format!("Step {} of {all}", lane.step));
     });
@@ -152,15 +206,76 @@ fn progress(id: &str, lane: &Lane) -> Vec<String> {
         Some(if id == "dropper" { format!("{:.0}% to {:.0}% of levels", then * 100.0, now * 100.0) } else { format!("{:+.0}%", (now - then) / then.abs().max(1.0) * 100.0) })
     };
     if let (Some(normal), Some(storm)) = (change("normal"), change("worst")) {
-        out.push(format!("Since the first day: {normal} in a normal chat, {storm} with 10 events at once."));
+        out.push(format!("Since the first day: {normal} in a typical live, {storm} in your busiest chat."));
     }
     if let (Some(normal), Some(worst)) = (lane.streak.get("normal"), lane.streak.get("worst")) {
-        out.push(format!("Longest streak without a crash: {} levels in a normal chat, {} with 10 events at once.", normal.best_streak, worst.best_streak));
+        out.push(format!("Longest streak without a crash: {} levels in a typical live, {} in your busiest chat.", normal.best_streak, worst.best_streak));
     }
     out
 }
 
-fn doing(lane: &Lane) -> String {
+/// How well the best player did after each round. Every round is on new tries, so the lines wobble a little.
+fn chart(ui: &mut Ui, id: &str, lane: &Lane) {
+    const BLUE: Color32 = Color32::from_rgb(57, 135, 229);
+    const ORANGE: Color32 = Color32::from_rgb(217, 89, 38);
+    let mut lines = vec![("Typical live", TYPICAL, BLUE)];
+    if lane.goal != TYPICAL && lane.goal > 0 {
+        lines.push(("Busiest chat", lane.goal, ORANGE));
+    }
+    let rounds = &lane.history;
+    if rounds.len() < 2 {
+        ui.label(theme::small("A chart of how it is learning shows here after two rounds."));
+        return;
+    }
+    let share = id == "dropper";
+    let text = |v: f32| if share { format!("{:.0}%", v * 100.0) } else { format!("{v:.0}") };
+    let score = |i: usize, step: u32| rounds[i].scores.get(&step.to_string()).copied();
+    let top = if share { 1.0 } else { lines.iter().flat_map(|l| (0..rounds.len()).filter_map(|i| score(i, l.1))).fold(1.0, f32::max) * 1.1 };
+    ui.add_space(6.0);
+    ui.label(theme::small(if share { "Levels finished, after each round of practice" } else { "Score, after each round of practice" }));
+    let (all, hover) = ui.allocate_exact_size(vec2(ui.available_width(), 130.0), Sense::hover());
+    let plot = egui::Rect::from_min_max(all.min + vec2(44.0, 8.0), all.max - vec2(96.0, 8.0));
+    let (p, small) = (ui.painter(), FontId::proportional(12.0));
+    let at = |i: usize, v: f32| pos2(plot.left() + plot.width() * i as f32 / (rounds.len() - 1) as f32, plot.bottom() - plot.height() * (v / top).clamp(0.0, 1.0));
+    for part in [0.0, 0.5, 1.0] {
+        let y = plot.bottom() - plot.height() * part;
+        p.hline(plot.x_range(), y, Stroke::new(1.0, theme::LINE));
+        p.text(pos2(plot.left() - 8.0, y), Align2::RIGHT_CENTER, text(top * part), small.clone(), theme::MUTED);
+    }
+    let mut ends: Vec<f32> = Vec::new();
+    for (name, step, color) in &lines {
+        let points: Vec<_> = (0..rounds.len()).filter_map(|i| Some((i, at(i, score(i, *step)?)))).collect();
+        p.line(points.iter().map(|x| x.1).collect(), Stroke::new(2.0, *color));
+        // A dot where a better player took over.
+        for (_, spot) in points.iter().filter(|(i, _)| rounds[*i].won) {
+            p.circle(*spot, 4.0, *color, Stroke::new(2.0, theme::CARD));
+        }
+        if let Some((_, spot)) = points.last() {
+            let mut y = spot.y;
+            if let Some(other) = ends.first().filter(|o| (y - **o).abs() < 15.0) {
+                y = if y >= *other { other + 15.0 } else { other - 15.0 };
+            }
+            ends.push(y);
+            p.text(pos2(plot.right() + 10.0, y), Align2::LEFT_CENTER, *name, small.clone(), theme::TEXT);
+        }
+    }
+    if let Some(mouse) = hover.hover_pos().filter(|m| plot.expand(12.0).contains(*m)) {
+        let i = (((mouse.x - plot.left()) / plot.width()).clamp(0.0, 1.0) * (rounds.len() - 1) as f32).round() as usize;
+        p.vline(at(i, 0.0).x, plot.y_range(), Stroke::new(1.0, theme::MUTED));
+        hover.on_hover_ui_at_pointer(|ui| {
+            ui.label(theme::bold(format!("Round {}", i + 1)));
+            for (name, step, _) in &lines {
+                if let Some(v) = score(i, *step) {
+                    ui.label(format!("{name}: {}", text(v)));
+                }
+            }
+            ui.label(theme::small(if rounds[i].won { "A better player took over." } else { "The old player stayed." }));
+        });
+    }
+    ui.label(theme::small("A dot means a better player took over. Every round is on new tries, so the lines wobble."));
+}
+
+pub(super) fn doing(lane: &Lane) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     match lane.until {
         Some(end) if end > now => format!("{}, {} min left", lane.doing, ((end - now) / 60.0).ceil()),

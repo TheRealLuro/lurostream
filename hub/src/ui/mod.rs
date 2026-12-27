@@ -3,6 +3,8 @@ mod checklist;
 mod collect;
 mod data;
 mod games;
+mod events;
+mod wall;
 mod live;
 pub mod theme;
 mod train;
