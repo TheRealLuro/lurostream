@@ -38,7 +38,7 @@ RTX 5070 12 GB, Ryzen 7 7700X, 31 GB RAM, Windows 11. The desktop already uses a
 | Part | VRAM | Source |
 |---|---|---|
 | Luro Nemotron Q4_K_M, 32K context | 3.5 GB | Luro GGUF model card, same GPU |
-| Qwen3-TTS 1.7B CustomVoice, half precision | ~4.5 GB | One third-party project, GTX 1060 |
+| Qwen3-TTS 1.7B CustomVoice, half precision | 4.4 GB | Measured on this PC, 2026-12-26 |
 | **Stage 1 total** | **~8 GB** | Limit for this stage |
 
 Quantizing the voice model is how we win back room for the avatar and a game later. The hub never trains and runs
@@ -123,7 +123,7 @@ One Rust program, `lurostream.exe`, built with egui, a light interface library.
 
 | Tab | What it does | Stage |
 |---|---|---|
-| **Collect** | Fake live chat, current situation, level meter. Records 48 kHz mono WAV and marks which message is being answered. Warns on clipping, noise and low level. Shows minutes left per mood. | 1 |
+| **Collect** | Fake live chat, current situation, level meter. Records mono WAV at the mic's own rate (96 kHz on the HyperX Cloud III) and marks which message is being answered. Warns on clipping, noise and low level. Shows minutes left per mood. | 1 |
 | **Data** | Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts against targets. Play, fix text, regroup, reject. | 1 |
 | **Train** | Start, stop and resume training. Progress, loss chart, VRAM use, saved versions. | 1 |
 | **Compare** | Same lines from several versions side by side, plus the blind tests. | 1 |
@@ -195,8 +195,21 @@ The prompt sets the style. The code enforces the blocks, because the model was m
 
 ## Speed plan
 
-The voice model is the bottleneck; Luro already writes far faster than speech. Apply in order, measure each, stop
-when the target is met:
+The voice model is the bottleneck; Luro already writes far faster than speech.
+
+**Result, 2026-12-26:** steps 1 and 2 are done by `faster-qwen3-tts` 0.5.4 (MIT), which runs on Windows without porting.
+Untrained model, RTX 5070, nothing else on the card, 8 lines in 8 moods, `workers/voice_speed.py`:
+
+| Engine | First sound, median / worst | Speed | Gaps | VRAM |
+|---|---|---|---|---|
+| Standard `qwen-tts` 0.1.1 | not streamed | 0.50x | - | 4.2 GB |
+| `faster-qwen3-tts`, 4-frame pieces | 0.18 / 0.20 s | 2.60x | none | 4.4 GB |
+| `faster-qwen3-tts`, 8-frame pieces | 0.27 / 0.32 s | 2.82x | none | 4.4 GB |
+
+First sound here is the voice model alone. Whisper heard the right words in every line. The first line after starting
+takes about 15 s, so the Live tab must warm up before it says it is ready.
+
+The original order was: apply each, measure, stop when the target is met.
 
 1. Fixed-size cache, compiled model and streamed audio decoding.
 2. CUDA graph capture. Published engines show large gains, but the ones found target an H100 or the 0.6B Base model
