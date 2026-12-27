@@ -8,7 +8,7 @@ import { Dropper } from "../play/dropper.mjs";
 
 // Runs in both places. The inputs are made up, but smooth, and include events a viewer could send.
 const drive = `(tap, me, refresh, live, level) => {
-  tap.calm(); tap.go(level); me.rest();
+  tap.calm(); tap.maps.seed(level + 5); tap.go(level); me.rest();
   const path = [];
   for (let f = 0; f < 900; f++) {
     if (f === 150) live({ type: "gift", username: "a", giftName: "Flip Controls", count: 1, amount: 4 });
@@ -26,7 +26,7 @@ test("drawing on and drawing off give the same game", { timeout: 100000 }, async
   const film = await open("dropper", "level=1&seed=1&nopanel");
   const g = start("dropper", { seed: 1 }), me = new Dropper(g.tap, controls(g.page));
   try {
-    for (const level of [0, 37, 99]) {
+    for (const level of [0, 37, 99, 140]) {
       const seen = JSON.parse(await film.run(`(() => { const p = window.__harness; p.before = null; return JSON.stringify((${drive})(p.tap, p.me, p.refresh, p.live, ${level})); })()`));
       const made = (0, eval)(drive)(g.tap, me, g.page.refresh, g.tap.gift, level);
       assert.equal(seen.length, made.length);

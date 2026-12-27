@@ -49,7 +49,8 @@ export const EVENTS = {
 export const CROWDS = { none: 0, quiet: 20, normal: 8, busy: 3, raid: 1.2, storm: 0.9 };
 /**
  * The ten steps a player climbs in training. From 1 to 7 donations go from about one every 40 seconds to one every 3; step 5 is close to a
- * normal chat. From 8 to 10 events pile up: 4, 7 and then 10 of them are kept running at once, picked so that a player can still fight back.
+ * normal chat. From 8 to 10 events pile up: up to 4, 7 and then 10 of them are kept running at once, picked so that a player can still fight
+ * back. Nearly all of them make it harder: only one in five may help, and shields are scarce, because a steady supply makes any crash harmless.
  */
 export const STEPS = 10;
 const PILES = { 8: 4, 9: 7, 10: 10 };
@@ -105,6 +106,7 @@ export class Viewers {
     this.pile = pile;
     this.running = new Map(); // in a pile-up: what is going on, and when it ends
     this.clock = 0;
+    this.relief = 10 + random() * 20; // when the next shield or undoing event may come
     this.people = NAMES.map((name) => {
       const troll = 0.15 + random() * 0.7;
       return { name, troll: troll + (0.9 - troll) * nasty, purse: random() < 0.2 + 0.8 * nasty ? 3 : random() < 0.5 ? 1.5 : 1 };
@@ -151,18 +153,22 @@ export class Viewers {
     }
     return out;
   }
-  /** Keeps `pile` different events running. As soon as one ends, somebody sends another. */
+  /** Keeps up to `pile` different events running. As soon as one ends, somebody sends another. */
   pileUp(dt) {
     this.clock += dt;
     for (const [gift, ends] of this.running) if (ends <= this.clock) this.running.delete(gift);
     const out = [];
     for (this.next -= dt; this.next <= 0 && this.running.size < this.pile; this.next += this.clock < 1 ? 0.05 : 0.1 + this.random() * 0.4) {
-      const free = (kind) => this.byKind[kind].filter((e) => !UNFAIR.has(e.gift) && !this.running.has(e.gift));
-      const who = this.people[Math.floor(this.random() * this.people.length)], hinder = free("hinder"), help = free("help");
-      const from = (this.random() < 0.7 && hinder.length) || !help.length ? hinder : help;
+      // A shield, or an event that undoes a running one, comes only now and then. Otherwise nothing would be left of the trouble.
+      const scarce = (e) => e.gift === "Shield" || this.running.has(OPPOSITE[e.gift]);
+      const free = (kind) => this.byKind[kind].filter((e) => !UNFAIR.has(e.gift) && !this.running.has(e.gift) && (this.clock >= this.relief || !scarce(e)));
+      const helping = this.byKind.help.filter((e) => this.running.has(e.gift)).length < Math.max(1, Math.floor(this.pile / 5));
+      const who = this.people[Math.floor(this.random() * this.people.length)], hinder = free("hinder"), help = helping ? free("help") : [];
+      const from = (this.random() < 0.8 && hinder.length) || !help.length ? hinder : help;
       if (!from.length) break;
       const e = from[Math.floor(this.random() * from.length)], out1 = { type: "gift", username: who.name, giftName: e.gift, count: 1 };
       if (e.unit !== "none") out1.amount = Math.max(e.least, Math.min(e.most, Math.round(e.usual * (e.unit === "seconds" ? 1 + this.random() : 1))));
+      if (scarce(e)) this.relief = this.clock + 20 + this.random() * 20;
       const foe = OPPOSITE[e.gift], more = (e.unit === "seconds" ? out1.amount : LASTS) - Math.max(0, (this.running.get(foe) ?? 0) - this.clock);
       this.running.delete(foe);
       if (more > 0) this.running.set(e.gift, this.clock + more); else if (more < 0) this.running.set(foe, this.clock - more);

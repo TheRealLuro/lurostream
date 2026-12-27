@@ -1,6 +1,6 @@
 //! The Games screen: training that goes on until it is turned off, how far each player has come, and watching them play.
 use super::{HubApp, theme};
-use crate::games::{self, Climb, GAMES, Lane, Training, Watching};
+use crate::games::{self, GAMES, Lane, Training, Watching};
 use egui::{RichText, ScrollArea, Ui, vec2};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -144,7 +144,8 @@ fn steps(ui: &mut Ui, lane: &Lane, all: u32) {
 fn progress(id: &str, lane: &Lane) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(kept) = lane.kept.get(&lane.step.to_string()) {
-        out.push(format!("At this step it plays {:.0}% as well as with no events.", kept * 100.0));
+        // Some events bring more to do, so a score can even go up.
+        out.push(if *kept >= 1.0 { "At this step it plays as well as with no events.".to_owned() } else { format!("At this step it plays {:.0}% as well as with no events.", kept * 100.0) });
     }
     let change = |crowd: &str| {
         let [then, now] = *lane.since_start.get(crowd)?;
@@ -153,9 +154,8 @@ fn progress(id: &str, lane: &Lane) -> Vec<String> {
     if let (Some(normal), Some(storm)) = (change("normal"), change("worst")) {
         out.push(format!("Since the first day: {normal} in a normal chat, {storm} with 10 events at once."));
     }
-    let climb = |c: &Climb| if c.finished { "all 100 levels".to_owned() } else { format!("level {}", c.reached) };
-    if let (Some(normal), Some(storm)) = (lane.climb.get("normal"), lane.climb.get("storm")) {
-        out.push(format!("In one go it reached {} in a normal chat, and {} with nonstop trolls.", climb(normal), climb(storm)));
+    if let (Some(normal), Some(worst)) = (lane.streak.get("normal"), lane.streak.get("worst")) {
+        out.push(format!("Longest streak without a crash: {} levels in a normal chat, {} with 10 events at once.", normal.best_streak, worst.best_streak));
     }
     out
 }

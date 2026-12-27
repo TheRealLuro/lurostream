@@ -8,7 +8,7 @@ import { Brain } from "./play/brain.mjs";
 
 /** Every try gets its own seed, and for games with levels its own level. */
 export async function judge(game, players, { seed = 1, tries = 20, crowd = "normal" } = {}) {
-  const { Practice, SENSES, EXTRA, SCORE } = await import(`./lib/${game}.mjs`), at = EXTRA.indexOf(SCORE), senses = new Float32Array(SENSES.length);
+  const { Practice, SENSES, EXTRA, SCORE, LEVELS = 1 } = await import(`./lib/${game}.mjs`), at = EXTRA.indexOf(SCORE), senses = new Float32Array(SENSES.length);
   const scores = players.map(() => []);
   // Each player has a game of its own. Sharing one gave whoever came second a head start.
   for (const [k, player] of players.entries()) {
@@ -17,7 +17,7 @@ export async function judge(game, players, { seed = 1, tries = 20, crowd = "norm
       const s = seed * 100003 + n;
       if (!p?.reseed) { p = new Practice(s, { crowd }); await p.ready?.(); }
       if (p.reseed) { p.random = dice(s); p.reseed(s); }
-      p.begin({ level: (n * 37 + seed) % 100, place: false });
+      p.begin({ level: (n * 37 + seed) % LEVELS, place: false });
       for (let i = 0; i < 20000; i++) if (p.step(player.think(p.me.sense(senses))).ended) break;
       scores[k].push(+p.extra[at].toFixed(4));
     }

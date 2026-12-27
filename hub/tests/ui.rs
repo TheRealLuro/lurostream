@@ -681,7 +681,7 @@ fn the_games_tab_shows_each_player_and_can_stop_the_training() {
     let write = |pid: u32| {
         let lane = r#""sessions":24,"doing":"Practising","minutes":130.4,"better":3,"kept":{"8":0.49},"since_start":{"normal":[0.9,0.96],"worst":[0.27,0.41]}"#;
         std::fs::write(games.join("training.json"), format!(
-            r#"{{"running":true,"pid":{pid},"steps":10,"games":{{"dropper":{{"step":8,{lane},"climb":{{"normal":{{"reached":100,"finished":true}},"storm":{{"reached":15,"finished":false}}}}}},"strimmer":{{"step":8,{lane}}}}}}}"#)).unwrap();
+            r#"{{"running":true,"pid":{pid},"steps":10,"games":{{"dropper":{{"step":8,{lane},"streak":{{"normal":{{"best_streak":41,"usual_streak":12.5}},"worst":{{"best_streak":4,"usual_streak":0.8}}}}}},"strimmer":{{"step":8,{lane}}}}}}}"#)).unwrap();
     };
     // A program that has long gone does not count as running, whatever the file says.
     write(u32::MAX - 3);
@@ -693,7 +693,7 @@ fn the_games_tab_shows_each_player_and_can_stop_the_training() {
     h.run_steps(3);
     assert_eq!(h.query_all_by_label("Step 8 of 10").count(), 2);
     assert!(h.query_by_label("Since the first day: 90% to 96% of levels in a normal chat, 27% to 41% of levels with 10 events at once.").is_some());
-    assert!(h.query_by_label("In one go it reached all 100 levels in a normal chat, and level 15 with nonstop trolls.").is_some());
+    assert!(h.query_by_label("Longest streak without a crash: 41 levels in a normal chat, 4 with 10 events at once.").is_some());
     assert!(h.query_by_label("Has not trained yet.").is_some());
     shot(&mut h, "games");
     click(&mut h, "Stop training");

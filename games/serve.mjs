@@ -5,7 +5,7 @@
 const [game, count, seed, crowd] = [process.argv[2], Number(process.argv[3] ?? 32), Number(process.argv[4] ?? 1), process.argv[5] ?? "mixed"];
 const { Practice, SENSES, ACTIONS, EXTRA, SCORE } = await import(`./lib/${game}.mjs`);
 const games = [];
-for (let i = 0; i < count; i++) { games.push(new Practice(seed * 1000 + i, { crowd })); await new Promise((r) => setTimeout(r)); }
+for (let i = 0; i < count; i++) { games.push(new Practice(seed * 1000 + i, { crowd, share: 8 })); await new Promise((r) => setTimeout(r)); }
 for (const g of games) await g.ready?.();
 const S = SENSES.length, A = ACTIONS.length, W = S + 2 + EXTRA.length;
 const out = new Float32Array(count * W), bytes = Buffer.from(out.buffer), need = count * A * 4;

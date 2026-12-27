@@ -8,7 +8,7 @@ when it plays at least 85% as well there as with no viewers at all, or when it h
 
 Each round is some minutes of practice. Then the new player and the best one so far play exactly the same tries, and only one that does
 better takes over. After that it also plays against the player from the day this began, which is the honest way to see how far it has
-come, and Dropper tries to climb from level 1 to 100 in one go.
+come, and Dropper plays its endless levels to see how long a streak it can keep.
 
 Everything runs at the lowest priority, so the rest of the PC goes first, and the PC does not go to sleep.
 Writes data/games/training.json (what the hub shows) and data/games/training.log."""
@@ -227,9 +227,8 @@ class Nonstop:
         names = {"none": "none", str(NORMAL): "normal", str(STEPS): "worst"}
         about["since_start"] = {names[c]: [mean(old), mean(new)] for c, (old, new) in results.items() if old}
         if game == "dropper":
-            # Restart Game and Reset Timer throw it back however well it plays, so they are left out of the climb.
-            got = self.gather({c: ["node", str(HERE / "marathon.mjs"), c, str(best), "1", "Restart Game,Reset Timer", "3"] for c in ("normal", "storm")})
-            about["climb"] = {c: {k: d[k] for k in ("reached", "finished", "minutes", "deaths")} for c, d in got.items()}
+            got = self.gather({c: ["node", str(HERE / "marathon.mjs"), c, str(best), "1", "", "3"] for c in (str(NORMAL), str(STEPS))})
+            about["streak"] = {names[c]: {k: d[k] for k in ("best_streak", "usual_streak", "levels_finished", "crashes")} for c, d in got.items()}
 
     def promote(self, game, new, best):
         old = HOME / "old"

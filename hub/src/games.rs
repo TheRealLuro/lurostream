@@ -36,15 +36,15 @@ pub struct Lane {
     pub kept: BTreeMap<String, f32>,
     /// For each crowd, the scores of the player from the first day and of the best one now, on the same tries.
     pub since_start: BTreeMap<String, [f32; 2]>,
-    pub climb: BTreeMap<String, Climb>,
+    pub streak: BTreeMap<String, Streak>,
 }
 
-/// Dropper from level 1 in one go.
+/// Dropper's endless levels: how many in a row it finishes before a crash.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
-pub struct Climb {
-    pub reached: u32,
-    pub finished: bool,
+pub struct Streak {
+    pub best_streak: u32,
+    pub usual_streak: f32,
 }
 
 impl Training {

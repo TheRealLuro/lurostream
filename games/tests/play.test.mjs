@@ -90,7 +90,7 @@ for (const game of Object.keys(EVENTS)) test(`${game}: a pile-up keeps 4, 7 or 1
       assert.ok(v.running.size <= pile && !(v.running.has("Slow Down") && v.running.has("Speed Up")));
       if (i > 60) { sum += v.running.size; n++; }
     }
-    const most = game === "dropper" ? Math.min(9, pile) : pile; // Dropper only has nine that go together
+    const most = game === "dropper" ? Math.min(8, pile) : pile; // Dropper only has eight that go together
     assert.ok(sum / n > most * 0.85, `step ${step}: ${sum / n} at once`);
   }
 });

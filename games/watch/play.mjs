@@ -3,6 +3,7 @@ import { Brain } from "/_play/brain.mjs";
 import { Viewers } from "/_play/viewers.mjs";
 import { controls } from "/_watch/controls.mjs";
 import { panel } from "/_watch/panel.mjs";
+import { badge } from "/_watch/streak.mjs";
 
 const page = window.__harness, game = window.__game, ask = new URLSearchParams(location.search);
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
@@ -22,8 +23,13 @@ if (page.tap.play) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+if (page.tap.maps) {
+  if (ask.has("seed")) page.tap.maps.seed(Number(ask.get("seed")));
+  page.tap.go(page.tap.level); // the game opened on a level it came with, and this makes a new one
+}
 me.rest();
 page.me = me;
+const streak = me.streak ? badge(me.streak) : () => {};
 page.before = (t) => {
   const dt = last === null ? 1 / 60 : Math.min(0.1, (t - last) / 1000);
   last = t;
@@ -33,6 +39,7 @@ page.before = (t) => {
   if (since >= EVERY - 0.004) { since = since > 2 * EVERY ? 0 : since - EVERY; if (me.alive) me.act(brain.think(me.sense(senses))); }
   me.frame(dt);
   show();
+  streak();
   if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify(me.facts()) }).catch(() => {}); }
 };
 page.ready = true;

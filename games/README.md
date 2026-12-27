@@ -46,6 +46,24 @@ What each event does, and what a player should do about it, is in [EVENTS.md](EV
     node --test games/tests/events.test.mjs                                      # all 97 events, against the real games
     node --test games/tests/same.test.mjs games/tests/same-walk.test.mjs         # on screen = drawing off. Needs trained players
     node games/score.mjs player storm                                            # Dropper on every level, and how smoothly it moves
-    node games/marathon.mjs storm games/players/dropper.json 1 "Restart Game,Reset Timer"     # Dropper from level 1 to 100
+    node games/marathon.mjs 10 games/players/dropper.json     # how long a streak Dropper keeps in its endless levels
 
 The game files are not in git: the code is MIT, but the artwork keeps its owners' terms.
+
+## What we changed in the games
+
+The game files stay as they came. The changes are made while a game loads, by `taps/`, and count both in practice and on screen.
+
+- **Opposite events cancel out.** The longer one keeps the difference, and two of the same length are both gone.
+- **Dropper has no last level, and every start of a level is a new map.** The rings come from the game's own ring makers, and its
+  own autopilot checks that a map can be finished. Practice shares a map between 8 drops and then throws it away.
+- **Dropper has a streak:** levels finished in a row without a crash. The screen says which viewer's event ended it.
+
+## Ten steps of events
+
+Practice goes from rare to many. At steps 1 to 7 donations go from one every 40 seconds to one every 3; step 5 is close to a normal
+chat. At steps 8, 9 and 10 up to 4, 7 and 10 events run at once, nearly all of them bad. Dropper only has 8 that can run together.
+`--crowd` takes a step, `upto6` for practice at step 6 with the easier ones mixed in, or a name like `normal`.
+
+`python games/nonstop.py` trains all three games until `python games/nonstop.py --stop`. A new player only takes over after it beat the
+old one on exactly the same tries (`judge.mjs`).

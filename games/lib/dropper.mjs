@@ -9,8 +9,10 @@ const FRAME = 1 / 60, FRAMES = Math.round(EVERY / FRAME);
 export { SENSES, ACTIONS };
 /** How often each kind of crowd turns up in practice. The hard ones come most, because that is where it still fails. */
 const MIX = [["none", 0.05], ["normal", 0.15], ["busy", 0.2], ["raid", 0.3], ["storm", 0.3]];
+/** Levels have no end. These are the ones that differ: from 160 on they stay equally hard. */
+export const LEVELS = 160;
 /** How each level has been going, shared by the games in this process. Levels it fails come up more often. */
-const going = new Float32Array(100).fill(0.5);
+const going = new Float32Array(LEVELS).fill(0.5);
 /** What came out of a try, beside the reward. */
 export const EXTRA = ["ended", "won", "passed", "clean", "level", "seconds", "jolt"];
 /** The one that says how good a try was. Training keeps the player that does best on it. */
@@ -21,9 +23,12 @@ function pickLevel(random) {
 }
 
 export class Practice {
-  constructor(seed, { crowd = "mixed", place = 0.6 } = {}) {
+  /** `share` is how many drops may use the same map before it is thrown away. */
+  constructor(seed, { crowd = "mixed", place = 0.6, share = 1 } = {}) {
     this.random = dice(seed ^ 0x5bd1e995);
     Object.assign(this, start("dropper", { seed }));
+    this.tap.maps.seed(seed);
+    this.tap.maps.share(share);
     this.me = new Dropper(this.tap, controls(this.page));
     this.crowd = crowd;
     this.share = place;
@@ -78,7 +83,7 @@ export class Practice {
     else if (tap.mode === "won") { reward += 3; ended = 1; extra[1] = 1; }
     else if (tap.mode !== "falling" || tap.me !== body) this.settle(); // a viewer moved it to another level
     extra[0] = ended;
-    if (ended) going[tap.level] += 0.03 * (extra[1] - going[tap.level]);
+    if (ended && tap.level < LEVELS) going[tap.level] += 0.03 * (extra[1] - going[tap.level]);
     return { reward, ended };
   }
 }
