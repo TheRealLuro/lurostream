@@ -1,3 +1,4 @@
+use hub::camera::{Film, Rolling};
 use hub::chat::{BUNDLED, ChatBank, ChatEvent, Planner, Turn};
 use hub::library::Library;
 use hub::model::*;
@@ -178,4 +179,48 @@ fn a_game_moment_brings_its_own_mood_and_leaves_the_situation_alone() {
     assert_eq!(s.scene.mood, "serious");
     s.redo(&mut lib).unwrap();
     assert_eq!((s.mood(), s.scene.mood.as_str()), ("annoyed", "serious"));
+}
+
+struct FakeFilm(Rc<Cell<bool>>);
+
+impl Film for FakeFilm {
+    fn rolling(&self) -> Rolling { if self.0.get() { Rolling::Yes } else { Rolling::No("gone".into()) } }
+    fn picture(&self) -> Option<(u64, Vec<u8>)> { None }
+    fn file(&self) -> Option<String> { Some("test.mkv".into()) }
+    fn lost(&self) -> u32 { 0 }
+    fn stop(self: Box<Self>) -> anyhow::Result<()> { Ok(()) }
+}
+
+#[test]
+fn only_an_answer_filmed_from_start_to_end_goes_with_the_outfit() {
+    let (_d, mut lib, _mic, mut s) = setup();
+    let suit = lib.add_group(GroupKind::Outfit, "Suit", GroupKind::Outfit.default_targets()).unwrap();
+    let on = Rc::new(Cell::new(true));
+    s.film = Some(Box::new(FakeFilm(on.clone())));
+    s.outfit = Some(suit.clone());
+    let saved = |s: &Session, lib: &Library| lib.item(&s.last.as_ref().unwrap().item_id).unwrap().clone();
+
+    answer(&mut s, &mut lib);
+    let first = saved(&s, &lib);
+    assert!(first.groups.contains(&suit));
+    assert_eq!(first.line.unwrap().filmed, "test.mkv");
+    assert!(s.last.as_ref().unwrap().filmed);
+
+    // The camera goes away half way, and comes back half way.
+    for (begin, end) in [(true, false), (false, true)] {
+        on.set(begin);
+        s.turn.chosen = s.turn.chosen.or(Some(0));
+        s.toggle(&mut lib).unwrap();
+        on.set(end);
+        s.toggle(&mut lib).unwrap();
+        let line = saved(&s, &lib);
+        assert!(!line.groups.contains(&suit) && line.line.unwrap().filmed.is_empty());
+    }
+    assert_eq!(lib.counts(&suit).filmed, 3.0);
+    // An answer that is done again does not count twice.
+    on.set(true);
+    answer(&mut s, &mut lib);
+    assert_eq!(lib.counts(&suit).filmed, 6.0);
+    s.redo(&mut lib).unwrap();
+    assert_eq!(lib.counts(&suit).filmed, 3.0);
 }

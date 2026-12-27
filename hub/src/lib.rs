@@ -5,6 +5,7 @@ pub mod model;
 pub mod audio;
 pub mod avatar;
 pub mod brain;
+pub mod camera;
 pub mod chat;
 pub mod checklist;
 pub mod quality;

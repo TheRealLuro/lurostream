@@ -8,7 +8,8 @@ Everything is done from the hub, `lurostream.exe`.
 - **Checklist:** what to collect next, with counts that update as you add things.
 - **Collect:** start a session and answer the fake chat out loud. Comments come three at a time: press `Q`, `W` or `E`
   for the one you would answer live, and `Space` when you are done talking. `Space` also starts the others. `R` redoes it,
-  `N` skips, `S` changes the situation, `1` to `7` pick the mood.
+  `N` skips, `S` changes the situation, `1` to `7` pick the mood. With **Film me while I answer** ticked, the webcam records too:
+  choose the outfit you are wearing, press **Show camera** and sit inside the bright frame. The Checklist counts the filmed minutes for each outfit.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
   on an open group to add them.
 - **Train:** make a new version of your voice and compare it with the one before.
@@ -47,7 +48,8 @@ is written out on this PC, and the recording is deleted right after. **Answer fa
 
 **Real me** is your own video, saying what your voice says. Grey is filmed; black and tan are one photo each, so they move less. To make
 them as good as grey, film yourself talking in them for one or two minutes, chest up, hands off your face, with nobody else in the picture.
-Put the clip in `data/avatar/real/source` as `rebuild.sh` in `workers/face` describes, and run that script.
+**Collect** films you while you answer the chat and saves it in `data/sessions`. To use it, make the clip as `rebuild.sh` in `workers/face`
+describes, and run that script.
 
 For OBS, tick **Separate window for OBS**, then capture that window. The **3D model** also has a **Green screen**.
 

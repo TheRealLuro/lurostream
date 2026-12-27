@@ -132,7 +132,7 @@ own model. 55 minutes is above the advice for this model. The blind test decides
 - No music, game sound, NVIDIA Broadcast, noise removal or voice effects. Residue gets learned as part of the voice.
 - Mostly 2-10 second sentences, with about 20 longer stories of 15-25 seconds. The community project saw models
   cut off at about 12 seconds when every training clip was short.
-- Optional: film chest-up on a webcam or phone during the sessions. Stage 3 can use it for expressions and gestures.
+- Film chest-up on the webcam during the sessions. Collect does this (see "Filming in Collect"), and the live picture learns the mouth from it.
 
 ## Components
 
@@ -552,7 +552,25 @@ The owner said the 3D body does not look like them or realistic at all, and aske
 - **Private data:** clips, photos and everything made from them stay in `data/avatar/real`, out of git. The other person at the left edge is cropped out.
 - **Rebuild:** `workers/face/rebuild.sh`. **Try without the hub:** `workers/face/try_live.py`.
 
-## Stage 3: the game character, waiting for the install
+## Filming in Collect, built 2026-12-27
+
+The owner chose to go on with the real video instead of a rendered character, and to film themself while recording the voice.
+
+- **What is saved:** one video for each session, `data/sessions/<session>.mkv`, 2560x1440 at the webcam's own 30 pictures a second, about 200 MB a minute.
+  ffmpeg takes the webcam and the same microphone together, so lips and voice share one clock. The WAV for the voice is recorded as before.
+- **What counts:** an answer counts as filmed only when the camera ran from its first word to its last. It then also goes into the group of the outfit worn,
+  and its JSON names the video. Goals: 15 minutes in grey, 5 each in black and tan. They fit in the 28 minutes of voice that are left.
+- **The frame:** the preview shows the part the twin uses. It leaves out the left edge, where somebody else can be sitting.
+- **Privacy:** the camera is open only after Show camera or Start session, and never saved while only looking. If the hub crashes, Windows ends ffmpeg with it.
+- **Checked:** with made-up video, and with an old clip sent through the same steps up to the 25 pictures a second the face training reads (sound and picture
+  moved 0 ms). **Not checked:** the real webcam, because that would film the owner without them starting it.
+- **Next, once there is footage:** turn the sessions into lessons for the mouth, limit how much of a long session is packed for playing, and measure the
+  webcam's delay again (`BEHIND` in `fit.py`), because it can differ from the old recordings.
+
+## Stage 3: the game character, set aside
+
+On 2026-12-27 the owner looked at the improved 3D model and called it bad. The rendered character waits; the notes below are kept in case it comes back.
+The last two tries are on the branches `look-room` and `look-fine`.
 
 The owner wants their real face on a 3D character that looks as real as in big games. The hub's own renderer got a scanned skin, relief, single hairs and the real
 grey shirt (`workers/avatar`: `scan.py`, `light.py`, `shirt.py`), and they still found that it looks animated.

@@ -41,7 +41,7 @@ def between(a, b, t, dis):
 def main(src, out, crop, seconds=None):
     v = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "json", src], capture_output=True).stdout)["streams"][0]["avg_frame_rate"].split("/"); fps = int(v[0])/int(v[1]); cut = ["-t", str(seconds)] if seconds else []
     small = subprocess.run(["ffmpeg", "-v", "error", *cut, "-i", src, "-vf", f"crop={crop},scale=384:216,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout; g = np.frombuffer(small, np.uint8).reshape(-1, 216, 384)
-    D = np.array([np.abs(p.astype(np.int16)-q).mean() for p, q in zip(g[1:], g[:-1])]); new = fresh(D); at = np.flatnonzero(new)
+    D = np.array([np.abs(p.astype(np.int16)-q).mean() for p, q in zip(g[1:], g[:-1])]); new = fresh(D) if fps > 31 else np.r_[True, D > 0]; at = np.flatnonzero(new)      # the hub films at the webcam's own 30, where only a lost picture is a repeat
     # the webcam's own clock is even; the recording only noted it to the nearest sixtieth
     K = np.ones(9)/9; true = np.convolve(np.pad(at.astype(float), 4, "reflect", reflect_type="odd"), K, "valid"); true = np.clip(true, at-1.0, at+1.0); true = np.maximum.accumulate(true+np.arange(len(at))*1e-4)
     print(f"{len(new)} pictures at {fps:.0f} a second, {len(at)} really new = {len(at)/len(new)*fps:.1f} a second", flush=True)

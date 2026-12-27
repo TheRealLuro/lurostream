@@ -26,6 +26,7 @@ pub struct LineInfo {
     pub chat_message: String,
     pub passed_over: Vec<String>,
     pub session: String,
+    pub filmed: String,
     pub warnings: Vec<String>,
 }
 
@@ -33,6 +34,8 @@ pub struct LineInfo {
 pub struct Counts {
     pub lines: u32,
     pub seconds: f32,
+    /// Seconds of talking that are on video.
+    pub filmed: f32,
     pub photos: u32,
     pub videos: u32,
     pub rejected: u32,
@@ -218,6 +221,7 @@ impl Library {
                 passed_over: info.passed_over,
                 held_out: self.next_is_held_out(&info.groups),
                 session: info.session,
+                filmed: info.filmed,
                 warnings: info.warnings,
                 ..Default::default()
             }),
@@ -348,7 +352,9 @@ impl Library {
                 MediaKind::Video => c.videos += 1,
                 MediaKind::Line => {
                     c.lines += 1;
-                    c.seconds += item.line.as_ref().map_or(0.0, |l| l.seconds);
+                    let (seconds, filmed) = item.line.as_ref().map_or((0.0, false), |l| (l.seconds, !l.filmed.is_empty()));
+                    c.seconds += seconds;
+                    c.filmed += if filmed { seconds } else { 0.0 };
                 }
             }
         }
@@ -357,11 +363,12 @@ impl Library {
 
     /// 0 to 1, averaged over the targets that are set. None when the group has no target.
     pub fn progress(&self, group_id: &str) -> Option<f32> {
-        let targets = self.group(group_id)?.targets;
+        let Group { targets, kind, .. } = *self.group(group_id)?;
         let c = self.counts(group_id);
+        let seconds = if kind == GroupKind::Outfit { c.filmed } else { c.seconds };
         let parts: Vec<f32> = [
             (c.lines as f32, targets.lines as f32),
-            (c.seconds / 60.0, targets.minutes),
+            (seconds / 60.0, targets.minutes),
             (c.photos as f32, targets.photos as f32),
             (c.videos as f32, targets.videos as f32),
         ]

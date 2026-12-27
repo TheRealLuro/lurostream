@@ -1,6 +1,7 @@
 //! The Collect screen: answer a fake live chat out loud.
 use super::{HubApp, pressed, theme};
 use crate::audio::{Mic, Recorder, mics};
+use crate::camera::{Camera, FRAME, Film, PREVIEW, Rolling, Webcam, webcam_input, webcams};
 use crate::checklist::{PARTS, voice_goals};
 use crate::chat::{BUNDLED, ChatBank, ChatEvent, Planner};
 use crate::model::*;
@@ -16,6 +17,10 @@ pub struct CollectState {
     test: Option<Box<dyn Input>>,
     /// Slowly falling peak, so the meter is readable.
     held_level: f32,
+    cameras: Option<Vec<Webcam>>,
+    /// Open only while the owner checks the picture. Never written to disk.
+    pub looking: Option<Box<dyn Film>>,
+    preview: Option<(u64, egui::TextureHandle)>,
 }
 
 /// One for each message to choose from.
@@ -36,6 +41,7 @@ impl HubApp {
                     ui.label(theme::bold("Microphone"));
                     self.mic_level(ui);
                     ui.add_space(12.0);
+                    self.filming(ui);
                     self.progress_section(ui);
                 });
             });
@@ -136,6 +142,137 @@ impl HubApp {
         self.mic_level(ui);
     }
 
+    fn camera_section(&mut self, ui: &mut Ui) {
+        let title = ui.label(theme::bold("Camera"));
+        let mut film = !self.settings.no_camera;
+        if ui.checkbox(&mut film, "Film me while I answer").changed() {
+            self.settings.no_camera = !film;
+            self.collect.looking = None;
+            self.save_settings();
+        }
+        if !film {
+            ui.add(egui::Label::new(theme::small("Only your voice is recorded. Video of you talking is what makes your twin's face better.")).wrap());
+            return;
+        }
+        if self.collect.cameras.is_none() {
+            let found = self.check(webcams()).unwrap_or_default();
+            if !found.iter().any(|c| c.id == self.settings.camera_id) {
+                self.settings.camera_id = found.first().map(|c| c.id.clone()).unwrap_or_default();
+            }
+            self.collect.cameras = Some(found);
+        }
+        let list = self.collect.cameras.clone().unwrap_or_default();
+        let chosen = list.iter().find(|c| c.id == self.settings.camera_id).cloned();
+        let before = (self.settings.camera_id.clone(), self.settings.outfit.clone());
+        ui.horizontal(|ui| {
+            let name = chosen.as_ref().map_or("No camera found", |c| c.name.as_str());
+            egui::ComboBox::from_id_salt("camera").width(340.0).truncate().selected_text(name).show_ui(ui, |ui| {
+                for c in &list {
+                    ui.selectable_value(&mut self.settings.camera_id, c.id.clone(), &c.name);
+                }
+            }).response.labelled_by(title.id);
+            let looking = self.collect.looking.is_some();
+            if ui.add_enabled(chosen.is_some(), egui::Button::new(if looking { "Hide camera" } else { "Show camera" })).clicked() {
+                self.collect.looking = None;
+                self.collect.preview = None;
+                if !looking {
+                    let opened = webcam_input(&self.settings.camera_id, None).and_then(|input| Camera::start(&input, None));
+                    self.collect.looking = self.check(opened).map(|c| Box::new(c) as Box<dyn Film>);
+                }
+            }
+            if ui.button("Refresh").on_hover_text("Look for cameras again").clicked() {
+                self.collect.cameras = None;
+            }
+        });
+        let outfits: Vec<Group> = self.lib.groups().iter().filter(|g| g.kind == GroupKind::Outfit).cloned().collect();
+        let worn = outfits.iter().find(|g| g.id == self.settings.outfit);
+        ui.horizontal(|ui| {
+            let title = ui.label("Wearing");
+            egui::ComboBox::from_id_salt("outfit").width(200.0).selected_text(worn.map_or("Choose your outfit", |g| g.name.as_str())).show_ui(ui, |ui| {
+                for g in &outfits {
+                    ui.selectable_value(&mut self.settings.outfit, g.id.clone(), &g.name);
+                }
+            }).response.labelled_by(title.id);
+            if let Some(g) = worn {
+                let c = self.lib.counts(&g.id);
+                ui.label(theme::small(format!("{} / {} filmed", theme::clock(c.filmed), theme::clock(g.targets.minutes * 60.0))));
+            }
+        });
+        if before != (self.settings.camera_id.clone(), self.settings.outfit.clone()) {
+            if before.0 != self.settings.camera_id {
+                self.collect.looking = None;
+            }
+            self.save_settings();
+        }
+        if chosen.as_ref().is_some_and(Webcam::looks_processed) {
+            ui.add(egui::Label::new(RichText::new("This is a software camera. It can change your face, so pick the real one.")
+                .size(12.5).color(theme::WARN)).wrap());
+        }
+        ui.label(theme::small("Saved on this PC only, about 200 MB a minute."));
+        if self.collect.looking.is_some() {
+            self.camera_picture(ui, 480.0);
+            ui.add(egui::Label::new(theme::small("Only the bright part is used. Keep your whole head, your headset and your shoulders in it, and nobody else.")).wrap());
+        }
+    }
+
+    /// During a session: the picture, and whether it is being kept.
+    fn filming(&mut self, ui: &mut Ui) {
+        let Some(s) = &self.session else { return };
+        let Some(film) = &s.film else { return };
+        let outfit = s.outfit.as_ref().and_then(|id| self.lib.group(id)).map(|g| g.name.clone()).unwrap_or_default();
+        let (rolling, lost) = (film.rolling(), film.lost());
+        ui.label(theme::bold("Camera"));
+        match &rolling {
+            Rolling::Starting => drop(ui.label(theme::small("Starting the camera"))),
+            Rolling::Yes => drop(ui.label(RichText::new(format!("Filming: {outfit}")).size(12.5).color(theme::RED))),
+            Rolling::No(why) => {
+                ui.add(egui::Label::new(RichText::new(format!("Not filming. {why} Your voice is still saved. To film again, end the session and start a new one."))
+                    .size(12.5).color(theme::WARN)).wrap());
+            }
+        }
+        if rolling == Rolling::Yes {
+            self.camera_picture(ui, 268.0);
+            if lost > 0 {
+                ui.add(egui::Label::new(RichText::new(format!("{lost} pictures were lost. Close games and other heavy apps.")).size(12.5).color(theme::WARN)).wrap());
+            }
+        }
+        ui.add_space(12.0);
+    }
+
+    fn camera_picture(&mut self, ui: &mut Ui, width: f32) {
+        let film = self.session.as_ref().and_then(|s| s.film.as_ref()).or(self.collect.looking.as_ref());
+        let Some(film) = film else { return };
+        let (rect, _) = ui.allocate_exact_size(vec2(width, width * 9.0 / 16.0), egui::Sense::hover());
+        ui.painter().rect_filled(rect, 4.0, theme::LINE);
+        ui.ctx().request_repaint_after(Duration::from_millis(80));
+        match (film.rolling(), film.picture()) {
+            (Rolling::No(why), _) => {
+                ui.put(rect.shrink(12.0), egui::Label::new(RichText::new(why).color(theme::WARN)).wrap());
+            }
+            (_, None) => drop(ui.put(rect, egui::Spinner::new())),
+            (_, Some((number, pixels))) => {
+                if self.collect.preview.as_ref().is_none_or(|p| p.0 != number) {
+                    let image = egui::ColorImage::from_rgba_unmultiplied(PREVIEW, &pixels);
+                    match &mut self.collect.preview {
+                        Some(p) => {
+                            p.1.set(image, egui::TextureOptions::LINEAR);
+                            p.0 = number;
+                        }
+                        p => *p = Some((number, ui.ctx().load_texture("camera", image, egui::TextureOptions::LINEAR))),
+                    }
+                }
+                let Some((_, texture)) = &self.collect.preview else { return };
+                let paint = ui.painter();
+                let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                let [x, y, w, h] = FRAME;
+                let used = egui::Rect::from_min_size(rect.min + rect.size() * vec2(x, y), rect.size() * vec2(w, h));
+                paint.image(texture.id(), rect, whole, Color32::from_gray(90));
+                paint.image(texture.id(), used, egui::Rect::from_min_size(egui::pos2(x, y), vec2(w, h)), Color32::WHITE);
+                paint.rect_stroke(used, 0.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
+            }
+        }
+    }
+
     /// The level of the session, or of the test. Nothing when the mic is not open.
     fn mic_level(&mut self, ui: &mut Ui) {
         let level = self.session.as_ref().map(|s| s.input.level())
@@ -194,23 +331,38 @@ impl HubApp {
             ui.add_space(4.0);
             theme::card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                self.camera_section(ui);
+            });
+            ui.add_space(4.0);
+            theme::card(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 ui.label(theme::bold("Before you start"));
+                let on_camera: &[&str] = if self.settings.no_camera { &[] } else { &[
+                    "Chest up, headset on, in the same light and the same seat as your photos.",
+                    "Hands away from your face while you talk, and nobody else in the picture.",
+                    "Turn off tracking and beauty effects in EMEET Studio, then close it. The picture has to hold still.",
+                ] };
                 for tip in [
                     "Headphones on, and the same distance from the mic every time.",
                     "No music, game sound, NVIDIA Broadcast or noise removal.",
                     "React, don't read. 2 to 10 seconds is best, with a longer story now and then.",
-                ] {
+                ].iter().chain(on_camera) {
                     ui.horizontal_top(|ui| {
                         ui.label(RichText::new("•").color(theme::ACCENT));
-                        ui.add(egui::Label::new(tip).wrap());
+                        ui.add(egui::Label::new(*tip).wrap());
                     });
                 }
             });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                let ready = !self.settings.mic_id.is_empty();
+                let film = !self.settings.no_camera;
+                let dressed = self.lib.group(&self.settings.outfit).is_some();
+                let ready = !self.settings.mic_id.is_empty() && (!film || (dressed && !self.settings.camera_id.is_empty()));
                 if ui.add_enabled(ready, theme::primary("Start session").min_size(vec2(150.0, 40.0))).clicked() {
                     self.start_session();
+                }
+                if film && !dressed {
+                    ui.label(theme::muted("Choose the outfit you are wearing first."));
                 }
                 if ui.add(egui::Button::new("Edit chat messages").min_size(vec2(0.0, 40.0))).clicked() {
                     let path = self.chat_file();
@@ -233,15 +385,25 @@ impl HubApp {
 
     fn start_session(&mut self) {
         self.collect.test = None;
+        // The camera can only be open once.
+        self.collect.looking = None;
+        self.collect.preview = None;
         let started = (|| {
             let bank = ChatBank::parse(&std::fs::read_to_string(self.chat_file()?)?)
                 .map_err(|e| anyhow::anyhow!("There is a mistake in chat.txt. {e}"))?;
             let now = chrono::Local::now();
             let id = now.format("%Y%m%d-%H%M%S").to_string();
             let file = self.lib.dir().join("sessions").join(format!("{id}.wav"));
+            let film = if self.settings.no_camera { None } else {
+                let input = webcam_input(&self.settings.camera_id, Some(&self.settings.mic_id))?;
+                Some(Box::new(Camera::start(&input, Some(&file.with_extension("mkv")))?) as Box<dyn Film>)
+            };
             let input = Recorder::start(&self.settings.mic_id, Some(&file))?;
             let planner = Planner::new(bank, &self.lib, now.timestamp_millis() as u64);
-            Ok(Session::new(id, Box::new(input), planner, &self.lib))
+            let mut session = Session::new(id, Box::new(input), planner, &self.lib);
+            session.outfit = film.is_some().then(|| self.settings.outfit.clone());
+            session.film = film;
+            Ok(session)
         })();
         self.session = self.check(started);
         if self.session.is_some() {
@@ -252,7 +414,7 @@ impl HubApp {
     pub(super) fn end_session(&mut self) {
         let Some(s) = self.session.take() else { return };
         let count = s.saved_count;
-        let result = s.input.stop();
+        let result = s.stop();
         if self.check(result).is_some() {
             self.say(match count {
                 0 => "Session ended. No answers were saved.".to_owned(),
@@ -266,6 +428,7 @@ impl HubApp {
         let Some(s) = &mut self.session else { return };
         let mut result = Ok(());
         let answering = s.input.take_seconds();
+        let is_ready = s.is_ready();
         let mut play = None;
 
         theme::card(ui).show(ui, |ui| {
@@ -320,7 +483,8 @@ impl HubApp {
             ui.add_space(12.0);
             ui.horizontal(|ui| match answering {
                 None => {
-                    if event.is_some() && ui.add(theme::primary("Answer (Space)").min_size(vec2(170.0, 42.0))).clicked() {
+                    let word = if is_ready { "Answer (Space)" } else { "Starting camera" };
+                    if event.is_some() && ui.add_enabled(is_ready, theme::primary(word).min_size(vec2(170.0, 42.0))).clicked() {
                         result = s.toggle(&mut self.lib);
                     }
                     if ui.add(egui::Button::new(if event.is_some() { "Skip (N)" } else { "None of these (N)" }).min_size(vec2(90.0, 42.0))).clicked() {
@@ -355,9 +519,14 @@ impl HubApp {
                         last.report.seconds, theme::title_case(&last.mood), last.reaction.name(),
                     )));
                 });
-                if last.report.warnings.is_empty() {
-                    ui.label(RichText::new("Sounds clean").color(theme::ACCENT));
-                }
+                ui.horizontal(|ui| {
+                    if last.report.warnings.is_empty() {
+                        ui.label(RichText::new("Sounds clean").color(theme::ACCENT));
+                    }
+                    if last.filmed {
+                        ui.label(RichText::new("On video").color(theme::ACCENT));
+                    }
+                });
                 for w in &last.report.warnings {
                     ui.add(egui::Label::new(RichText::new(w).color(theme::WARN)).wrap());
                 }

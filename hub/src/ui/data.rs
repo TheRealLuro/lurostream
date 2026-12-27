@@ -302,6 +302,9 @@ impl HubApp {
                     if line.needs_listen() {
                         ui.label(RichText::new("Check sound").size(12.5).color(theme::WARN)).on_hover_text(line.warnings.join("\n"));
                     }
+                    if !line.filmed.is_empty() {
+                        ui.label(theme::small("On video"));
+                    }
                     if line.held_out {
                         ui.label(theme::small("For testing")).on_hover_text("Kept out of training, so the finished voice can be tested fairly.");
                     }

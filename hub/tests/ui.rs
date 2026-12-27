@@ -1,5 +1,6 @@
 //! Clicks through the real window without opening one. Set HUB_SHOTS to a folder to also save pictures.
 use egui_kittest::{Harness, kittest::Queryable};
+use hub::camera::{Film, PREVIEW, Rolling};
 use hub::chat::{BUNDLED, ChatBank, ChatEvent, Planner, Turn};
 use hub::library::{Library, LineInfo};
 use hub::model::*;
@@ -12,6 +13,19 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 struct FakeMic(Rc<Cell<bool>>);
+
+struct FakeFilm(Rolling);
+
+impl Film for FakeFilm {
+    fn rolling(&self) -> Rolling { self.0.clone() }
+    fn picture(&self) -> Option<(u64, Vec<u8>)> {
+        let [w, h] = PREVIEW;
+        Some((1, (0..w * h).flat_map(|i| [(i % w * 255 / w) as u8, 120, (i / w * 255 / h) as u8, 255]).collect()))
+    }
+    fn file(&self) -> Option<String> { Some("test.mkv".into()) }
+    fn lost(&self) -> u32 { 0 }
+    fn stop(self: Box<Self>) -> anyhow::Result<()> { Ok(()) }
+}
 
 impl Input for FakeMic {
     fn sample_rate(&self) -> u32 { 48_000 }
@@ -103,6 +117,45 @@ fn shot(h: &mut Harness<'static, HubApp>, name: &str) {
 }
 
 #[test]
+fn an_answer_on_camera_counts_for_the_outfit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Collect");
+    start_fake_session(&mut h);
+    let film = |h: &mut Harness<'static, HubApp>, r| h.state_mut().session.as_mut().unwrap().film = Some(Box::new(FakeFilm(r)));
+    h.state_mut().session.as_mut().unwrap().outfit = Some("outfit-suit".into());
+
+    // Nothing starts while the camera is still opening.
+    film(&mut h, Rolling::Starting);
+    h.run_steps(2);
+    assert!(h.query_by_label("Starting camera").is_some());
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    assert!(!h.state().session.as_ref().unwrap().is_answering());
+
+    film(&mut h, Rolling::Yes);
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    shot(&mut h, "collect-filming");
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    assert!(h.query_by_label("On video").is_some());
+    assert!((h.state().lib.counts("outfit-suit").filmed - 4.2).abs() < 0.01);
+
+    film(&mut h, Rolling::No("The camera is not connected.".into()));
+    h.run_steps(2);
+    shot(&mut h, "collect-camera-gone");
+    h.state_mut().session = None;
+    h.state_mut().tab = Tab::Checklist;
+    h.run_steps(3);
+    click(&mut h, "Show Outfits");
+    h.get_by_label("Suit, talking").scroll_to_me();
+    h.run_steps(8);
+    h.get_by_label("0:04 / 5:00");
+    shot(&mut h, "checklist-filmed");
+}
+
+#[test]
 fn collect_records_answers_with_the_keyboard() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(dir.path());
@@ -182,7 +235,7 @@ fn the_checklist_leads_to_what_is_missing_and_counts_by_itself() {
     h.get_by_label("Record part 1 of 3");
     h.get_by_label("0:18 / 18:20");
     h.get_by_label("0:07 / 7:00");
-    h.get_by_label("7 / 36 photos, 0 / 3 videos");
+    h.get_by_label("0:00 / 15:00, 7 / 36 photos, 0 / 3 videos");
     // The next step must not push the list out of sight.
     assert!(h.get_by_role_and_label(Role::Button, "Hide Voice and personality").rect().top() < 330.0);
     shot(&mut h, "checklist-voice");

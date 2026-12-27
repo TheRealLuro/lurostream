@@ -1,5 +1,6 @@
 //! A recording session: which message is up, what mood it is, and saving each answer into the right groups.
 use crate::audio::Recorder;
+use crate::camera::{Film, Rolling};
 use crate::chat::{ChatEvent, Planner, Scene, Turn};
 use crate::library::{Library, LineInfo};
 use crate::model::*;
@@ -56,6 +57,7 @@ impl Input for Recorder {
 
 #[derive(Clone, Debug)]
 pub struct Saved {
+    pub filmed: bool,
     pub item_id: String,
     pub turn: Turn,
     pub reaction: Reaction,
@@ -66,12 +68,18 @@ pub struct Saved {
 pub struct Session {
     pub id: String,
     pub input: Box<dyn Input>,
+    /// The camera, when the owner wants to be filmed.
+    pub film: Option<Box<dyn Film>>,
+    /// The outfit they are wearing. Filmed answers go into its group.
+    pub outfit: Option<String>,
     pub scene: Scene,
     pub turn: Turn,
     /// Newest last.
     pub feed: VecDeque<ChatEvent>,
     pub last: Option<Saved>,
     pub saved_count: u32,
+    /// Whether the camera was running when the answer began.
+    began_on_film: bool,
     planner: Planner,
     answers_in_scene: u32,
     next_message_at: f64,
@@ -85,6 +93,9 @@ impl Session {
         Self {
             id,
             input,
+            film: None,
+            outfit: None,
+            began_on_film: false,
             scene,
             turn,
             feed,
@@ -99,6 +110,28 @@ impl Session {
     /// The mood for the message that is up.
     pub fn mood(&self) -> &str {
         self.turn.mood.as_deref().unwrap_or(&self.scene.mood)
+    }
+
+    fn on_film(&self) -> bool {
+        self.film.as_ref().is_some_and(|f| f.rolling() == Rolling::Yes)
+    }
+
+    /// False while the camera is still opening, so no answer is missing from the video.
+    pub fn is_ready(&self) -> bool {
+        self.film.as_ref().is_none_or(|f| f.rolling() != Rolling::Starting)
+    }
+
+    fn begin(&mut self) {
+        if self.is_ready() {
+            self.began_on_film = self.on_film();
+            self.input.begin_take();
+        }
+    }
+
+    /// Stops the microphone and the camera, and finishes both files.
+    pub fn stop(self) -> Result<()> {
+        let film = self.film.map_or(Ok(()), |f| f.stop());
+        self.input.stop().and(film)
     }
 
     pub fn is_answering(&self) -> bool {
@@ -141,16 +174,16 @@ impl Session {
             return self.finish(lib);
         }
         if self.turn.chosen.is_some() {
-            self.input.begin_take();
+            self.begin();
         }
         Ok(())
     }
 
     /// Picks the message to answer and starts recording.
     pub fn choose(&mut self, index: usize) {
-        if !self.is_answering() && index < self.turn.options.len() {
+        if !self.is_answering() && self.is_ready() && index < self.turn.options.len() {
             self.turn.chosen = Some(index);
-            self.input.begin_take();
+            self.begin();
         }
     }
 
@@ -165,8 +198,13 @@ impl Session {
         let event = self.turn.event().context("no message was chosen")?.clone();
         let mood = self.mood().to_owned();
         let report = quality::check(&samples, rate);
+        // Only counts as filmed when the camera ran from the first word to the last.
+        let filmed = self.film.as_ref().filter(|_| self.began_on_film && self.on_film()).and_then(|f| f.file()).unwrap_or_default();
+        let mut groups = vec![mood_group_id(&mood), event.reaction.group_id()];
+        groups.extend(self.outfit.clone().filter(|_| !filmed.is_empty()));
         let item_id = lib.add_line(&samples, rate, LineInfo {
-            groups: vec![mood_group_id(&mood), event.reaction.group_id()],
+            groups,
+            filmed: filmed.clone(),
             chat_user: event.user.clone(),
             chat_message: event.text.clone(),
             passed_over: self.turn.passed_over(),
@@ -174,7 +212,7 @@ impl Session {
             warnings: report.warnings.clone(),
         })?;
         self.planner.set_answered(&event, true);
-        self.last = Some(Saved { item_id, turn: self.turn.clone(), reaction: event.reaction, mood, report });
+        self.last = Some(Saved { filmed: !filmed.is_empty(), item_id, turn: self.turn.clone(), reaction: event.reaction, mood, report });
         self.saved_count += 1;
         self.answers_in_scene += u32::from(self.turn.mood.is_none());
         if self.answers_in_scene >= ANSWERS_PER_SCENE {

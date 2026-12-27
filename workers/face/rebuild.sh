@@ -5,7 +5,8 @@
 #   pictures/<expression>/           expression photos, only read
 #   data/avatar/real/mesh/*.npz      where the 478 face points sit on the mesh (match), and the owner's body fit (body), from workers/avatar
 # Needs models/mhr, tools/ditto (github.com/antgroup/ditto-talkinghead, folder core and LICENSE, commit c3e47ee) and models/ditto (digital-avatar/ditto-talkinghead).
-# make_clip: uv run --script workers/face/smooth.py <recording> data/avatar/real/source/grey4.mp4 3392:1908:448:240      (evens out the webcam's timing; the crop leaves out whoever sits at the left)
+# make_clip: uv run --script workers/face/smooth.py <recording> data/avatar/real/source/grey4.mp4 iw*.8833:ih*.8833:iw*.1167:ih*.1111
+#            (evens out the webcam's timing; the crop is the bright frame in the hub's Collect tab. Works on data/sessions/*.mkv, which Collect films, and on other recordings)
 cd "$(dirname "$0")/../.." || exit 1
 export PYTHONUTF8=1
 here=workers/face code=tools/ditto models=models/ditto real=data/avatar/real

@@ -151,7 +151,19 @@ pub fn sections(lib: &Library, facts: Facts) -> Vec<Section> {
     }
     let mut body = from_groups(lib, GroupKind::Body);
     body.push(Task::new("Your height", "Sets the size of your 3D body.", Need::Set(facts.height), Action::Height));
-    let mut outfits = from_groups(lib, GroupKind::Outfit);
+    let mut outfits = Vec::new();
+    for g in lib.groups().iter().filter(|g| g.kind == GroupKind::Outfit) {
+        let c = lib.counts(&g.id);
+        let row = |name, how: &str, needs, action| Task { name, how: how.into(), needs, action, group: Some(g.id.clone()), optional: false };
+        let media = needs(&c, &Targets { minutes: 0.0, ..g.targets });
+        if !media.is_empty() {
+            outfits.push(row(g.name.clone(), &g.notes, media, Action::AddFiles(g.id.clone())));
+        }
+        if g.targets.minutes > 0.0 {
+            outfits.push(row(format!("{}, talking", g.name), "Wear it and record in Collect with the camera on. This is what makes the mouth and face better.",
+                vec![Need::Seconds { have: c.filmed, want: g.targets.minutes * 60.0 }], Action::Record));
+        }
+    }
     outfits.push(Task::new("Choose your outfits", "Make one group for each outfit you want to wear on stream.",
         Need::Count { have: lib.groups().iter().filter(|g| g.kind == GroupKind::Outfit).count() as u32, want: OUTFITS, unit: "outfit" }, Action::NewOutfit));
     let section = |title, about, total, tasks| Section { title, about, total, tasks };
@@ -163,7 +175,7 @@ pub fn sections(lib: &Library, facts: Facts) -> Vec<Section> {
             photos: front, half left, half right, from above and from below.", kind_total(lib, GroupKind::Face),
             from_groups(lib, GroupKind::Face)),
         section("Body", "Tight clothes, plain background, whole body in the picture.", kind_total(lib, GroupKind::Body), body),
-        section("Outfits", "For each one: 8 photos all around, 4 close-ups of the details, and a slow turn on video.",
+        section("Outfits", "Your twin is made from video of you talking in each one. Collect films you while you record your answers.",
             kind_total(lib, GroupKind::Outfit), outfits),
     ]
 }
@@ -198,6 +210,11 @@ pub fn next_step(lib: &Library, sections: &[Section]) -> Option<Step> {
     if n.listen > 0 {
         return step("Listen to the sound warnings", "Play each one, then keep it or reject it.",
             vec![Need::Left(n.listen)], Action::Listen, VOICE);
+    }
+    let film = Need::Seconds { have: kind_filmed(lib), want: lib.groups().iter().filter(|g| g.kind == GroupKind::Outfit).map(|g| g.targets.minutes * 60.0).sum() };
+    if !film.met() {
+        return step("Film yourself talking in each outfit", "Keep answering the chat with the camera on. Your voice gets better from it too.",
+            vec![film], Action::Record, "Outfits");
     }
     for (title, word) in [("Face", "Take your face photos"), ("Body", "Take your body photos"), ("Outfits", "Photograph your outfits")] {
         if let Some(s) = sections.iter().find(|s| s.title == title && !s.done()) {
@@ -261,13 +278,18 @@ pub fn needs(c: &Counts, t: &Targets) -> Vec<Need> {
     out
 }
 
+/// Seconds of talking on camera, counted up to what each outfit needs.
+fn kind_filmed(lib: &Library) -> f32 {
+    lib.groups().iter().filter(|g| g.kind == GroupKind::Outfit).map(|g| lib.counts(&g.id).filmed.min(g.targets.minutes * 60.0)).sum()
+}
+
 /// All groups of one kind added up. Extra photos in one group do not make up for another.
 pub fn kind_total(lib: &Library, kind: GroupKind) -> Vec<Need> {
     let (mut have, mut want) = (Counts::default(), Targets::default());
     let mut groups = 0;
     for g in lib.groups().iter().filter(|g| g.kind == kind && g.id != talking_video_id()) {
         let (c, t) = (lib.counts(&g.id), g.targets);
-        have.seconds += c.seconds.min(t.minutes * 60.0);
+        have.seconds += if kind == GroupKind::Outfit { c.filmed } else { c.seconds }.min(t.minutes * 60.0);
         have.lines += c.lines.min(t.lines);
         have.photos += c.photos.min(t.photos);
         have.videos += c.videos.min(t.videos);

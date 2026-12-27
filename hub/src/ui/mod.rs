@@ -28,6 +28,11 @@ pub enum Tab {
 #[serde(default)]
 pub struct Settings {
     pub mic_id: String,
+    pub camera_id: String,
+    /// Record the voice only.
+    pub no_camera: bool,
+    /// The outfit group worn last.
+    pub outfit: String,
     pub mute_headphones: bool,
     /// Makes the voice hurry. Version 1 needs it; later ones learned the owner's pace.
     pub fast_voice: bool,
@@ -248,7 +253,7 @@ impl eframe::App for HubApp {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if let Some(s) = self.session.take() {
-            let _ = s.input.stop();
+            let _ = s.stop();
         }
     }
 }

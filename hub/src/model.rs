@@ -51,14 +51,14 @@ impl GroupKind {
         match self {
             Self::Voice => Targets { minutes: 5.0, ..Default::default() },
             Self::Reaction => Targets { lines: 30, ..Default::default() },
-            Self::Outfit => Targets { photos: 12, videos: 1, ..Default::default() },
+            Self::Outfit => Targets { minutes: 5.0, photos: 12, videos: 1, ..Default::default() },
             Self::Face => Targets { photos: 20, ..Default::default() },
             Self::Body => Targets { photos: 8, ..Default::default() },
         }
     }
 }
 
-/// What a group is aiming for. Zero means no target.
+/// What a group is aiming for. Zero means no target. For an outfit, the minutes are talking on camera in it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Targets {
@@ -304,6 +304,9 @@ pub struct LineDetails {
     /// Kept aside for blind tests, never trained on.
     pub held_out: bool,
     pub session: String,
+    /// The video in the sessions folder that shows the owner saying it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub filmed: String,
     /// Problems found by the audio check, in plain words.
     pub warnings: Vec<String>,
     /// The owner listened and kept it despite the warnings.

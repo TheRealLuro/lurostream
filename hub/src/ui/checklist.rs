@@ -85,7 +85,7 @@ impl HubApp {
             let head = ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW), Layout::right_to_left(Align::Center), |ui| {
                 let quiet = |text: RichText| egui::Label::new(text).selectable(false);
                 slot(ui, 18.0, Align::Max, |ui| drop(ui.add(quiet(theme::muted(if open { "▾" } else { "▸" })))));
-                slot(ui, 190.0, Align::Max, |ui| {
+                slot(ui, 270.0, Align::Max, |ui| {
                     let color = if s.done() { theme::ACCENT } else { theme::TEXT };
                     ui.add(quiet(RichText::new(amount(&s.total)).color(color)));
                 });

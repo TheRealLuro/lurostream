@@ -60,7 +60,7 @@ fn an_empty_library_starts_with_a_mic_test_and_lists_everything() {
     assert_eq!(next_title(&lib), "Test your mic");
     let all: Vec<String> = sections(&lib, Facts::default()).iter().map(|s| format!("{}: {}", s.title, amount(&s.total))).collect();
     assert_eq!(all, ["Set up: 0 / 3 answers", "Voice and personality: 0:00 / 55:00", "Face: 0 / 100 photos", "Body: 0 / 8 photos",
-        "Outfits: 0 / 36 photos, 0 / 3 videos"]);
+        "Outfits: 0:00 / 15:00, 0 / 36 photos, 0 / 3 videos"]);
     assert_eq!(amount(&task(&lib, "Voice and personality", "chill").needs), "0:00 / 16:00");
     // 12 expressions, the neutral set, and the optional video.
     let face = section(&lib, "Face").tasks;
@@ -145,5 +145,5 @@ fn outfits_count_their_own_photos_and_extras_do_not_cover_for_others() {
     assert_eq!(amount(&task(&lib, "Outfits", "Black hoodie").needs), "7 / 12 photos, 0 / 1 video");
     assert_eq!(amount(&task(&lib, "Outfits", "Choose your outfits").needs), "1 / 3 outfits");
     lib.import_files(&photos(&dir, 100, 20), &[hoodie]);
-    assert_eq!(amount(&section(&lib, "Outfits").total), "12 / 36 photos, 0 / 3 videos");
+    assert_eq!(amount(&section(&lib, "Outfits").total), "0:00 / 15:00, 12 / 36 photos, 0 / 3 videos");
 }
