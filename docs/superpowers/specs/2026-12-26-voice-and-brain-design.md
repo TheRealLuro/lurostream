@@ -556,14 +556,18 @@ The owner said the 3D body does not look like them or realistic at all, and aske
 
 The owner chose to go on with the real video instead of a rendered character, and to film themself while recording the voice.
 
-- **What is saved:** one video for each session, `data/sessions/<session>.mkv`, 2560x1440 at the webcam's own 30 pictures a second, about 200 MB a minute.
+- **What is saved:** one video for each session, `data/sessions/<session>.mkv`, 2560x1440, up to 30 pictures a second, about 200 MB a minute.
   ffmpeg takes the webcam and the same microphone together, so lips and voice share one clock. The WAV for the voice is recorded as before.
 - **What counts:** an answer counts as filmed only when the camera ran from its first word to its last. It then also goes into the group of the outfit worn,
   and its JSON names the video. Goals: 15 minutes in grey, 5 each in black and tan. They fit in the 28 minutes of voice that are left.
 - **The frame:** the preview shows the part the twin uses. It leaves out the left edge, where somebody else can be sitting.
 - **Privacy:** the camera is open only after Show camera or Start session, and never saved while only looking. If the hub crashes, Windows ends ffmpeg with it.
 - **Checked:** with made-up video, and with an old clip sent through the same steps up to the 25 pictures a second the face training reads (sound and picture
-  moved 0 ms). **Not checked:** the real webcam, because that would film the owner without them starting it.
+  moved 0 ms).
+- **The real webcam (2026-12-27):** it opens in about a second at 1440p, together with the HyperX, and closes properly. In a dim room it sends only 20 to 21
+  pictures a second but stamps them as 30, so ten seconds of picture became seven beside ten seconds of sound. The PC's clock now times the pictures: 9.8 s
+  of picture beside 10 s of sound. `smooth.py` reads those times. The hub counts the pictures and asks for more light below 26 a second. In 1080p at 60 the
+  same room gave 32 a second; more light is preferred, because 1440p shows the mouth sharper. **Not checked:** the owner talking in front of it.
 - **Next, once there is footage:** turn the sessions into lessons for the mouth, limit how much of a long session is packed for playing, and measure the
   webcam's delay again (`BEHIND` in `fit.py`), because it can differ from the old recordings.
 

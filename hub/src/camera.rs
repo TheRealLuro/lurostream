@@ -2,6 +2,7 @@
 //! so lips and voice share one clock, and hands small pictures back for the preview.
 use crate::thumbs::hide_console;
 use anyhow::{Context, Result, bail};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -16,6 +17,10 @@ pub const FRAME: [f32; 4] = [448.0 / 3840.0, 240.0 / 2160.0, 3392.0 / 3840.0, 19
 const WIDEST: u32 = 2560;
 /// A camera that sends nothing for this long is gone.
 const SILENCE: Duration = Duration::from_secs(4);
+/// The speed is counted over this long.
+const COUNTED: Duration = Duration::from_secs(2);
+/// Below this many pictures a second the lips are hard to learn from.
+pub const SLOW: f32 = 26.0;
 /// Opening a webcam takes a moment.
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -81,7 +86,9 @@ fn ask(args: &[&str]) -> Result<String> {
 /// What ffmpeg has to open. `mic_id` is the microphone as the Collect tab knows it; without one there is no sound.
 pub fn webcam_input(camera_id: &str, mic_id: Option<&str>) -> Result<Vec<String>> {
     let options = ask(&["-f", "dshow", "-list_options", "true", "-i", &format!("video={camera_id}")])?;
-    let mut args: Vec<String> = ["-f", "dshow", "-rtbufsize", "1024M"].map(String::from).into();
+    // In a dim room a webcam sends fewer pictures but still stamps them as 30 a second, so the PC's clock is used instead.
+    // Otherwise the picture runs too fast and leaves the sound behind.
+    let mut args: Vec<String> = ["-f", "dshow", "-rtbufsize", "1024M", "-use_video_device_timestamps", "0"].map(String::from).into();
     if let Some([w, h]) = best_size(&options) {
         args.extend(["-vcodec", "mjpeg", "-framerate", "30", "-video_size"].map(String::from));
         args.push(format!("{w}x{h}"));
@@ -116,6 +123,8 @@ pub trait Film {
     fn picture(&self) -> Option<(u64, Vec<u8>)>;
     /// The name of the video being written. None when only looking.
     fn file(&self) -> Option<String>;
+    /// Pictures the camera really sends each second. None until it has been counted.
+    fn speed(&self) -> Option<f32>;
     /// Pictures the PC was too slow to keep.
     fn lost(&self) -> u32;
     fn stop(self: Box<Self>) -> Result<()>;
@@ -126,6 +135,8 @@ struct Seen {
     number: u64,
     pixels: Vec<u8>,
     at: Option<Instant>,
+    /// When the latest pictures came.
+    times: VecDeque<Instant>,
     ended: bool,
     lost: u32,
     words: Vec<String>,
@@ -152,7 +163,7 @@ impl Camera {
             cmd.args(["-c:a", "pcm_s16le", "-f", "matroska", "-n"]).arg(file);
         }
         let [w, h] = PREVIEW;
-        cmd.args(["-map", "0:v", "-vf", &format!("fps=12,scale={w}:{h},format=rgba"), "-f", "rawvideo", "pipe:1"]);
+        cmd.args(["-map", "0:v", "-vf", &format!("scale={w}:{h},format=rgba"), "-fps_mode", "passthrough", "-f", "rawvideo", "pipe:1"]);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         hide_console(&mut cmd);
         let mut child = cmd.spawn().context("ffmpeg is needed for the camera and was not found")?;
@@ -166,7 +177,12 @@ impl Camera {
             while out.read_exact(&mut pixels).is_ok() {
                 let mut s = s.lock().unwrap();
                 s.number += 1;
-                s.at = Some(Instant::now());
+                let now = Instant::now();
+                s.at = Some(now);
+                s.times.push_back(now);
+                while s.times.front().is_some_and(|t| now - *t > COUNTED) {
+                    s.times.pop_front();
+                }
                 s.pixels.clone_from(&pixels);
             }
             s.lock().unwrap().ended = true;
@@ -230,6 +246,13 @@ impl Film for Camera {
 
     fn file(&self) -> Option<String> {
         Some(self.file.as_ref()?.file_name()?.to_string_lossy().into_owned())
+    }
+
+    fn speed(&self) -> Option<f32> {
+        let s = self.seen.lock().unwrap();
+        let long = *s.times.back()? - *s.times.front()?;
+        // The first seconds are uneven while the camera sets its light.
+        (self.started.elapsed() > COUNTED * 2 && long > COUNTED / 2).then(|| (s.times.len() - 1) as f32 / long.as_secs_f32())
     }
 
     fn lost(&self) -> u32 {

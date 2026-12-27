@@ -187,6 +187,7 @@ impl Film for FakeFilm {
     fn rolling(&self) -> Rolling { if self.0.get() { Rolling::Yes } else { Rolling::No("gone".into()) } }
     fn picture(&self) -> Option<(u64, Vec<u8>)> { None }
     fn file(&self) -> Option<String> { Some("test.mkv".into()) }
+    fn speed(&self) -> Option<f32> { Some(30.0) }
     fn lost(&self) -> u32 { 0 }
     fn stop(self: Box<Self>) -> anyhow::Result<()> { Ok(()) }
 }

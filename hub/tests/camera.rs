@@ -56,7 +56,9 @@ fn a_recording_has_picture_and_sound_and_a_preview() {
     let camera = Camera::start(&made_up(), Some(&file)).unwrap();
     wait(&camera);
     assert_eq!(camera.rolling(), Rolling::Yes);
-    std::thread::sleep(Duration::from_secs(2));
+    std::thread::sleep(Duration::from_secs(5));
+    let speed = camera.speed().unwrap();
+    assert!((speed - 30.0).abs() < 2.5, "{speed}");
     let (number, pixels) = camera.picture().unwrap();
     assert!(number > 10, "{number}");
     assert_eq!(pixels.len(), PREVIEW[0] * PREVIEW[1] * 4);
@@ -113,4 +115,35 @@ fn a_crash_of_the_hub_turns_the_camera_off_and_keeps_the_video() {
     let kept = dir.path().join("kept.mkv");
     std::fs::rename(&file, &kept).expect("ffmpeg is still running");
     assert!(probe(&kept, "stream=codec_name").contains("h264"));
+}
+
+/// Turns the real webcam on for a few seconds, so only by hand and with the owner's yes. It saves nothing unless a file is named:
+/// HUB_TEST_CAMERA=1 [HUB_TEST_MIC=<mic id> HUB_TEST_FILM=<new .mkv>] cargo test --test camera -- --ignored --exact the_real_webcam --nocapture
+#[test]
+#[ignore]
+fn the_real_webcam() {
+    if std::env::var("HUB_TEST_CAMERA").is_err() {
+        return;
+    }
+    let film = std::env::var("HUB_TEST_MIC").ok().zip(std::env::var("HUB_TEST_FILM").ok());
+    let webcam = webcams().unwrap().into_iter().find(|c| !c.looks_processed()).expect("no webcam");
+    // As in Collect: look first, then start a session right after.
+    let steps = [Some((None, None, 6)), film.as_ref().map(|(m, f)| (Some(m.as_str()), Some(Path::new(f)), 10))];
+    for (mic, file, seconds) in steps.into_iter().flatten() {
+        let input = webcam_input(&webcam.id, mic).unwrap();
+        println!("{}: {}", webcam.name, input[..input.len() - 1].join(" "));
+        let begin = Instant::now();
+        let camera = Camera::start(&input, file).unwrap();
+        wait(&camera);
+        let opened = begin.elapsed().as_secs_f32();
+        assert_eq!(camera.rolling(), Rolling::Yes);
+        let first = camera.picture().unwrap().0;
+        std::thread::sleep(Duration::from_secs(seconds));
+        let shown = camera.picture().unwrap().0 - first;
+        assert_eq!(camera.rolling(), Rolling::Yes);
+        println!("open after {opened:.1} s, {:.1} pictures a second, the hub says {:?}, {} lost", shown as f32 / seconds as f32, camera.speed(), camera.lost());
+        let begin = Instant::now();
+        Box::new(camera).stop().unwrap();
+        println!("closed after {:.1} s", begin.elapsed().as_secs_f32());
+    }
 }

@@ -1,7 +1,7 @@
 //! The Collect screen: answer a fake live chat out loud.
 use super::{HubApp, pressed, theme};
 use crate::audio::{Mic, Recorder, mics};
-use crate::camera::{Camera, FRAME, Film, PREVIEW, Rolling, Webcam, webcam_input, webcams};
+use crate::camera::{Camera, FRAME, Film, PREVIEW, Rolling, SLOW, Webcam, webcam_input, webcams};
 use crate::checklist::{PARTS, voice_goals};
 use crate::chat::{BUNDLED, ChatBank, ChatEvent, Planner};
 use crate::model::*;
@@ -211,6 +211,7 @@ impl HubApp {
         ui.label(theme::small("Saved on this PC only, about 200 MB a minute."));
         if self.collect.looking.is_some() {
             self.camera_picture(ui, 480.0);
+            self.too_dark(ui);
             ui.add(egui::Label::new(theme::small("Only the bright part is used. Keep your whole head, your headset and your shoulders in it, and nobody else.")).wrap());
         }
     }
@@ -232,11 +233,21 @@ impl HubApp {
         }
         if rolling == Rolling::Yes {
             self.camera_picture(ui, 268.0);
+            self.too_dark(ui);
             if lost > 0 {
                 ui.add(egui::Label::new(RichText::new(format!("{lost} pictures were lost. Close games and other heavy apps.")).size(12.5).color(theme::WARN)).wrap());
             }
         }
         ui.add_space(12.0);
+    }
+
+    fn too_dark(&self, ui: &mut Ui) {
+        let film = self.session.as_ref().and_then(|s| s.film.as_ref()).or(self.collect.looking.as_ref());
+        if let Some(speed) = film.and_then(|f| f.speed()).filter(|s| *s < SLOW) {
+            ui.add(egui::Label::new(RichText::new(format!(
+                "Only {speed:.0} pictures a second, and your lips need 30. The room is probably too dark for the camera: put more light on your face.",
+            )).size(12.5).color(theme::WARN)).wrap());
+        }
     }
 
     fn camera_picture(&mut self, ui: &mut Ui, width: f32) {
@@ -338,7 +349,7 @@ impl HubApp {
                 ui.set_width(ui.available_width());
                 ui.label(theme::bold("Before you start"));
                 let on_camera: &[&str] = if self.settings.no_camera { &[] } else { &[
-                    "Chest up, headset on, in the same light and the same seat as your photos.",
+                    "Chest up, headset on, with plenty of light on your face. A dim room makes the camera slow.",
                     "Hands away from your face while you talk, and nobody else in the picture.",
                     "Turn off tracking and beauty effects in EMEET Studio, then close it. The picture has to hold still.",
                 ] };

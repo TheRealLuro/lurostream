@@ -23,6 +23,7 @@ impl Film for FakeFilm {
         Some((1, (0..w * h).flat_map(|i| [(i % w * 255 / w) as u8, 120, (i / w * 255 / h) as u8, 255]).collect()))
     }
     fn file(&self) -> Option<String> { Some("test.mkv".into()) }
+    fn speed(&self) -> Option<f32> { Some(21.4) }
     fn lost(&self) -> u32 { 0 }
     fn stop(self: Box<Self>) -> anyhow::Result<()> { Ok(()) }
 }
@@ -136,6 +137,7 @@ fn an_answer_on_camera_counts_for_the_outfit() {
     film(&mut h, Rolling::Yes);
     h.key_press(egui::Key::Space);
     h.run_steps(2);
+    assert!(h.query_by_label_contains("Only 21 pictures a second").is_some());
     shot(&mut h, "collect-filming");
     h.key_press(egui::Key::Space);
     h.run_steps(2);
@@ -567,7 +569,9 @@ fn the_real_picture_speaks_with_the_voice() {
     let luro = "print(json.dumps({'id':r['id'],'mood':'hype','speed':'fast','text':'You said '+r['message']}),flush=True)";
     h.state_mut().use_for_reacting(Some(hub::brain::Brain::start_with(worker(luro), dir.path().join("luro.log")).unwrap()));
     let until = |h: &mut Harness<'_, HubApp>, what: &str| {
-        for _ in 0..400 {
+        // Starting the three helpers takes a while when the PC is busy.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while std::time::Instant::now() < end {
             std::thread::sleep(std::time::Duration::from_millis(10));
             h.run_steps(1);
             if h.state().twin_is() == what { return; }

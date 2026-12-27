@@ -38,15 +38,22 @@ def between(a, b, t, dis):
     return np.clip(near*(1-w[..., None])+far*w[..., None], 0, 255).astype(np.uint8)
 
 
+def moments(src, seconds=None):
+    """When each picture was taken, in seconds. The hub's recordings carry the real times, which are not even."""
+    d = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time:format=start_time", "-of", "json", src], capture_output=True).stdout)
+    t = np.sort([float(p["pts_time"]) for p in d["packets"]])-float(d["format"].get("start_time", 0))
+    return t if seconds is None else t[t < seconds]
+
+
 def main(src, out, crop, seconds=None):
-    v = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate", "-of", "json", src], capture_output=True).stdout)["streams"][0]["avg_frame_rate"].split("/"); fps = int(v[0])/int(v[1]); cut = ["-t", str(seconds)] if seconds else []
-    small = subprocess.run(["ffmpeg", "-v", "error", *cut, "-i", src, "-vf", f"crop={crop},scale=384:216,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout; g = np.frombuffer(small, np.uint8).reshape(-1, 216, 384)
-    D = np.array([np.abs(p.astype(np.int16)-q).mean() for p, q in zip(g[1:], g[:-1])]); new = fresh(D) if fps > 31 else np.r_[True, D > 0]; at = np.flatnonzero(new)      # the hub films at the webcam's own 30, where only a lost picture is a repeat
-    # the webcam's own clock is even; the recording only noted it to the nearest sixtieth
-    K = np.ones(9)/9; true = np.convolve(np.pad(at.astype(float), 4, "reflect", reflect_type="odd"), K, "valid"); true = np.clip(true, at-1.0, at+1.0); true = np.maximum.accumulate(true+np.arange(len(at))*1e-4)
+    P = moments(src, seconds); fps = (len(P)-1)/(P[-1]-P[0]); cut = ["-t", str(seconds)] if seconds else []
+    small = subprocess.run(["ffmpeg", "-v", "error", *cut, "-i", src, "-vf", f"crop={crop},scale=384:216,format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True).stdout; g = np.frombuffer(small, np.uint8).reshape(-1, 216, 384)
+    D = np.array([np.abs(p.astype(np.int16)-q).mean() for p, q in zip(g[1:], g[:-1])]); new = (fresh(D) if fps > 40 else np.r_[True, D > 0])[:len(P)]; at = np.flatnonzero(new)      # the hub films at the webcam's own speed, where only a lost picture is a repeat
+    # the webcam's own clock is even; the recording only noted it to the nearest sixtieth of a second
+    K = np.ones(9)/9; true = np.convolve(np.pad(P[at], 4, "reflect", reflect_type="odd"), K, "valid"); true = np.clip(true, P[at]-1/60, P[at]+1/60); true = np.maximum.accumulate(true+np.arange(len(at))*2e-6)
     print(f"{len(new)} pictures at {fps:.0f} a second, {len(at)} really new = {len(at)/len(new)*fps:.1f} a second", flush=True)
-    n = int(len(new)/fps*OUT); need = np.arange(n)*fps/OUT; i = np.clip(np.searchsorted(true, need, "right")-1, 0, len(at)-2); t = np.clip((need-true[i])/(true[i+1]-true[i]), 0, 1)
-    r = subprocess.Popen(["ffmpeg", "-v", "error", *cut, "-i", src, "-vf", f"crop={crop},scale={W}:{H}:flags=lanczos", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, bufsize=W*H*3)
+    n = int((P[-1]+1/fps)*OUT); need = np.arange(n)/OUT; i = np.clip(np.searchsorted(true, need, "right")-1, 0, len(at)-2); t = np.clip((need-true[i])/(true[i+1]-true[i]), 0, 1)
+    r = subprocess.Popen(["ffmpeg", "-v", "error", *cut, "-i", src, "-vf", f"crop={crop},scale={W}:{H}:flags=lanczos", "-fps_mode", "passthrough", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"], stdout=subprocess.PIPE, bufsize=W*H*3)
     w = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(OUT), "-i", "-", *cut, "-i", src, "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", out], stdin=subprocess.PIPE)
     dis = lambda: cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM); keep, seen, k, jobs = {}, -1, 0, deque(); cv2.setNumThreads(2)
     with ThreadPoolExecutor(6) as pool:
