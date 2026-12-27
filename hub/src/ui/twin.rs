@@ -1,9 +1,10 @@
-//! The Twin screen: the owner's 3D body, live. It listens, answers in their voice, and moves as it speaks.
+//! The Twin screen: the owner, live, as a real picture or a 3D body. It listens, answers in their voice, and moves as it speaks.
 use super::{HubApp, Tab, theme};
 use crate::audio::{Recorder, mics};
 use crate::avatar::{Avatar, Mouth, Performer, mood_pose, mouth};
 use crate::brain::Brain;
 use crate::chat::ChatEvent;
+use crate::face::{self, Face};
 use crate::model::{MOODS, Reaction};
 use crate::stage::{Shot, Stage, folder};
 use crate::transcribe::{Event, Transcriber};
@@ -78,8 +79,27 @@ struct Body {
     last: Instant,
 }
 
+/// The live picture made from the owner's own video.
+#[derive(Default)]
+struct Real {
+    /// The outfits it can wear. None until looked for.
+    looks: Option<Vec<String>>,
+    look: String,
+    /// The mood while it says nothing.
+    mood: usize,
+    face: Option<Face>,
+    /// On the screen and running, so the voice waits for it.
+    live: bool,
+    texture: Option<egui::TextureHandle>,
+    /// The outfit in `texture` before the live picture runs.
+    still: String,
+}
+
 #[derive(Default)]
 pub struct TwinState {
+    real: Real,
+    /// Shows the 3D body in place of the real picture.
+    model: bool,
     body: Option<Result<Body, String>>,
     outfit: String,
     shot: Shot,
@@ -97,7 +117,103 @@ pub struct TwinState {
     listening_since: Option<Instant>,
 }
 
+impl TwinState {
+    /// The live picture, while the voice should wait for it.
+    pub(super) fn live_face(&mut self) -> Option<&mut Face> {
+        self.real.face.as_mut().filter(|_| self.real.live)
+    }
+
+    /// Stops at once, whatever it is saying or about to say.
+    pub(super) fn quiet(&mut self) {
+        let speaks = !self.lips.is_over(Instant::now());
+        self.lips.stop();
+        if let Some(f) = self.live_face()
+            && (speaks || f.is_waiting())
+        {
+            f.stop();
+        }
+    }
+
+    /// An answer is ready, but its picture is still being made.
+    fn is_about_to_speak(&self) -> bool {
+        self.real.live && self.real.face.as_ref().is_some_and(Face::is_waiting)
+    }
+}
+
 impl HubApp {
+    /// True while the real picture is the one to show.
+    fn shows_real(&mut self) -> bool {
+        let real = &mut self.twin.real;
+        if real.looks.is_none() {
+            let found = face::looks(self.lib.dir());
+            real.look = found.first().cloned().unwrap_or_default();
+            real.looks = Some(found);
+        }
+        !self.twin.model && !self.twin.real.look.is_empty()
+    }
+
+    /// Tests use this to show pictures without a graphics card.
+    pub fn use_for_picture(&mut self, face: Option<Face>) {
+        self.twin.real.face = face;
+    }
+
+    /// Shows the live picture and lets the voice be heard with it.
+    fn run_real(&mut self, ctx: &egui::Context, wanted: bool) {
+        let Some(f) = &mut self.twin.real.face else { return };
+        let (sound, picture) = f.step(Instant::now());
+        if let Some(why) = f.over.take() {
+            // The voice goes on without a picture.
+            let rest = f.release();
+            self.twin.real.face = None;
+            self.twin.real.live = false;
+            self.twin.real.still.clear();
+            for s in sound.into_iter().chain(rest) {
+                self.play_sound(s.id, s.rate, &s.samples);
+            }
+            self.check::<()>(Err(anyhow::anyhow!("The live picture stopped. {why}")));
+            return;
+        }
+        let was = self.twin.real.live;
+        self.twin.real.live = wanted && f.ready;
+        let mut sound = sound;
+        if was && !self.twin.real.live {
+            sound.extend(f.release());
+        }
+        if !was && self.twin.real.live {
+            f.look(&self.twin.real.look);
+            f.mood(MOODS[self.twin.real.mood]);
+        }
+        for s in sound {
+            self.play_sound(s.id, s.rate, &s.samples);
+        }
+        if let Some(p) = picture.filter(|_| wanted) {
+            self.twin.real.still.clear();
+            self.show_picture(ctx, p);
+        }
+    }
+
+    fn show_picture(&mut self, ctx: &egui::Context, picture: Arc<egui::ColorImage>) {
+        match &mut self.twin.real.texture {
+            Some(t) => t.set(picture, egui::TextureOptions::LINEAR),
+            t => *t = Some(ctx.load_texture("real twin", picture, egui::TextureOptions::LINEAR)),
+        }
+    }
+
+    /// The owner in the chosen outfit, until the live picture runs.
+    fn show_still(&mut self, ctx: &egui::Context) {
+        let real = &mut self.twin.real;
+        if real.live || real.still == real.look {
+            return;
+        }
+        real.still = real.look.clone();
+        let file = face::folder(self.lib.dir()).join(format!("{}.jpg", real.look));
+        if let Ok(i) = image::open(file) {
+            let i = i.to_rgb8();
+            let picture = egui::ColorImage::from_rgb([i.width() as usize, i.height() as usize], &i);
+            self.show_picture(ctx, Arc::new(picture));
+        }
+    }
+
     fn load_body(&mut self) {
         if self.twin.body.is_some() {
             return;
@@ -135,7 +251,20 @@ impl HubApp {
         if self.twin.auto {
             self.answer_chat();
         }
+        let real = self.shows_real();
+        self.run_real(ctx, on_screen && real);
         if !on_screen {
+            return;
+        }
+        if real {
+            self.show_still(ctx);
+            let now = Instant::now();
+            let talks = !self.twin.lips.is_over(now);
+            self.twin.quiet_since = if talks { None } else { self.twin.quiet_since.or(Some(now)) };
+            if self.twin.window {
+                self.stream_window(ctx);
+            }
+            ctx.request_repaint_after(Duration::from_millis(if self.twin.real.face.is_some() { 10 } else { 200 }));
             return;
         }
         self.load_body();
@@ -175,7 +304,16 @@ impl HubApp {
     fn picture(&mut self, ui: &mut Ui, turns: bool) {
         let room = ui.available_size();
         let width = room.x.min(room.y * 16.0 / 9.0).max(64.0);
-        let (rect, got) = ui.allocate_exact_size(vec2(width, width * 9.0 / 16.0), if turns { Sense::drag() } else { Sense::hover() });
+        let real = self.shows_real();
+        let (rect, got) = ui.allocate_exact_size(vec2(width, width * 9.0 / 16.0), if turns && !real { Sense::drag() } else { Sense::hover() });
+        if real {
+            got.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Your twin"));
+            if let Some(t) = &self.twin.real.texture {
+                let all = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                ui.painter().image(t.id(), rect, all, egui::Color32::WHITE);
+            }
+            return;
+        }
         got.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Your twin. Drag to look around it."));
         let shot = &mut self.twin.shot;
         if turns {
@@ -218,12 +356,18 @@ impl HubApp {
     }
 
     pub(super) fn twin_tab(&mut self, ui: &mut Ui) {
-        self.load_body();
-        if let Some(Err(why)) = &self.twin.body {
+        let real = self.shows_real();
+        if !real {
+            self.load_body();
+        }
+        if let Some(Err(why)) = self.twin.body.as_ref().filter(|_| !real) {
             let why = why.clone();
             theme::page(ui, 560.0, |ui| {
                 ui.heading("Your twin");
                 ui.label(why);
+                if self.twin.model && ui.button("Back to the real me").clicked() {
+                    self.twin.model = false;
+                }
             });
             return;
         }
@@ -235,7 +379,50 @@ impl HubApp {
         egui::CentralPanel::default().frame(frame(theme::BG)).show(ui, |ui| ui.vertical_centered(|ui| self.picture(ui, true)));
     }
 
+    fn real_controls(&mut self, ui: &mut Ui) {
+        let real = &mut self.twin.real;
+        ui.label(theme::bold("Outfit"));
+        ui.horizontal_wrapped(|ui| {
+            for name in real.looks.iter().flatten() {
+                if ui.selectable_label(real.look == *name, theme::title_case(name)).clicked() {
+                    real.look = name.clone();
+                    if let Some(f) = &mut real.face {
+                        f.look(name);
+                    }
+                }
+            }
+        });
+        ui.label(theme::small("Grey is your real video. The others are one photo each, so they move less."));
+        ui.add_space(12.0);
+        ui.label(theme::bold("Mood while quiet"));
+        ui.horizontal_wrapped(|ui| {
+            for (i, mood) in MOODS.iter().enumerate() {
+                if ui.selectable_label(real.mood == i, theme::title_case(mood)).clicked() {
+                    real.mood = i;
+                    if let Some(f) = &mut real.face {
+                        f.mood(mood);
+                    }
+                }
+            }
+        });
+        ui.label(theme::small("When it speaks, it picks the mood itself."));
+        ui.add_space(12.0);
+        ui.label(theme::bold("View"));
+        ui.checkbox(&mut self.twin.window, "Separate window for OBS");
+    }
+
     fn twin_controls(&mut self, ui: &mut Ui) {
+        if self.twin.real.looks.as_ref().is_some_and(|l| !l.is_empty()) {
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut self.twin.model, false, "Real me");
+                ui.selectable_value(&mut self.twin.model, true, "3D model");
+            });
+            ui.add_space(12.0);
+        }
+        if self.shows_real() {
+            self.real_controls(ui);
+            return;
+        }
         let Some(Ok(b)) = &mut self.twin.body else { return };
         ui.label(theme::bold("Outfit"));
         ui.horizontal_wrapped(|ui| {
@@ -286,7 +473,8 @@ impl HubApp {
     fn twin_talk(&mut self, ui: &mut Ui) {
         let voice = self.live.voice.as_ref().map(|v| v.ready);
         let brain = self.live.brain.as_ref().map(|b| b.ready);
-        if voice != Some(true) || brain != Some(true) {
+        let picture = self.twin.real.face.as_ref().is_none_or(|f| f.ready);
+        if voice != Some(true) || brain != Some(true) || !picture {
             ui.horizontal(|ui| {
                 if voice.is_none() || brain.is_none() {
                     let training = self.train.running.is_some();
@@ -294,10 +482,14 @@ impl HubApp {
                         self.wake();
                     }
                     let who = self.picked_voice().unwrap_or("A stock voice".into());
-                    ui.label(theme::small(format!("Starts {who} and Luro. They use about 7 GB of graphics memory.")));
+                    ui.label(theme::small(if self.shows_real() {
+                        format!("Starts {who}, Luro and the live picture. They use about 10 GB of graphics memory, so close games first.")
+                    } else {
+                        format!("Starts {who} and Luro. They use about 7 GB of graphics memory.")
+                    }));
                 } else {
                     ui.spinner();
-                    ui.label("Waking up. This takes about 20 seconds, and longer the first time.");
+                    ui.label("Waking up. This takes about 25 seconds, and up to 2 minutes after the PC was restarted.");
                     if ui.button("Cancel").clicked() {
                         self.sleep();
                     }
@@ -344,6 +536,10 @@ impl HubApp {
             let started = Brain::start(self.lib.dir(), self.lib.dir().join("luro.log"));
             self.live.brain = self.check(started);
         }
+        if self.twin.real.face.is_none() && self.shows_real() {
+            let started = Face::start(self.lib.dir(), self.lib.dir().join("face.log"));
+            self.twin.real.face = self.check(started);
+        }
         if self.twin.ears.is_none() {
             let started = Transcriber::listen(self.lib.dir().join("ears.log"));
             self.twin.ears = self.check(started);
@@ -353,6 +549,7 @@ impl HubApp {
     fn sleep(&mut self) {
         self.twin.auto = false;
         self.twin.lips.stop();
+        (self.twin.real.face, self.twin.real.live) = (None, false);
         self.turn_voice_off();
         self.live.brain = None;
         self.twin.ears = None;
@@ -371,7 +568,7 @@ impl HubApp {
     fn answer_chat(&mut self) {
         let ready = self.live.voice.as_ref().is_some_and(|v: &Voice| v.ready) && self.live.brain.as_ref().is_some_and(|b| b.ready);
         let rested = self.twin.lips.is_over(Instant::now()) && self.twin.quiet_since.is_none_or(|t| t.elapsed() > Duration::from_millis(1500));
-        if ready && rested && self.twin.mic.is_none() && self.twin.listening_since.is_none() && !self.live.is_busy() {
+        if ready && rested && self.twin.mic.is_none() && self.twin.listening_since.is_none() && !self.live.is_busy() && !self.twin.is_about_to_speak() {
             self.next_event();
             self.react();
         }
@@ -390,12 +587,18 @@ impl HubApp {
         let ready = self.live.voice.as_ref().map(|v| v.ready).zip(self.live.brain.as_ref().map(|b| b.ready));
         match ready {
             None => "asleep",
+            Some(_) if self.twin.real.face.as_ref().is_some_and(|f| !f.ready) => "waking up",
             Some((true, true)) if self.twin.listening_since.is_some() => "writing out what you said",
             Some((true, true)) if self.twin.lips.mouth(Instant::now()).is_some() => "talking",
-            Some((true, true)) if self.live.is_busy() => "thinking",
+            Some((true, true)) if self.live.is_busy() || self.twin.is_about_to_speak() => "thinking",
             Some((true, true)) => "awake",
             _ => "waking up",
         }
+    }
+
+    /// Live pictures shown so far, and those skipped because they came too late.
+    pub fn pictures_seen(&self) -> (u32, u32) {
+        self.twin.real.face.as_ref().map(Face::seen).unwrap_or_default()
     }
 
     /// The last thing it said, with its mood.

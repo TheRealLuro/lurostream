@@ -465,6 +465,90 @@ fn the_twin_hears_answers_and_moves() {
     h.get_by_label("Wake it up");
 }
 
+/// Sends pictures the way the live worker does: a new one for each that was shown, and a first one for each line.
+const PICTURES: &str = "import sys,json,struct
+o=sys.stdout.buffer
+n=0; turn=0; seen=open(sys.argv[1],'a')
+def s(k,d): o.write(k+struct.pack('<I',len(d))+d); o.flush()
+def p():
+ global n
+ s(b'P',struct.pack('<II',n,turn)+bytes([40*(n%6),120,200])*(16*9)); n+=1
+s(b'J',json.dumps({'ready':True,'size':[16,9]}).encode())
+for i in range(5): p()
+known=set()
+for l in sys.stdin:
+ r=json.loads(l)
+ if 'shown' in r: p()
+ elif 'stop' in r: turn+=1; n=r['stop']+1; [p() for i in range(5)]
+ elif 'pcm' in r and r['id'] not in known: known.add(r['id']); s(b'J',json.dumps({'id':r['id'],'starts':n,'turn':turn}).encode())
+ if 'shown' not in r: r.pop('pcm',0); print(json.dumps(r),file=seen,flush=True)
+";
+
+#[test]
+fn the_real_picture_speaks_with_the_voice() {
+    let dir = tempfile::tempdir().unwrap();
+    let live = dir.path().join("data/avatar/real/live");
+    std::fs::create_dir_all(&live).unwrap();
+    for (name, long) in [("grey", 9), ("tan", 1)] {
+        std::fs::write(live.join(format!("{name}.frames")), vec![0; long]).unwrap();
+        std::fs::write(live.join(format!("{name}.npz")), "x").unwrap();
+        image::RgbImage::from_pixel(32, 18, image::Rgb([90, 60, 200])).save(live.join(format!("{name}.jpg"))).unwrap();
+    }
+    let mut h = app(dir.path());
+    click(&mut h, "Twin");
+    // Seen before anything runs, and no 3D body is needed for it.
+    h.get_by_label("Your twin");
+    h.get_by_label_contains("Luro and the live picture.");
+    assert!(h.query_by_label("Gesture").is_none());
+    click(&mut h, "3D model");
+    h.get_by_label("Your 3D body has not been built on this PC yet.");
+    click(&mut h, "Back to the real me");
+    shot(&mut h, "twin-real-asleep");
+
+    let told = dir.path().join("told");
+    let mut pictures = std::process::Command::new("python");
+    pictures.args(["-I", "-c", PICTURES]).arg(&told);
+    h.state_mut().use_for_picture(Some(hub::face::Face::start_with(pictures, dir.path().join("face.log")).unwrap()));
+    let voice = "if 'id' in r: print(json.dumps({'id':r['id'],'rate':24000,'pcm':base64.b64encode(b'\\x00\\x20\\x00\\xe0'*12000).decode()}),flush=True); print(json.dumps({'id':r['id'],'done':True,'first':0.02,'seconds':1.0}),flush=True)";
+    h.state_mut().use_for_live(Some(Voice::start_with(worker(voice), dir.path().join("voice.log")).unwrap()), vec![]);
+    let luro = "print(json.dumps({'id':r['id'],'mood':'hype','speed':'fast','text':'You said '+r['message']}),flush=True)";
+    h.state_mut().use_for_reacting(Some(hub::brain::Brain::start_with(worker(luro), dir.path().join("luro.log")).unwrap()));
+    let until = |h: &mut Harness<'_, HubApp>, what: &str| {
+        for _ in 0..400 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.run_steps(1);
+            if h.state().twin_is() == what { return; }
+        }
+        panic!("never {what}, it is {}", h.state().twin_is());
+    };
+    until(&mut h, "awake");
+    click(&mut h, "Tan");
+    h.state_mut().tell("hello there");
+    until(&mut h, "talking");
+    shot(&mut h, "twin-real");
+    // Something newer cuts it off, and is answered in its place.
+    h.state_mut().tell("wait");
+    assert_ne!(h.state().twin_is(), "talking");
+    until(&mut h, "talking");
+    until(&mut h, "awake");
+    let told = std::fs::read_to_string(told).unwrap();
+    for part in [r#"{"look": "tan"}"#, r#""mood": "hype""#, r#""done": true"#, r#"{"stop": "#] {
+        assert!(told.contains(part), "{part} is missing in {told}");
+    }
+
+    // On another screen the voice does not wait for a picture nobody sees.
+    click(&mut h, "Live");
+    h.state_mut().tell("still there");
+    until(&mut h, "talking");
+    assert_eq!(std::fs::read_to_string(dir.path().join("told")).unwrap().matches("\"id\": 2").count(), 0);
+    click(&mut h, "Twin");
+    // Without the live picture the voice goes on.
+    h.state_mut().use_for_picture(None);
+    until(&mut h, "awake");
+    h.state_mut().tell("again");
+    until(&mut h, "talking");
+}
+
 #[test]
 fn a_new_voice_is_trained_and_compared_without_names() {
     let dir = tempfile::tempdir().unwrap();

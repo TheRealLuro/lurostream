@@ -45,9 +45,13 @@ Everything about one voice is in `data/voices/made/<name>`.
 Open **Twin** and press **Wake it up**. Press **Talk**, say something and press **Done talking**, or type and press Enter. What you say
 is written out on this PC, and the recording is deleted right after. **Answer fake chat** lets it run by itself.
 
-For OBS, tick **Separate window for OBS** and **Green screen**, then capture that window.
+**Real me** is your own video, saying what your voice says. Grey is filmed; black and tan are one photo each, so they move less. To make
+them as good as grey, film yourself talking in them for one or two minutes, chest up, hands off your face, with nobody else in the picture.
+Put the clip in `data/avatar/real/source` as `rebuild.sh` in `workers/face` describes, and run that script.
 
-The body is in `data/avatar/live`. `workers/avatar/rebuild.sh` makes it again from `data/avatar/build`.
+For OBS, tick **Separate window for OBS**, then capture that window. The **3D model** also has a **Green screen**.
+
+The 3D body is in `data/avatar/live`. `workers/avatar/rebuild.sh` makes it again from `data/avatar/build`.
 To check it without the hub: `cargo run --release --example twin_shot -- ../data <output folder> stills`.
 
 ## Sounding like you in words

@@ -90,7 +90,7 @@ impl eframe::App for Talk {
         self.last = now;
         let is = self.app.twin_is();
         if is != self.was {
-            println!("{:6.2} s {is} | {:.0} frames a second, slowest {:.0} ms | {}", (now - self.since).as_secs_f32(), self.frames as f32 / (now - self.since).as_secs_f32().max(0.001), self.slow, self.app.last_line());
+            println!("{:6.2} s {is} | pictures shown, skipped {:?} | {:.0} frames a second, slowest {:.0} ms | {}", (now - self.since).as_secs_f32(), self.app.pictures_seen(), self.frames as f32 / (now - self.since).as_secs_f32().max(0.001), self.slow, self.app.last_line());
             if is == "awake" {
                 let Some(next) = self.args.get(2 + self.step).cloned() else { std::process::exit(0) };
                 self.step += 1;

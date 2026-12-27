@@ -41,7 +41,8 @@ RTX 5070 12 GB, Ryzen 7 7700X, 31 GB RAM, Windows 11. The desktop already uses a
 | Qwen3-TTS 1.7B CustomVoice, 8 bit (Q8_0) | 3.4 GB | Measured alone on this PC, 2026-12-26 |
 | **Stage 1 total** | **6.9 GB** | Measured together, down from 8.1 GB |
 
-That leaves about 3.6 GB for the avatar and a game. The hub never trains and runs live at the same time.
+The live picture of the owner adds 1.8 GB. With it and the desktop, 9.9 GB of the card's 12 GB is in use (2026-12-27), which leaves
+about 2 GB for a game. The hub never trains and runs live at the same time.
 
 ## Models
 
@@ -147,7 +148,7 @@ One Rust program, `lurostream.exe`, built with egui, a light interface library.
 | **Train** | One button makes the next voice from every answer that has text: progress, time left, stop. Below it the new voice and the one before say the same lines in a hidden order, the owner picks the closer one for each, and then chooses which voice Live uses. | 1 |
 | **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
 | **Games** | Game setup and controls. | 2 |
-| **Twin** | The owner's 3D body, live. Talk to it by microphone or keyboard, and it answers in the owner's voice with lips, mood and gestures. Outfits, moods, gestures, grey model, green screen, and a separate window for OBS. | 3 |
+| **Twin** | The owner, live: **Real me** is their own video saying what the voice says, **3D model** is the body. Talk to it by microphone or keyboard, and it answers in the owner's voice with lips and mood. Outfits, moods and a separate window for OBS; the 3D model also has gestures, a grey model and a green screen. | 3 |
 
 - Tabs that are not built yet are not shown.
 - The interface is Rust; the models are not. Voice training and speech run in Python, and Luro runs in `llama-server`,
@@ -266,7 +267,7 @@ Differences:
 | Owner's plan | This design | Why |
 |---|---|---|
 | Qwen3-TTS Base, 3-second clone | 1.7B CustomVoice, trained | Base takes no mood instruction, which dramatic reactions need. CustomVoice already runs at 8x real time here. |
-| Live face replacement on top of the 3D avatar | Textured 3D head from photos first. Face replacement is tested in stage 3 | About 3.6 GB is left for the avatar, the game and any face model together. A second face step also adds delay. |
+| Live face replacement on top of the 3D avatar | The owner's own video with only the lower face redrawn | The painted 3D head did not look like the owner (2026-12-26). Their real video does, and it needs less memory than a face swap over a 3D render. |
 | Game control first, then voice | Voice first | The recordings need the owner's time, and the owner put the games last. |
 
 ## Personality and filter
@@ -478,8 +479,8 @@ Stage 1 is built as three parts, each with its own plan and each usable alone.
 **After stage 1**, in the order the owner chose on 2026-12-26:
 1. The skeleton that moves the body.
 2. The 3D render of the owner over that skeleton, in a very light renderer.
-3. The owner's likeness on the face. It is on the 3D head itself, painted from their photos. A realistic face swap onto photos
-   or video is not part of this build.
+3. The owner's likeness on the face. The painted 3D head was not good enough, so the live picture is now made from the owner's
+   own video with Ditto, a LivePortrait-type tool. Only the owner's footage of themself is used.
 4. The games.
 
 ## Before going public
@@ -487,6 +488,8 @@ Stage 1 is built as three parts, each with its own plan and each usable alone.
 - Turn on a visible AI label and check the current platform rules. HypeMyStream currently supports TikTok only, and
   secondary sources say TikTok expects a label on realistic AI content.
 - Re-run the filter and permission checks against real chat.
+- Asked "are you a real person", Luro answered yes (2026-12-27). It must not tell viewers that it is human. Give it an honest answer in
+  the owner's style and a check in code.
 
 ## Notes for the game stage: HypeMyStream, local version
 
@@ -517,6 +520,26 @@ From its README (read at the version pushed 2026-11-29):
 - **Measured with everything running:** 64 frames a second, slowest frame 16 ms, 7.3 GB of graphics memory for voice, Luro and body.
   A typed line is answered after 0.9 to 1.4 s, a spoken one after about 2 to 2.4 s. Waking up takes 20 s.
 - **Not done:** the full speech filter (only politics is handled now), legs from real photos, and clothes that swing on their own.
+
+## Stage 3: the real picture, built 2026-12-27
+
+The owner said the 3D body does not look like them or realistic at all, and asked for something like FaceFusion or LivePortrait.
+
+- **How it works:** the owner's own talking video plays, and only the lower face is redrawn at 25 pictures a second, 1080p. Eyes, hair,
+  headset, clothes, light and room are real. Outfits without a video use one seated photo that borrows small head movements.
+- **Tool:** Ditto (Apache-2.0, built on LivePortrait) for the drawing networks. Its own mouth movement was twice as large as the owner's, so the mouth
+  is learned from the owner's clips: hearing model (HuBERT) to their own lip shapes, `workers/face/fit.py`. Moods come from their expression photos.
+- **Not chosen:** MuseTalk 1.5 blurred the beard away in a test. SoulX-FlashHead Lite, LatentSync 1.6, PersonaLive and Lip Forcing need more graphics
+  memory than is free beside the voice and Luro. FaceFusion swaps a face onto somebody else's video, which is not needed here. InsightFace models
+  ban commercial use, so MediaPipe finds the face.
+- **In step:** the sound of a line waits for its first picture (`hub/src/face.rs`). Late pictures are skipped, never the voice.
+- **Waiting is free:** quiet pictures are drawn beforehand (`live.py --rest`). Without that, drawing them made Luro four times slower.
+- **Measured with voice, Luro and picture together:** 0 of 915 pictures skipped, 9.9 GB, a typed line answered after 1.3 to 2.3 s (once 3.5 s, when Luro
+  had to answer again), a spoken one after 4 s. Waking up takes 20 to 25 s, and about 100 s when the files have to come from the hard disk first.
+- **Lips:** on clips left out of the learning, the mouth opening follows the real one at 0.57 (reading the real lips themselves gives 0.94, chance about 0.1), and 0.31 to 0.36
+  when measured again in the finished picture. The size of the movement matches (1.03). There are only 1.8 minutes of talking video to learn from; more will help most.
+- **Private data:** clips, photos and everything made from them stay in `data/avatar/real`, out of git. The other person at the left edge is cropped out.
+- **Rebuild:** `workers/face/rebuild.sh`. **Try without the hub:** `workers/face/try_live.py`.
 
 ## Stage 3 notes: 3D tools
 

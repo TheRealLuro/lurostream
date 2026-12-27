@@ -380,7 +380,7 @@ impl HubApp {
 
     /// Silence at once, whatever is playing or waiting.
     pub(super) fn hush(&mut self) {
-        self.twin.lips.stop();
+        self.twin.quiet();
         for out in &mut self.live.outputs {
             out.stop();
         }
@@ -407,6 +407,18 @@ impl HubApp {
         }
     }
 
+    /// Lets a piece of the voice be heard, by OBS and the owner.
+    pub(super) fn play_sound(&mut self, id: u64, rate: u32, samples: &[f32]) {
+        if self.live.outputs.is_empty() {
+            self.open_outputs();
+        }
+        for out in &mut self.live.outputs {
+            out.play(rate, samples);
+        }
+        let mood = self.live.said.get(id as usize).map_or(MOODS[0], |s| s.mood);
+        self.twin_hears(id, mood, rate, samples);
+    }
+
     pub(super) fn run_voice(&mut self, ctx: &egui::Context) {
         let Some(voice) = &mut self.live.voice else { return };
         for event in voice.poll() {
@@ -417,21 +429,26 @@ impl HubApp {
                     if self.live.said.get(id as usize).is_none_or(|s| s.result != "Speaking") {
                         continue;
                     }
-                    if self.live.outputs.is_empty() {
-                        self.open_outputs();
-                    }
-                    for out in &mut self.live.outputs {
-                        out.play(rate, &samples);
-                    }
                     let mood = self.live.said.get(id as usize).map_or(MOODS[0], |s| s.mood);
-                    self.twin_hears(id, mood, rate, &samples);
+                    if let Some(face) = self.twin.live_face() {
+                        // It comes back when its picture is ready.
+                        face.hear(id, mood, rate, samples);
+                    } else {
+                        self.play_sound(id, rate, &samples);
+                    }
                 }
                 Event::Done { id, first, seconds } => {
+                    if let Some(face) = self.twin.live_face() {
+                        face.done(id);
+                    }
                     if let Some(s) = self.live.said.get_mut(id as usize).filter(|s| s.result == "Speaking") {
                         s.result = format!("{seconds:.1} s long, first sound after {first:.2} s");
                     }
                 }
                 Event::Failed { id, why } => {
+                    if let Some(face) = self.twin.live_face() {
+                        face.done(id);
+                    }
                     if let Some(s) = self.live.said.get_mut(id as usize) {
                         s.result = format!("Could not say this. {why}");
                     }
