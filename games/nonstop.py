@@ -34,7 +34,7 @@ STOP, STATE, LOG, LOCK = HOME / "stop", HOME / "training.json", HOME / "training
 MINUTES = 12
 STEPS, NORMAL = 10, 4  # a typical TikTok live is close to step 4: one gift every 15 seconds or so
 GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gift every 5 seconds
-CHAT = 5  # goes up when a step starts to mean something else, because scores from before cannot be compared
+CHAT = 6  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
 FIRST = 2  # the step a player starts at when it knows nothing yet
 PATIENCE = 3  # rounds without getting better before it goes up anyway
@@ -218,6 +218,7 @@ class Nonstop:
         if start:
             cmd += ["--resume", str(start), "--rate", "4e-4" if about["fresh"] else "2e-4"]
         elif about["fresh"]:
+            cmd += ["--loose", "-1.2"]
             self.log(f"{game}: starts again from nothing")
         began, rows, said = time.time(), 0, []
         step = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDDEN)

@@ -5,8 +5,8 @@ import PRICES from "./prices.mjs";
 
 /** `first` and `last` are the goals of level 1 and of a level far away. `back` is what comes back each second by then. */
 export const RULES = {
-  strimmer: { seconds: 60, first: 22000, last: 58000, back: 220, word: "tufts" },
-  "leaf-blower": { seconds: 75, first: 12000, last: 42000, back: 160, word: "leaves" },
+  strimmer: { seconds: 60, first: 15000, last: 36000, back: 120, word: "tufts" },
+  "leaf-blower": { seconds: 75, first: 10000, last: 32000, back: 120, word: "leaves" },
 };
 /** 0 at level 1, half way at level 15, and never quite 1. So it keeps getting harder, and never impossible. */
 const far = (level) => 1 - Math.exp(-(level - 1) / 20);

@@ -65,11 +65,20 @@ The game files stay as they came. The changes are made while a game loads, by `t
 
 ## How the garden players find their way
 
-`play/plan.mjs` picks a patch with a lot left that is not far off, finds a way there around walls and trees, and stays with it until it is
-done. The trained player gets that as senses and does the walking, turning and working itself. Practice gives a little for getting closer.
-It takes a little away for what a person would not do: swinging left and right, tapping keys, walking backwards, and time in which it
-neither works nor gets closer. Those costs are in `lib/walk.mjs`. They also count when two players are compared, so a twitchy one does
-not win by a few points. A player that pushes against something for half a second steps around it.
+`play/route.mjs` lays out where to walk, the way a person does a garden. `play/plan.mjs` finds the way there around walls and trees.
+
+- **Strimmer:** the lawn is split into sections. Each one gets laps around its edge, closing in, and then straight rows up and down the
+  middle. Every pass is right next to the last one.
+- **Leaf Blower:** it gets behind the leaves, comes round in a half circle, and sweeps straight towards a shredder. Then it takes the lane
+  beside it. It only blows while it faces the shredder.
+
+The same file has `drive()`, a plain driver that follows these lines. The player gets the line and what the driver would do as senses
+(`line_...` and `drive_...`). `train.py` has it copy the driver first and then lets go, so that it can learn what the driver cannot do,
+like dealing with what viewers send. Any game can use this: give it senses called `drive_<action>`.
+
+Practice pays for metres of line, and takes something away for being beside it, blowing the wrong way, walking backwards, swinging the
+mouse, tapping keys and wasting time. The numbers are in `lib/walk.mjs`. They also count when two players are compared. Swinging the
+strimmer from side to side cuts more grass a minute than a clean line, so the level goals are set for clean lines.
 
 ## Ten steps of events
 

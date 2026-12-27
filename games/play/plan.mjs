@@ -1,8 +1,5 @@
-// Where to go next, decided the way a person does it: look around for a patch with a lot left to do that is not far off, walk there
-// around whatever is in the way, and stay with it until it is done. The trained player gets the way there as senses, and does the
-// walking, turning and working itself.
-const WIDE = 7, STEP = 1.5, DONE = 0.22, ENOUGH = 0.3;
-export const PLAN = ["way_ahead", "way_right", "way_metres", "way_straight", "patch_ahead", "patch_right", "patch_full"];
+// Finds the way through a garden, around whatever stands in it. Where to go is decided in route.mjs.
+const STEP = 1.5;
 const AROUND = [-0.7, -0.35, 0, 0.35, 0.7];
 /** What can be walked on is the same in every garden of a game, so it is worked out once. */
 const grounds = new Map();
@@ -21,19 +18,15 @@ function ground(name, half, blocked) {
 }
 
 export class Plan {
-  /** `much` says how much is left to do at a spot, from 0 to 1. `pull` gives extra metres for a patch that is a poor choice. */
-  constructor(name, half, { blocked, much, pull = () => 0 }) {
-    Object.assign(this, { half, much, pull }, ground(name, half, blocked));
-    this.wide = Math.ceil((2 * half) / WIDE);
-    this.full = new Float32Array(this.wide * this.wide);
-    this.away = new Float32Array(this.n * this.n); // metres to walk to the patch, from everywhere
-    this.trip = new Float32Array(this.n * this.n); // metres to walk from here, to everywhere
-    this.line = new Int32Array(this.n * this.n);
-    this.waits = new Uint8Array(this.n * this.n);
-    this.reset();
+  constructor(name, half, blocked) {
+    Object.assign(this, { half }, ground(name, half, blocked));
+    const all = this.n * this.n;
+    this.away = new Float32Array(all); // metres to walk to where it is going, from everywhere
+    this.trip = new Float32Array(all); // metres to walk from here, to everywhere
+    this.line = new Int32Array(all);
+    this.waits = new Uint8Array(all);
+    this.target = -1;
   }
-  reset() { this.target = -1; this.turn = 0; this.since = 0; this.stale = true; }
-  middle(k) { return [((k % this.wide) + 0.5) * WIDE - this.half, (Math.floor(k / this.wide) + 0.5) * WIDE - this.half]; }
   cell(x, z) { const at = (v) => Math.max(0, Math.min(this.n - 1, Math.floor((v + this.half) / STEP))); return at(z) * this.n + at(x); }
   /** The closest cell somebody can stand on. */
   stand(x, z) {
@@ -64,42 +57,14 @@ export class Plan {
       }
     }
   }
-  look(k) {
-    const [x, z] = this.middle(k);
-    let n = 0;
-    for (const a of [-2.6, 0, 2.6]) for (const b of [-2.6, 0, 2.6]) n += this.much(x + a, z + b);
-    this.full[k] = n / 9;
-  }
-  /** How good a patch is: what is left there for every metre it takes to get to it. */
-  value(k) {
-    if (this.full[k] < ENOUGH / 3) return 0;
-    const [x, z] = this.middle(k), far = this.trip[this.stand(x, z)];
-    return far > 1e5 ? 0 : this.full[k] / (far + this.pull(x, z) + 9);
-  }
-  /** Call once for every decision. */
-  think(x, z) {
-    const all = this.full.length;
-    if (this.stale) { for (let k = 0; k < all; k++) this.look(k); this.stale = false; }
-    else for (let i = 0; i < 24; i++) this.look((this.turn = (this.turn + 1) % all));
-    if (this.target >= 0) this.look(this.target);
-    if (this.target >= 0 && this.full[this.target] >= DONE && ++this.since % 20) return;
-    this.spread(this.stand(x, z), this.trip);
-    let best = -1, top = 0;
-    for (let k = 0; k < all; k++) { const v = this.value(k); if (v > top) { top = v; best = k; } }
-    // It only leaves a patch that is not done for one that is clearly better.
-    if (best < 0 || best === this.target || (this.target >= 0 && this.full[this.target] >= DONE && this.value(this.target) * 1.8 > top)) return;
-    this.target = best; this.since = 0;
-    [this.x, this.z] = this.middle(best);
-    this.spread(this.stand(this.x, this.z), this.away);
-  }
-  /** Metres to walk to the patch. */
+  /** Metres to walk to where it is going. */
   metres(x, z) { return this.target < 0 ? 0 : Math.min(150, Math.max(Math.hypot(this.x - x, this.z - z), this.away[this.stand(x, z)])); }
   open(x, z, tx, tz) {
     const far = Math.hypot(tx - x, tz - z), steps = Math.ceil(far / 0.25);
     for (let i = 1; i < steps; i++) if (!this.free[this.cell(x + ((tx - x) * i) / steps, z + ((tz - z) * i) / steps)]) return false;
     return true;
   }
-  /** The point to walk to now: the patch itself, or the furthest corner on the way there that can be reached in a straight line. */
+  /** The point to walk to now: the place itself, or the furthest corner on the way there that can be reached in a straight line. */
   way(x, z) {
     if (this.target < 0) return [x, z, true];
     if (this.open(x, z, this.x, this.z)) return [this.x, this.z, true];
@@ -115,13 +80,5 @@ export class Plan {
       seen = c;
     }
     return [...at(seen), false];
-  }
-  /** The senses above, seen from the player. `toMe` turns a place into metres ahead and to the right. */
-  sense(out, i, x, z, toMe) {
-    this.think(x, z);
-    const [wx, wz, straight] = this.way(x, z), [ahead, right] = toMe(wx, wz), far = Math.hypot(ahead, right) || 1, has = this.target >= 0, [pa, pr] = has ? toMe(this.x, this.z) : [0, 0];
-    out[i++] = has ? ahead / far : 0; out[i++] = has ? right / far : 0; out[i++] = Math.min(3, this.metres(x, z) / 20); out[i++] = straight ? 1 : 0;
-    out[i++] = Math.max(-2, Math.min(2, pa / 8)); out[i++] = Math.max(-2, Math.min(2, pr / 8)); out[i++] = has ? this.full[this.target] : 0;
-    return i;
   }
 }

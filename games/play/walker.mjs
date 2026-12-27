@@ -69,7 +69,8 @@ export class Walker {
   frame(dt) {
     cancelOut(this.tap.events.left, this.undo);
     const [wantWalk, wantStrafe, run, , fire = 1] = this.want, [walk, strafe] = this.stepFree(wantWalk, wantStrafe, dt);
-    this.press("KeyW", walk, dt); this.press("KeyS", -walk - 0.5, dt);
+    // Unsure means walking on. Stopping takes a clear decision, or it could stand there undecided for ever.
+    this.press("KeyW", walk + 0.25, dt); this.press("KeyS", -walk - 0.5, dt);
     this.press("KeyD", strafe - 0.25, dt); this.press("KeyA", -strafe - 0.25, dt);
     this.press("ShiftLeft", run, dt); this.press("Space", fire, dt);
     this.mouse.move(dt);

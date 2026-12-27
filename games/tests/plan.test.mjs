@@ -1,32 +1,84 @@
-// The plan leads to a patch with work left, around whatever is in the way, and the player frees itself when it is stuck.
+// The lines a player walks: around whatever is in the way, right next to each other on the lawn, and always towards a shredder with leaves.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dice } from "../lib/page.mjs";
+import { laps } from "../play/route.mjs";
 
-for (const game of ["strimmer", "leaf-blower"]) test(`${game}: following the plan gets there, and leads to where something is left`, async () => {
-  const { Practice, SENSES } = await import(`../lib/${game}.mjs`), p = new Practice(6, { crowd: "none" }), s = new Float32Array(SENSES.length), random = dice(3);
+async function begin(game, seed) {
+  const { Practice, SENSES, ACTIONS } = await import(`../lib/${game}.mjs`), p = new Practice(seed, { crowd: "none" }), s = new Float32Array(SENSES.length);
   await p.ready();
+  const drive = () => { p.me.sense(s); return ACTIONS.map((_, i) => p.me.plan.hint[i]); }; // what the plain driver would do
+  return { p, s, drive, SENSES, ACTIONS };
+}
+
+test("the drive_ senses are in the order of the actions", async () => {
+  for (const game of ["strimmer", "leaf-blower"]) {
+    const { SENSES, ACTIONS } = await import(`../lib/${game}.mjs`), at = SENSES.indexOf("drive_walk");
+    ["walk", "side", "run", "turn"].forEach((a, i) => { assert.equal(ACTIONS[i], a); assert.equal(SENSES[at + i], `drive_${a}`); });
+    if (ACTIONS.length > 4) assert.equal(SENSES[at + 4], `drive_${ACTIONS[4]}`);
+  }
+});
+
+for (const game of ["strimmer", "leaf-blower"]) test(`${game}: the way to a line goes around everything`, async () => {
+  const { p, s } = await begin(game, 6), random = dice(3);
   let trips = 0, around = 0;
   for (let n = 0; n < 40; n++) {
     p.begin({ level: 0 });
     p.me.sense(s);
     assert.ok(s.every(Number.isFinite), "a sense is not a number");
     const { plan } = p.me;
-    if (plan.target < 0) continue;
-    assert.ok(plan.full[plan.target] > 0.05, "nothing is left at the patch it chose");
-    // From anywhere that can be walked from.
+    if (!plan.path.length) continue;
+    const to = plan.path[plan.i];
+    plan.head(to.x, to.z);
     let x, z; do { x = (random() * 2 - 1) * 48; z = (random() * 2 - 1) * 48; } while (!plan.free[plan.cell(x, z)] || plan.away[plan.cell(x, z)] > 1e5);
     const most = plan.metres(x, z) * 1.5 + 20; let walked = 0, straight = true;
-    while (Math.hypot(plan.x - x, plan.z - z) > 4 && plan.away[plan.stand(x, z)] > 4 && walked < most) {
+    while (Math.hypot(to.x - x, to.z - z) > 2 && plan.away[plan.stand(x, z)] > 2 && walked < most) {
       const [wx, wz, open] = plan.way(x, z), far = Math.hypot(wx - x, wz - z) || 1; straight &&= open;
       x += ((wx - x) / far) * 0.5; z += ((wz - z) / far) * 0.5; walked += 0.5;
-      assert.ok(!p.me.blocked(x, z) || plan.away[plan.stand(x, z)] < 6, `walked into something at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+      assert.ok(!p.me.blocked(x, z), `walked into something at ${x.toFixed(1)}, ${z.toFixed(1)}`);
     }
     assert.ok(walked < most, `still ${plan.metres(x, z).toFixed(0)} m away after ${walked} m`);
     trips++; if (!straight) around++;
   }
   console.log(`${game}: ${trips} trips, ${around} of them around something`);
   assert.ok(trips > 25 && around > (game === "strimmer" ? 0 : 3));
+});
+
+test("laps and rows leave nothing standing in a section", () => {
+  const a = 13, b = 8.67, reach = 2.95, line = laps(a, b, 1.2, reach);
+  let miss = 0, all = 0;
+  for (let x = -a + 1; x < a - 1; x += 0.25) for (let z = -b + 1; z < b - 1; z += 0.25) {
+    if (Math.abs(x) > a - 4 && Math.abs(z) > b - 4) continue; // the round corners
+    all++;
+    if (!line.some((p) => Math.hypot(p.x + p.dx * reach - x, p.z + p.dz * reach - z) < 0.66)) miss++;
+  }
+  assert.ok(miss / all < 0.04, `${((100 * miss) / all).toFixed(1)}% is missed`);
+});
+
+test("strimmer: the plain driver mows one section in clean lines", async () => {
+  const { p, drive } = await begin("strimmer", 11);
+  p.begin({ fresh: true });
+  const { me, tap } = p; let on = 0, work = 0;
+  for (let i = 0; i < 590; i++) { const a = drive(), t = me.plan.now; if (t?.work) { work++; if (Math.abs(t.off) < 0.5) on++; } p.step(a); }
+  assert.ok(on / work > 0.75, `only ${((100 * on) / work).toFixed(0)}% of the time on the line`);
+  assert.ok(me.fuss.swings < 45 && me.fuss.keys < 70, `${me.fuss.swings} swings, ${me.fuss.keys} keys`);
+  assert.ok(me.cut > 25000, `only ${me.cut} tufts`);
+  assert.ok(Math.abs(me.x) < tap.HALF + 2);
+});
+
+test("leaf-blower: the plain driver only blows towards a shredder", async () => {
+  const { p, drive } = await begin("leaf-blower", 11);
+  p.begin({ fresh: true });
+  const { me } = p; let to = 0, from = 0, right = 0, busy = 0;
+  for (let i = 0; i < 740; i++) {
+    const a = drive(), was = p.moved; p.step(a);
+    const d = p.moved - was; if (d > 0) to += d; else from -= d;
+    if (!me.keys.Space.down) continue;
+    busy++;
+    if (p.tap.shredders.some((s) => { const [ahead, side] = me.toMe(s.group.position.x, s.group.position.z); return ahead > -1 && Math.abs(Math.atan2(side, Math.max(ahead, 1))) < 0.8; })) right++;
+  }
+  assert.ok(right / busy > 0.9, `faces a shredder only ${((100 * right) / busy).toFixed(0)}% of the time`);
+  assert.ok(from < to * 0.12, `${Math.round(from)} the wrong way, ${Math.round(to)} the right way`);
 });
 
 test("leaf-blower: walking backwards into a tree does not hold it there", async () => {

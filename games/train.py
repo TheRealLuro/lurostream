@@ -111,6 +111,7 @@ def main():
     a.add_argument("--steps", type=int, default=128); a.add_argument("--rate", type=float, default=3e-4); a.add_argument("--gamma", type=float, default=0.985); a.add_argument("--seed", type=int, default=1)
     a.add_argument("--crowd", default="mixed"); a.add_argument("--serve", help="your own program instead of serve.mjs, such as \"python mygame.py\""); a.add_argument("--score", help="which extra says how good a finished game was, when it is not the game's own SCORE"); a.add_argument("--out"); a.add_argument("--resume", help="carry on from this player")
     a.add_argument("--stop", type=Path, help="finish early and save as soon as this file is there"); a.add_argument("--loose", type=float, default=None); a.add_argument("--entropy", type=float, default=0.002)
+    a.add_argument("--hold", type=float, default=0.05, help="how much a game's own driver, if it has one, still counts once the player has learned from it")
     o = a.parse_args()
     torch.manual_seed(o.seed); torch.set_num_threads(2)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -130,16 +131,21 @@ def main():
         p.load_state_dict(old)
     if o.loose is not None: p.loose.data.fill_(o.loose)
     names = g.about["extra"]; good = names.index(o.score)
+    # A game can have senses called drive_<action>: what a plain hand-written driver would do now. The player copies it first, and is
+    # then let go more and more, so that it can learn what the driver does not know.
+    hints = [f"drive_{a}" for a in g.about["actions"]]; hints = [g.about["senses"].index(h) if h in g.about["senses"] else -1 for h in hints]; taught = [i for i, h in enumerate(hints) if h >= 0]; hints = [h for h in hints if h >= 0]
     print(f"{o.game}: {g.n} games at once, {g.S} senses, {g.A} actions, on {dev}", flush=True)
     s, *_ = g.hear(); s = torch.as_tensor(s.copy(), device=dev)
     T, N, start, said, best, total, done = o.steps, g.n, time.time(), 0, -1e9, 0, []
     while (spent := time.time() - start) < o.minutes * 60 and not (o.stop and o.stop.exists()):
         for q in opt.param_groups: q["lr"] = o.rate * max(0.08, 1 - spent / (o.minutes * 60))
-        S = torch.zeros(T, N, g.S, device=dev); A = torch.zeros(T, N, g.A, device=dev); L = torch.zeros(T, N, device=dev); V = torch.zeros(T + 1, N, device=dev); R = torch.zeros(T, N, device=dev); D = torch.zeros(T, N, device=dev)
+        lead = 0.0 if not taught else o.hold if o.resume else max(o.hold, 1 - spent / (o.minutes * 60 * 0.4))
+        H = torch.zeros(T, N, len(taught), device=dev); S = torch.zeros(T, N, g.S, device=dev); A = torch.zeros(T, N, g.A, device=dev); L = torch.zeros(T, N, device=dev); V = torch.zeros(T + 1, N, device=dev); R = torch.zeros(T, N, device=dev); D = torch.zeros(T, N, device=dev)
         with torch.no_grad():
             p.learn_scale(s)
             for t in range(T):
                 x = p.scale(s); m = p.move(x); act = m + torch.randn_like(m) * p.spread().exp()
+                H[t] = s[:, hints]
                 S[t], A[t], L[t], V[t] = x, act, p.odds(m, act), p.worth(x).squeeze(-1)
                 n, r, d, e = g.play(act.cpu().numpy())
                 R[t] = torch.as_tensor(r.copy(), device=dev); D[t] = torch.as_tensor(d.copy(), device=dev)
@@ -149,12 +155,13 @@ def main():
             G = torch.zeros(T, N, device=dev); run = torch.zeros(N, device=dev)
             for t in reversed(range(T)):
                 run = R[t] + o.gamma * V[t + 1] * (1 - D[t]) - V[t] + o.gamma * 0.95 * (1 - D[t]) * run; G[t] = run
-        x, act, old, adv = S.flatten(0, 1), A.flatten(0, 1), L.flatten(), G.flatten(); ret = adv + V[:T].flatten(); adv = (adv - adv.mean()) / (adv.std() + 1e-6)
+        x, act, old, adv = S.flatten(0, 1), A.flatten(0, 1), L.flatten(), G.flatten(); hint = H.flatten(0, 1); ret = adv + V[:T].flatten(); adv = (adv - adv.mean()) / (adv.std() + 1e-6)
         for _ in range(4):
             order = torch.randperm(T * N, device=dev); stop = False
             for b in order.split(T * N // 8):
                 m = p.move(x[b]); new = p.odds(m, act[b]); ratio = (new - old[b]).exp()
                 loss = -torch.min(ratio * adv[b], ratio.clamp(0.8, 1.2) * adv[b]).mean() + 0.5 * (p.worth(x[b]).squeeze(-1) - ret[b]).pow(2).mean() - o.entropy * p.spread().sum() + 0.002 * (m.abs() - 1).clamp(min=0).pow(2).mean()
+                if taught: loss = loss + lead * (m[:, taught] - hint[b]).pow(2).mean()
                 opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(p.parameters(), 0.5); opt.step()
                 if (old[b] - new).mean().item() > 0.03: stop = True; break
             if stop: break

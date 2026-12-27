@@ -9,18 +9,18 @@ import { named } from "../live.mjs";
 /** The small picture the hub shows: this many cells of a metre each way, with the player in the middle. */
 const VIEW = 24;
 const DECISION = 0.1; // seconds
-export const EXTRA = ["ended", "done", "seconds", "turned", "stood_still", "score", "won", "lost", "backwards"];
+export const EXTRA = ["ended", "done", "seconds", "turned", "stood_still", "score", "won", "lost", "backwards", "on_line", "facing"];
 /** Levels have no end. Practice plays these, because after them they hardly get harder. */
 export const LEVELS = 60;
-/** What a metre closer to the patch it chose is worth, until it is there. Walking up and down pays nothing. */
-const CLOSER = 0.25, THERE = 5;
+/** What a metre of line and a metre closer to its start are worth, as a part of what a good player earns with a decision. */
+const LINE = 0.9, CLOSER = 0.4;
 /**
- * What a person would not do, as a part of what a good player earns in the same time. Without it a player swings left and right flat out
- * and taps keys four times a second, because that pays a little better. A person walks on, turns when there is a reason to, and holds a key.
- * `back` is for walking backwards, and `lost` for time in which it neither works nor gets closer to the patch it chose, like going over
- * the same ground again. With costs half as high, wiggling along still scored best. Standing still is `lost` too, so it does not pay either.
+ * What a person would not do, as a part of what a good player earns in the same time. `turning` is for turning more or less than the line
+ * asks for, `off` for being beside the line, `away` for working with the back to where it should go, `back` for walking backwards, and
+ * `lost` for time in which it does nothing for the plan. Swinging the blade from side to side cuts more than a clean line does, so
+ * without these costs nobody would ever walk one.
  */
-const COST = { turning: 0.8, jerk: 0.3, key: 0.4, swing: 0.8, back: 0.6, lost: 0.4 };
+const COST = { turning: 0.6, jerk: 0.2, key: 0.3, swing: 0.5, off: 0.6, away: 0.5, back: 0.6, lost: 0.3 };
 export const SCORE = "score";
 /** These would only end or pause the practice, so they are left out here. Tests cover them. */
 const SKIP = ["Reset Game", "Reset Game Timer", "Reset Game Save"];
@@ -68,7 +68,7 @@ export class Walk {
     this.levels ??= new Levels(this.game, tap, { random: () => this.random(), go: false });
     this.levels.start(fresh ? 1 : 1 + (level ?? Math.floor(random() * LEVELS)));
     this.extra.fill(0);
-    this.clock = this.own = 0;
+    this.clock = this.own = this.busy = this.right = this.lined = this.worked = 0;
   }
   frame() {
     for (const g of this.viewers.wait(this.dt)) this.tap.gift(g);
@@ -77,20 +77,24 @@ export class Walk {
     this.page.refresh(1000 * this.dt);
   }
   step(action) {
-    const { me, extra } = this, before = this.points.before(this), plan = me.plan?.target >= 0 ? me.plan : null, far = plan ? Math.max(THERE, plan.metres(me.x, me.z)) : 0, { keys, swings } = me.fuss;
+    const { me, extra } = this, before = this.points.before(this), road = me.plan, was = road?.mark(), { keys, swings } = me.fuss, [good, own] = this.good, asked = road ? road.hint[3] : 0;
     me.act(action);
     for (let f = 0; f < this.frames; f++) this.frame();
     const earned = this.points.after(this, before), hand = me.mouse, still = Math.hypot(me.speed.x, me.speed.z) < 0.5 ? 1 : 0;
+    const { line, closer, off, work, facing } = road ? road.since(was, me) : { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
     this.clock += DECISION;
-    const closer = plan ? Math.max(-1, Math.min(1, far - Math.max(THERE, plan.metres(me.x, me.z)))) : 0;
-    const behind = Math.max(0, Math.sin(me.yaw) * me.speed.x + Math.cos(me.yaw) * me.speed.z), lost = earned.reward < 0.1 * this.good[0] && closer < 0.05 ? 1 : 0;
-    const fuss = COST.back * Math.min(1, behind / 3) + COST.lost * lost + COST.turning * hand.at[0] ** 2 + COST.jerk * Math.min(1, (hand.speed[0] / 3) ** 2) + COST.key * (me.fuss.keys - keys) + COST.swing * (me.fuss.swings - swings);
-    this.own += (earned.own ?? earned.count) - fuss * this.good[1];
+    const behind = Math.max(0, Math.sin(me.yaw) * me.speed.x + Math.cos(me.yaw) * me.speed.z), lost = earned.reward < 0.1 * good && line + closer < 0.05 ? 1 : 0, busy = work && me.keys.Space.down ? 1 : 0;
+    const fuss = COST.back * Math.min(1, behind / 3) + COST.lost * lost + COST.turning * (hand.at[0] - asked) ** 2 + COST.jerk * Math.min(1, (hand.speed[0] / 3) ** 2) + COST.key * (me.fuss.keys - keys) + COST.swing * (me.fuss.swings - swings)
+      + COST.off * Math.min(1, (off / 0.8) ** 2) + COST.away * (busy && facing < 0.7 ? 1 : 0);
+    const reward = earned.reward + (LINE * line + CLOSER * closer - fuss) * good;
+    this.own += (reward / good) * own; // players are compared by the same things they practise for
+    this.busy += busy; this.right += busy && facing > 0.8 ? 1 : 0; this.lined += work && Math.abs(off) < 0.4 ? 1 : 0; this.worked += work;
     extra[1] += earned.count; extra[2] = this.clock; extra[3] += Math.abs(me.speed.turn) * 0.1; extra[4] += still / (this.long * 10);
     const ended = this.clock >= this.long - 1e-6 ? 1 : 0;
-    extra[0] = ended; extra[5] = this.own / this.clock; extra[6] = this.levels.won ? 1 : 0;
-    extra[7] += lost / (this.long * 10); extra[8] += (behind > 0.5 ? 1 : 0) / (this.long * 10);
-    return { reward: earned.reward - fuss * this.good[0] + CLOSER * closer, ended };
+    extra[0] = ended; extra[5] = this.own / this.clock + 10 * COST.lost * own; // standing still scores 0
+    extra[6] = this.levels.won ? 1 : 0;
+    extra[7] += lost / (this.long * 10); extra[8] += (behind > 0.5 ? 1 : 0) / (this.long * 10); extra[9] = this.lined / Math.max(1, this.worked); extra[10] = this.right / Math.max(1, this.busy);
+    return { reward, ended };
   }
   result() { return this.levels.won ? "won" : "missed"; }
   /** The garden from above around the player. What the cells mean is up to the game, but 0 is always outside and 1 something in the way. */
