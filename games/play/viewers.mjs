@@ -4,6 +4,9 @@ const s = (gift, kind, least, most, usual) => ({ gift, kind, unit: "seconds", le
 const n = (gift, kind, least, most, usual) => ({ gift, kind, unit: "amount", least, most, usual });
 const one = (gift, kind) => ({ gift, kind, unit: "none" });
 
+/** For the list of a new game: an event that lasts, one that comes in an amount, and one that just happens. `usual` is what most people send. */
+export { s as lasting, n as counted, one as single };
+
 export const EVENTS = {
   dropper: [
     s("Slow Down", "help", 3, 60, 10), s("Freeze Obstacles", "help", 3, 30, 8), s("Extra Leeway", "help", 5, 60, 15),
@@ -54,9 +57,9 @@ const RARE = new Set(["Next Level", "Previous Level", "Restart Level", "Restart 
  * or repeated gifts. Now and then one donation sets off a burst of others.
  */
 export class Viewers {
-  /** `skip` leaves events out by name. `random` makes the same crowd every time for the same seed. */
-  constructor(game, { crowd = "normal", random = Math.random, skip = [] } = {}) {
-    const events = EVENTS[game].filter((e) => !skip.includes(e.gift));
+  /** `skip` leaves events out by name. `events` is the list of a game that is not in EVENTS. `random` makes the same crowd every time for the same seed. */
+  constructor(game, { crowd = "normal", random = Math.random, skip = [], events: own = EVENTS[game] } = {}) {
+    const events = own.filter((e) => !skip.includes(e.gift));
     this.byKind = { help: events.filter((e) => e.kind === "help"), hinder: events.filter((e) => e.kind === "hinder") };
     this.random = random;
     this.crowd = crowd;

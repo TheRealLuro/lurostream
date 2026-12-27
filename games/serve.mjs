@@ -1,8 +1,9 @@
 // Many practice games in one process, for the trainer. First a line of JSON that says what the numbers mean, then
 // raw float32: actions come in on stdin, and for each game its senses, reward, ended and extras go out on stdout.
+// Any lib/<game>.mjs that exports those five names can be trained: see docs/TRAINING.md.
 // A game that ends starts again at once, so the senses that go out are always the ones to act on next.
 const [game, count, seed, crowd] = [process.argv[2], Number(process.argv[3] ?? 32), Number(process.argv[4] ?? 1), process.argv[5] ?? "mixed"];
-const { Practice, SENSES, ACTIONS, EXTRA } = await import(`./lib/${game}.mjs`);
+const { Practice, SENSES, ACTIONS, EXTRA, SCORE } = await import(`./lib/${game}.mjs`);
 const games = [];
 for (let i = 0; i < count; i++) { games.push(new Practice(seed * 1000 + i, { crowd })); await new Promise((r) => setTimeout(r)); }
 for (const g of games) await g.ready?.();
@@ -16,7 +17,7 @@ function report(i, reward, ended, extra) {
   out.set(extra, i * W + S + 2);
 }
 const send = () => process.stdout.write(Buffer.from(bytes));
-process.stdout.write(JSON.stringify({ game, count, senses: SENSES, actions: ACTIONS, extra: EXTRA }) + "\n");
+process.stdout.write(JSON.stringify({ game, count, senses: SENSES, actions: ACTIONS, extra: EXTRA, score: SCORE }) + "\n");
 for (let i = 0; i < count; i++) report(i, 0, 0, games[i].extra);
 send();
 

@@ -6,10 +6,11 @@
 # url = "https://download.pytorch.org/whl/cu128"
 # explicit = true
 # [tool.uv.sources]
-# torch = { index = "cu128" }
+# torch = [{ index = "cu128", marker = "sys_platform != 'darwin'" }]
 # ///
 """Teaches a small network to play one of the games by practising with drawing off (PPO).
 
+    uv run --script games/train.py starter --minutes 2
     uv run --script games/train.py dropper --minutes 10
 
 Saves games/players/<game>.json whenever it plays better than before; the game on screen reads that file."""
@@ -24,8 +25,8 @@ HERE = Path(__file__).resolve().parent
 
 class Games:
     """All the practice games, spread over a few processes."""
-    def __init__(self, game, processes, each, seed, crowd):
-        self.p = [subprocess.Popen(["node", str(HERE / "serve.mjs"), game, str(each), str(seed + i), crowd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+    def __init__(self, game, processes, each, seed, crowd, serve=None):
+        self.p = [subprocess.Popen([*(serve.split() if serve else ("node", str(HERE / "serve.mjs"))), game, str(each), str(seed + i), crowd], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
                   for i in range(processes)]
         self.about = [json.loads(self.line(p)) for p in self.p][0]
         self.each, self.n = each, processes * each
@@ -106,14 +107,15 @@ def save(path, player, about, note):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("game"); a.add_argument("--minutes", type=float, default=10); a.add_argument("--processes", type=int, default=6); a.add_argument("--each", type=int, default=64)
+    a.add_argument("game"); a.add_argument("--minutes", type=float, default=10); a.add_argument("--processes", type=int, default=max(1, min(6, (os.cpu_count() or 4) - 2))); a.add_argument("--each", type=int, default=64)
     a.add_argument("--steps", type=int, default=128); a.add_argument("--rate", type=float, default=3e-4); a.add_argument("--gamma", type=float, default=0.985); a.add_argument("--seed", type=int, default=1)
-    a.add_argument("--crowd", default="mixed"); a.add_argument("--score", default="won", help="which extra says how good a finished game was"); a.add_argument("--out"); a.add_argument("--resume", help="carry on from this player")
+    a.add_argument("--crowd", default="mixed"); a.add_argument("--serve", help="your own program instead of serve.mjs, such as \"python mygame.py\""); a.add_argument("--score", help="which extra says how good a finished game was, when it is not the game's own SCORE"); a.add_argument("--out"); a.add_argument("--resume", help="carry on from this player")
     a.add_argument("--loose", type=float, default=None); a.add_argument("--entropy", type=float, default=0.002)
     o = a.parse_args()
     torch.manual_seed(o.seed); torch.set_num_threads(2)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    g = Games(o.game, o.processes, o.each, o.seed, o.crowd)
+    g = Games(o.game, o.processes, o.each, o.seed, o.crowd, o.serve)
+    o.score = o.score or g.about["score"]
     path = Path(o.out) if o.out else HERE / "players" / f"{o.game}.json"
     keep = path.with_suffix(".pt")
     p = Player(g.S, g.A).to(dev); opt = torch.optim.Adam(p.parameters(), lr=o.rate, eps=1e-5)

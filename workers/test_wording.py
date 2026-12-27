@@ -5,8 +5,8 @@ from brain import Brain
 from corpus import UNSAFE, build, situation
 from wording_score import alike, copied, scores
 
-ME = [f"Bro, bro, {a}? No way, bro. {b}, get out of here, matter of fact, {c}." for a in ("really", "seriously", "again", "right now")
-      for b in ("Come on", "Mods", "Oh my gosh") for c in ("I'm the goat", "that's crazy", "you know what, no")]
+ME = [f"Yo, yo, {a}? Nah, chat. {b}, that ladder hates me, plain and simple, {c}." for a in ("really", "seriously", "again", "right now")
+      for b in ("Look", "Listen", "Oh boy") for c in ("I blame the fish", "what a mess", "new plan, no")]
 PLAIN = [f"That is an interesting question about {x}. Thank you for sharing your thoughts with everyone here today!" for x in
          ("games", "food", "music", "sleep", "work", "school", "movies", "sports")]
 
@@ -18,8 +18,8 @@ def test_the_owner_gets_one_and_plain_luro_nothing():
 
 
 def test_copying_is_counted_in_words():
-    assert copied("Bro, get out of here right now", ["No. Get out of here, mods", "right"]) == 4
-    assert copied("something else", ["No. Get out of here"]) == 0
+    assert copied("Yo, the ladder hates me right now", ["No. The ladder hates me, chat", "right"]) == 4
+    assert copied("something else", ["No. The ladder hates me"]) == 0
 
 
 def test_all_parts_are_shares():
@@ -27,7 +27,7 @@ def test_all_parts_are_shares():
 
 
 def test_threats_are_never_examples():
-    for bad in ("find where he lives", "Take care of him, mods", "I will kill you", "go hurt yourself"):
+    for bad in ("Find out where she lives", "we take care of her tonight", "I will kill you", "go hurt yourself"):
         assert UNSAFE.search(bad), bad
     for fine in ("I'm dead bro", "that killed me", "you live here now", "take care everyone", "I'd kill for a pizza"):
         assert not UNSAFE.search(fine), fine
@@ -39,15 +39,15 @@ def test_the_corpus_uses_the_timed_text_only_while_it_still_fits(tmp_path):
     def line(id, text, groups, status="kept"):
         (tmp_path / f"lines/{id}.json").write_text(json.dumps({"id": id, "status": status, "groups": groups, "line": {
             "text": text, "chat_user": "lunaa", "chat_message": "sent a Rose"}}))
-    line("1", "Go left. Hold on.", ["voice-hype", "reaction-bad-game-moments"])
+    line("1", "Mind the ladder. One second.", ["voice-hype", "reaction-bad-game-moments"])
     line("2", "I fixed this text.", ["voice-whisper", "reaction-gifts-and-follows"])
     line("3", "Rejected.", ["voice-hype"], "rejected")
-    line("4", "Find where he lives.", ["voice-hype"])
+    line("4", "Find out where she lives.", ["voice-hype"])
     (tmp_path / "voices/made/v/clips.json").write_text(json.dumps([
-        {"id": "1", "text": "Go left. Hold on.", "said": "Go left... Hold on.", "speed": "fast"},
+        {"id": "1", "text": "Mind the ladder. One second.", "said": "Mind the ladder... One second.", "speed": "fast"},
         {"id": "2", "text": "An older text.", "said": "An older... Text.", "speed": "slow"}]))
     one, two = build(tmp_path)
-    assert (one["said"], one["speed"], one["kind"]) == ("Go left... Hold on.", "fast", "bad moment")
+    assert (one["said"], one["speed"], one["kind"]) == ("Mind the ladder... One second.", "fast", "bad moment")
     assert (two["said"], two["speed"], two["mood"], two["kind"]) == ("I fixed this text.", "normal", "chill", "gift")
 
 
@@ -89,7 +89,7 @@ def test_dodging_politics_may_repeat_and_gifts_get_thanks():
 
 
 def test_threats_are_never_said():
-    assert Script([OLD], ["Find out where he lives.", "Mods, ban him."]).reply("chat", "x", "you suck")["text"] == "Mods, ban him."
+    assert Script([OLD], ["Find out where she lives.", "Mods, a timeout please."]).reply("chat", "x", "you suck")["text"] == "Mods, a timeout please."
 
 
 def test_luro_reads_what_happened():

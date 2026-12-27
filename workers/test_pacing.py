@@ -47,8 +47,8 @@ def test_the_size_of_the_pieces_does_not_matter():
 
 
 def test_parts():
-    assert parts("Go left... Hold on, wait... What?") == ["Go left.", "Hold on, wait, What?"]
-    assert parts("Bro... Are we serious?") == ["Bro, Are we serious?"]
+    assert parts("Mind the ladder... One second, no... What?") == ["Mind the ladder.", "One second, no, What?"]
+    assert parts("Yo... Is that legal?") == ["Yo, Is that legal?"]
     assert parts("Watch out!... There it goes!") == ["Watch out!", "There it goes!"]
     assert parts("No pause here.") == ["No pause here."]
     assert parts("...") == []

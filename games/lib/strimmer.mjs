@@ -1,6 +1,6 @@
-import { Walk, EXTRA } from "./walk.mjs";
+import { Walk, EXTRA, SCORE } from "./walk.mjs";
 import { Strimmer, SENSES, ACTIONS } from "../play/strimmer.mjs";
-export { SENSES, ACTIONS, EXTRA };
+export { SENSES, ACTIONS, EXTRA, SCORE };
 
 // Half the time the lawn is part cut already, in strips and patches, so it learns to finish a lawn too.
 function spoil(tap, random) {

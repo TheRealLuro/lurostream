@@ -13,6 +13,8 @@ const MIX = [["none", 0.05], ["normal", 0.15], ["busy", 0.2], ["raid", 0.3], ["s
 const going = new Float32Array(100).fill(0.5);
 /** What came out of a try, beside the reward. */
 export const EXTRA = ["ended", "won", "passed", "clean", "level", "seconds", "jolt"];
+/** The one that says how good a try was. Training keeps the player that does best on it. */
+export const SCORE = "won";
 
 function pickCrowd(random) {
   let at = random();

@@ -1,6 +1,6 @@
-import { Walk, EXTRA } from "./walk.mjs";
+import { Walk, EXTRA, SCORE } from "./walk.mjs";
 import { LeafBlower, SENSES, ACTIONS } from "../play/leaf-blower.mjs";
-export { SENSES, ACTIONS, EXTRA };
+export { SENSES, ACTIONS, EXTRA, SCORE };
 
 const AROUND = 48; // cells each way, 12 m: further than the blower reaches
 /** How far every spot is from the nearest working shredder, in metres. Worked out again when one moves or jams. */

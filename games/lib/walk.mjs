@@ -6,6 +6,7 @@ import { Viewers } from "../play/viewers.mjs";
 
 const FRAME = 1 / 60, FRAMES = 6;
 export const EXTRA = ["ended", "done", "seconds", "turned", "stood_still", "score"];
+export const SCORE = "score";
 /** These would only end or pause the practice, so they are left out here. Tests cover them. */
 const SKIP = ["Reset Game", "Reset Game Timer", "Reset Game Save"];
 
