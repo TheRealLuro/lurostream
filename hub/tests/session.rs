@@ -168,14 +168,14 @@ fn a_slip_lets_the_owner_choose_again() {
 #[test]
 fn a_game_moment_brings_its_own_mood_and_leaves_the_situation_alone() {
     let (_d, mut lib, _mic, mut s) = setup();
-    s.set_mood("whisper");
+    s.set_mood("serious");
     s.turn = Turn { mood: Some("shocked".into()), ..Turn::new(vec![event("reset the entire game", Reaction::GameBad)]) };
     assert_eq!(s.mood(), "shocked");
     s.set_mood("annoyed");
     answer(&mut s, &mut lib);
     let item = lib.item(&s.last.as_ref().unwrap().item_id).unwrap();
     assert_eq!(item.groups, vec![mood_group_id("annoyed"), Reaction::GameBad.group_id()]);
-    assert_eq!(s.scene.mood, "whisper");
+    assert_eq!(s.scene.mood, "serious");
     s.redo(&mut lib).unwrap();
-    assert_eq!((s.mood(), s.scene.mood.as_str()), ("annoyed", "whisper"));
+    assert_eq!((s.mood(), s.scene.mood.as_str()), ("annoyed", "serious"));
 }

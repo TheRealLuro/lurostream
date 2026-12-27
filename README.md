@@ -8,7 +8,7 @@ Everything is done from the hub, `lurostream.exe`.
 - **Checklist:** what to collect next, with counts that update as you add things.
 - **Collect:** start a session and answer the fake chat out loud. Comments come three at a time: press `Q`, `W` or `E`
   for the one you would answer live, and `Space` when you are done talking. `Space` also starts the others. `R` redoes it,
-  `N` skips, `S` changes the situation, `1` to `8` pick the mood.
+  `N` skips, `S` changes the situation, `1` to `7` pick the mood.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
   on an open group to add them.
 - **Live:** start the voice, type a line, pick a mood and it speaks. `Esc` stops it. To use the voice as a microphone in OBS,
@@ -21,8 +21,8 @@ The chat messages are in `data/chat.txt` once you have started a session or pres
 
 Not in the hub yet. Turn the voice off in the Live tab first, because training needs about 7 GB of graphics memory.
 
-1. Press **Write out** in the hub and correct wrong words. The first try used a separate `text.json` with the same words.
-2. `uv run --script workers/voice_clips.py data <text.json> data/voices/<try>` cuts the clips.
+1. Press **Write out** in the hub and correct wrong words.
+2. `uv run --script workers/voice_clips.py data data/voices/<try>` cuts the clips. Moods that are no longer used are left out.
 3. `uv run --script workers/voice_train.py data/voices/<try> 12 6` trains 12 rounds and saves every 6.
 4. `uv run --script workers/voice_pack.py data/voices/<try>/runs/ep12.safetensors "data/voices/<name>.gguf"` makes the
    voice. It then shows up in the Live tab.

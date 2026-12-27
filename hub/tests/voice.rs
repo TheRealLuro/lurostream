@@ -28,8 +28,8 @@ fn sound_arrives_in_order_and_failures_name_their_line() {
     let dir = tempfile::tempdir().unwrap();
     let code = "import sys,json,base64\np=lambda **k: print(json.dumps(k),flush=True)\np(ready=True)\nprint('noise',flush=True)\nfor l in sys.stdin:\n r=json.loads(l)\n if r['mood']=='bad': p(id=r['id'],error='no such mood')\n else:\n  p(id=r['id'],rate=24000,pcm=base64.b64encode(bytes([0,64,0,192])).decode())\n  p(id=r['id'],done=True,first=0.5,seconds=2)";
     let mut v = Voice::start_with(python(code), dir.path().join("log")).unwrap();
-    v.say(1, "hi", "hype").unwrap();
-    v.say(2, "hi", "bad").unwrap();
+    v.say(1, "hi", "hype", true).unwrap();
+    v.say(2, "hi", "bad", true).unwrap();
     let got = wait(&mut v, 20, |e| matches!(e, Event::Failed { .. }));
     assert_eq!(got, vec![
         Event::Ready,
@@ -83,7 +83,7 @@ fn the_real_voice_speaks_stops_and_leaves_the_card() {
     let mut v = Voice::start(dir.path().join("log"), mine.first().map(|p| p.as_path())).unwrap();
     assert_eq!(wait(&mut v, 240, |_| true), vec![Event::Ready]);
     let during = on_the_card();
-    v.say(1, "No way! A galaxy? You are insane!", "hype").unwrap();
+    v.say(1, "No way! A galaxy? You are insane!", "hype", true).unwrap();
     let got = wait(&mut v, 30, |e| matches!(e, Event::Done { .. } | Event::Failed { .. }));
     let Some(Event::Done { first, seconds, .. }) = got.last() else { panic!("{:?}", got.last()) };
     let loudest = got.iter().filter_map(|e| if let Event::Sound { samples, .. } = e { Some(samples) } else { None })
@@ -91,8 +91,8 @@ fn the_real_voice_speaks_stops_and_leaves_the_card() {
     println!("first sound {first} s, {seconds} s long, loudest {loudest:.2}, {} MiB", during - before);
     assert!(*seconds > 1.0 && *seconds < 15.0 && loudest > 0.05);
 
-    v.say(2, &"This is a very long story that nobody asked for. ".repeat(8), "chill").unwrap();
-    v.say(3, "This one is waiting.", "chill").unwrap();
+    v.say(2, &"This is a very long story that nobody asked for. ".repeat(8), "chill", true).unwrap();
+    v.say(3, "This one is waiting.", "chill", true).unwrap();
     wait(&mut v, 10, |e| matches!(e, Event::Sound { .. }));
     let asked = Instant::now();
     v.stop().unwrap();

@@ -1,9 +1,7 @@
 //! The things the hub keeps track of: groups, and the lines, photos and videos in them.
 use serde::{Deserialize, Serialize};
 
-pub const MOODS: [&str; 8] = [
-    "chill", "hype", "laughing", "annoyed", "sarcastic", "shocked", "serious", "whisper",
-];
+pub const MOODS: [&str; 7] = ["chill", "hype", "laughing", "annoyed", "sarcastic", "shocked", "serious"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -181,15 +179,14 @@ impl Reaction {
 }
 
 /// Minutes for each mood, in the order of MOODS. 55 in total: about 50 for training and 5 kept aside for testing.
-const MOOD_GUIDE: [(f32, &str); 8] = [
-    (14.0, "Relaxed, everyday talking."),
+const MOOD_GUIDE: [(f32, &str); 7] = [
+    (16.0, "Relaxed, everyday talking."),
     (7.0, "Big win energy, loud and fast."),
     (7.0, "Really laughing while you talk."),
     (7.0, "Fed up, but not shouting."),
     (7.0, "Dry, saying the opposite of what you mean."),
     (6.0, "You can't believe what just happened. Be dramatic."),
     (5.0, "Calm and honest, no jokes."),
-    (2.0, "Quiet and close to the mic."),
 ];
 
 /// Five photos each. The last three are mouth shapes, for lip-sync.

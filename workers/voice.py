@@ -4,7 +4,7 @@
 # ///
 """Speaks lines and sends the sound back while it is still being made. Needs about 3.4 GB of graphics memory.
 
-Reads one JSON request per line: {"id": 1, "text": "...", "mood": "hype"} or {"stop": true}, which drops everything
+Reads one JSON request per line: {"id": 1, "text": "...", "mood": "hype", "fast": true} or {"stop": true}, which drops everything
 that is being said or waiting.
 Writes one JSON answer per line: {"ready": true}, then per line {"id", "rate", "pcm"} pieces (16-bit mono, base64) and
 {"id", "done": true, "first", "seconds"}, or {"id", "error"}.
@@ -23,6 +23,10 @@ from pathlib import Path
 answers = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
 os.dup2(2, 1)
 sys.stdin.reconfigure(encoding="utf-8")
+
+
+# The first trained voice talks about a fifth slower than its owner. This brings it back without changing how it sounds.
+FAST = " Talking fast."
 
 
 def send(**message):
@@ -66,7 +70,7 @@ def main(talker, tokenizer, voice):
         cancel.clear()
         id, start, first, made = request["id"], time.perf_counter(), None, 0.0
         try:
-            for piece, rate in tts.stream(text=request["text"], speaker=voice, instruct=moods[request["mood"]],
+            for piece, rate in tts.stream(text=request["text"], speaker=voice, instruct=moods[request["mood"]] + (FAST if request.get("fast") else ""),
                                           max_new_tokens=longest(request["text"]), cancel_event=cancel):
                 if cancel.is_set():
                     break

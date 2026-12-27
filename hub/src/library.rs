@@ -79,9 +79,24 @@ impl Library {
                     lib.groups.push(group);
                 }
             }
+            lib.retire_moods()?;
         }
         lib.sort_groups();
         Ok(lib)
+    }
+
+    /// Moods the owner does not use any more. One with answers stays, so they are not lost, but asks for nothing.
+    fn retire_moods(&mut self) -> Result<()> {
+        let old = |g: &&Group| g.kind == GroupKind::Voice && !MOODS.iter().any(|m| mood_group_id(m) == g.id);
+        for group in self.groups.iter().filter(old).cloned().collect::<Vec<_>>() {
+            if !self.items.values().any(|i| i.groups.contains(&group.id)) {
+                fs::remove_file(self.dir.join("groups").join(format!("{}.json", group.id)))?;
+                self.groups.retain(|g| g.id != group.id);
+            } else if group.targets != Targets::default() {
+                self.update_group(Group { targets: Targets::default(), notes: "Not used for your voice any more.".into(), ..group })?;
+            }
+        }
+        Ok(())
     }
 
     pub fn dir(&self) -> &Path {

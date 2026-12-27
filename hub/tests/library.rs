@@ -30,7 +30,7 @@ fn file(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 fn starter_groups_appear_once_and_survive_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let first = open(&dir).groups().len();
-    assert_eq!(first, 8 + 8 + 14 + 1);
+    assert_eq!(first, 7 + 8 + 14 + 1);
     let mut lib = open(&dir);
     assert_eq!(lib.groups().len(), first);
     let id = lib.add_group(GroupKind::Outfit, "Black hoodie", GroupKind::Outfit.default_targets()).unwrap();
@@ -200,4 +200,26 @@ fn only_empty_groups_can_be_removed() {
     assert!(lib.remove_group(&mood_group_id("chill")).is_err());
     lib.set_groups(&id, vec![]).unwrap();
     assert_eq!(lib.ungrouped().len(), 1);
+}
+
+#[test]
+fn a_mood_that_is_no_longer_used_goes_away_unless_it_has_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let whisper = || Group::new(GroupKind::Voice, "whisper", Targets { minutes: 2.0, ..Default::default() });
+    let save = || std::fs::write(dir.path().join("groups/voice-whisper.json"), serde_json::to_string(&whisper()).unwrap()).unwrap();
+    drop(Library::open(dir.path()).unwrap());
+    save();
+    let mut lib = Library::open(dir.path()).unwrap();
+    assert!(lib.group("voice-whisper").is_none() && !dir.path().join("groups/voice-whisper.json").exists());
+
+    let info = LineInfo { groups: vec!["voice-whisper".into(), Reaction::Normal.group_id()], ..Default::default() };
+    save();
+    lib = { drop(lib); let mut l = Library::open(dir.path()).unwrap(); l.add_group(GroupKind::Voice, "whisper", Targets { minutes: 2.0, ..Default::default() }).unwrap(); l };
+    let id = lib.add_line(&[0.1; 100], 100, info).unwrap();
+    for _ in 0..2 {
+        lib = Library::open(dir.path()).unwrap();
+        assert_eq!(lib.group("voice-whisper").unwrap().targets, Targets::default());
+        assert_eq!(lib.item(&id).unwrap().groups, ["voice-whisper".to_owned(), Reaction::Normal.group_id()]);
+        assert_eq!(lib.counts(&Reaction::Normal.group_id()).lines, 1);
+    }
 }

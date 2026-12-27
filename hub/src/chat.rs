@@ -78,8 +78,9 @@ impl ChatBank {
                 "troll" => bank.messages.entry(Reaction::Troll).or_default(),
                 "politics" => bank.messages.entry(Reaction::Politics).or_default(),
                 h => match h.strip_prefix("scene ") {
-                    Some(mood) if MOODS.contains(&mood) => bank.scenes.entry(mood.to_owned()).or_default(),
-                    _ => bail!("Line {}: unknown heading [{heading}]", n + 1),
+                    // A mood that is no longer used does no harm in the owner's file.
+                    Some(mood) => bank.scenes.entry(mood.to_owned()).or_default(),
+                    None => bail!("Line {}: unknown heading [{heading}]", n + 1),
                 },
             };
             list.push(line.to_owned());

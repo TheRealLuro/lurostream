@@ -21,8 +21,8 @@ pub struct CollectState {
 /// One for each message to choose from.
 const CHOICE_KEYS: [(Key, &str); 3] = [(Key::Q, "Q"), (Key::W, "W"), (Key::E, "E")];
 
-const DIGITS: [Key; 8] =
-    [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8];
+const DIGITS: [Key; 7] =
+    [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7];
 
 impl HubApp {
     pub(super) fn collect_tab(&mut self, ui: &mut Ui) {

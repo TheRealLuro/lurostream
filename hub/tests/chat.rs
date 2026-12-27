@@ -108,7 +108,7 @@ fn comments_come_three_at_a_time_and_gifts_alone() {
     for _ in 0..300 {
         let turn = p.next_turn(&lib);
         let kinds: Vec<Reaction> = turn.options.iter().map(|o| o.reaction).collect();
-        // A bad moment is never answered in a whisper.
+        // A bad moment is never answered in a happy mood.
         match &turn.mood {
             Some(mood) => assert!(kinds[0].moods().contains(&mood.as_str())),
             None => assert!(kinds[0].moods().is_empty()),

@@ -25,6 +25,8 @@ pub enum Tab {
 pub struct Settings {
     pub mic_id: String,
     pub mute_headphones: bool,
+    /// The voice at its own pace, instead of a bit faster.
+    pub slow_voice: bool,
     /// For the 3D body, as the owner typed it.
     pub height: String,
 }

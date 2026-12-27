@@ -164,7 +164,7 @@ impl Session {
         }
         let event = self.turn.event().context("no message was chosen")?.clone();
         let mood = self.mood().to_owned();
-        let report = quality::check(&samples, rate, mood == "whisper");
+        let report = quality::check(&samples, rate);
         let item_id = lib.add_line(&samples, rate, LineInfo {
             groups: vec![mood_group_id(&mood), event.reaction.group_id()],
             chat_user: event.user.clone(),

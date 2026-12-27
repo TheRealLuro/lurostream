@@ -92,8 +92,8 @@ impl Voice {
         Ok(Self { child, stdin, events, log, ready: false, over: false })
     }
 
-    pub fn say(&mut self, id: u64, text: &str, mood: &str) -> Result<()> {
-        self.send(serde_json::json!({ "id": id, "text": text, "mood": mood }))
+    pub fn say(&mut self, id: u64, text: &str, mood: &str, fast: bool) -> Result<()> {
+        self.send(serde_json::json!({ "id": id, "text": text, "mood": mood, "fast": fast }))
     }
 
     /// Drops the line being said and everything waiting.

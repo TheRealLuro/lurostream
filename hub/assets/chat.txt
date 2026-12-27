@@ -642,11 +642,3 @@ You're explaining why you started doing this.
 You're talking about something that went wrong and what you learned.
 Someone thanked you and it hit you more than you expected.
 You need to be straight with chat about something.
-
-[scene whisper]
-It's 3 a.m. and everyone in the house is asleep.
-You're hiding, and the monster is right outside the closet.
-You're telling chat a secret.
-You're sneaking past a guard who can hear you.
-Someone fell asleep next to you on the couch.
-You're doing the world's worst nature documentary about chat.

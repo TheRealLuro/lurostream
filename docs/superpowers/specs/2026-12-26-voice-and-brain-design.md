@@ -51,7 +51,7 @@ That leaves about 3.6 GB for the avatar and a game. The hub never trains and run
   CustomVoice do not, so neither can replace it without losing moods.
 - Qwen's official fine-tuning guide only covers the Base models. The recipe we follow is the community project
   `AfroPK/qwen3-tts-voice` (Apache-2.0). It trains a LoRA directly on CustomVoice and mixes in about 24% of the
-  model's own emotional clips so that it does not forget how to laugh or whisper.
+  model's own emotional clips so that it does not forget how to laugh.
 - That project reports 15-20 minutes of clean audio, about 24 minutes of training and 5.7 GB peak VRAM. It is one
   author's report with no independent confirmation, so we reproduce it before relying on it.
 - The recipe was tested on Linux only. We train in a Docker GPU container and pin the exact commit after reading
@@ -74,7 +74,7 @@ That leaves about 3.6 GB for the avatar and a game. The hub never trains and run
 
 One closed list, used by the recorder, the training data, Luro's output and, later, the avatar's face:
 
-`chill`, `hype`, `laughing`, `annoyed`, `sarcastic`, `shocked`, `serious`, `whisper`
+`chill`, `hype`, `laughing`, `annoyed`, `sarcastic`, `shocked`, `serious`
 
 Each tag maps to one fixed voice instruction, the same in training and live.
 
@@ -89,14 +89,13 @@ minimum per mood was found; the split below is our estimate, to be adjusted afte
 
 | Mood | Usable minutes |
 |---|---|
-| chill | 14 |
+| chill | 16 |
 | hype | 7 |
 | laughing | 7 |
 | annoyed | 7 |
 | sarcastic | 7 |
 | serious | 5 |
 | shocked | 6 |
-| whisper | 2 |
 | **Total** | **55** |
 
 One line in 11 of each mood, about 5 minutes in all, is held out for testing and never trained on. The first session aims
@@ -336,6 +335,14 @@ it. Training runs on this card in about 35 s a round at 7.1 GB. The packed voice
   so it is a guide, and the owner's ear decides.
 - The loss on the 3 unused answers is lowest around rounds 5 to 8 and rises after that. More recordings should move that
   point later. Until then train 12 rounds at most, saving every 2 to 6.
+- **The owner's verdict:** round 12 ("My voice 1B") sounds most like them, but the pacing and wording are a little off.
+- **Pacing, measured:** on the 3 unused answers the owner says 4.04 syllables a second and 1B 3.46 (4 takes). On new lines
+  1B says 2.68, where the owner averages 3.43. Adding "Talking fast." to the mood gives 3.78 and 3.31 with the same
+  likeness (0.954, 0.956) and the same share of wrong words (4.3%, 4.8%), so the Live tab does that unless it is
+  switched off. Measure again after the next training.
+- **Wording:** a literal speech model agrees with about 97% of the written words. The next training uses the text in the
+  hub, which keeps more of the owner's repeats and slang. Phrases of their own come from Luro, once it learns from the answers.
+- The owner does not whisper, so that mood is gone. The 6 answers whispered before that count for wording, not for the voice.
 - `voice.py` limits how long a line may take, so an overtrained voice cannot ramble.
 
 First sound in the tables is the voice model alone. Whisper heard the right words in every line. The first line after starting

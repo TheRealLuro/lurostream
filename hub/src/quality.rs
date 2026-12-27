@@ -4,7 +4,6 @@ pub const MIN_SECONDS: f32 = 1.0;
 pub const MAX_SECONDS: f32 = 25.0;
 const CLIP_LEVEL: f32 = 0.99;
 const QUIET_DB: f32 = -36.0;
-const QUIET_WHISPER_DB: f32 = -50.0;
 const NOISE_DB: f32 = -50.0;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,7 +21,7 @@ pub fn db(level: f32) -> f32 {
     20.0 * level.max(1e-5).log10()
 }
 
-pub fn check(samples: &[f32], sample_rate: u32, whispering: bool) -> Report {
+pub fn check(samples: &[f32], sample_rate: u32) -> Report {
     let seconds = samples.len() as f32 / sample_rate.max(1) as f32;
     let peak = samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     let frame = (sample_rate as usize / 50).max(1);
@@ -41,7 +40,7 @@ pub fn check(samples: &[f32], sample_rate: u32, whispering: bool) -> Report {
     if samples.iter().filter(|s| s.abs() >= CLIP_LEVEL).count() >= 3 {
         warnings.push("Too loud: it distorts. Move back or turn the mic down.".to_owned());
     }
-    if speech_db < if whispering { QUIET_WHISPER_DB } else { QUIET_DB } {
+    if speech_db < QUIET_DB {
         warnings.push("Too quiet. Move closer or turn the mic up.".to_owned());
     } else if noise_db > NOISE_DB {
         warnings.push("Background noise between words.".to_owned());

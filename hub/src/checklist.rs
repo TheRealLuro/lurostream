@@ -158,8 +158,7 @@ pub fn sections(lib: &Library, facts: Facts) -> Vec<Section> {
     vec![
         section("Set up", "", vec![test], set_up),
         section(VOICE, "55 minutes of talking, in three parts. The same answers teach your voice, your opinions and what you \
-            reply to. A first version of your voice can be trained after part 1. \
-            Parts 2 and 3 are there to bring it closer to you.", kind_total(lib, GroupKind::Voice), voice),
+            reply to. The more you record, the closer it gets to you.", kind_total(lib, GroupKind::Voice), voice),
         section("Face", "Same day, same hair, soft even light. No glasses, hat, filter or beauty mode. Each expression needs 5 \
             photos: front, half left, half right, from above and from below.", kind_total(lib, GroupKind::Face),
             from_groups(lib, GroupKind::Face)),
@@ -178,16 +177,19 @@ pub fn next_step(lib: &Library, sections: &[Section]) -> Option<Step> {
         want: goals.iter().map(|g| g.want).sum(),
     };
     let short = goals.iter().any(|g| g.have < g.want);
-    let record = |about| Step { title: format!("Record part {part} of {PARTS}"), about, need: vec![goal.clone()],
-        action: Action::Record, section: VOICE };
     let step = |title: &str, about, need, action, section| Some(Step { title: title.into(), about, need, action, section });
 
     if n.all < TEST_ANSWERS {
         return step("Test your mic", "Record 3 short answers and play them back before you record a lot.",
             sections[0].total.clone(), Action::Record, "Set up");
     }
-    if short && part == 1 {
-        return Some(record("About 30 minutes of answering the fake chat. You can stop and carry on whenever you like."));
+    if short {
+        let about = if part == 1 {
+            "Answer the fake chat at your normal stream speed. You can stop and carry on whenever you like."
+        } else {
+            "More answers bring the pacing, the wording and every mood closer to you. Talk at your normal stream speed."
+        };
+        return Some(Step { title: format!("Record part {part} of {PARTS}"), about, need: vec![goal], action: Action::Record, section: VOICE });
     }
     if n.written < n.all {
         return step("Write out your answers", "Training needs the words as well as the sound. This runs on your PC.",
@@ -199,12 +201,9 @@ pub fn next_step(lib: &Library, sections: &[Section]) -> Option<Step> {
     }
     for (title, word) in [("Face", "Take your face photos"), ("Body", "Take your body photos"), ("Outfits", "Photograph your outfits")] {
         if let Some(s) = sections.iter().find(|s| s.title == title && !s.done()) {
-            return step(word, "Add them below. The first version of your voice can be trained in the meantime.",
+            return step(word, "Add them below. Your voice can be trained in the meantime.",
                 s.total.clone(), Action::None, s.title);
         }
-    }
-    if short {
-        return Some(record("Do this once you have heard the first version of your voice."));
     }
     let types = kind_total(lib, GroupKind::Reaction);
     if !types.iter().all(Need::met) || n.picks < PICKS {

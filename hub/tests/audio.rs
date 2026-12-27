@@ -16,30 +16,24 @@ fn speech(seconds: f32, loudness: f32, noise: f32) -> Vec<f32> {
         .collect()
 }
 
-fn warned(samples: &[f32], whispering: bool, word: &str) -> bool {
-    check(samples, RATE, whispering).warnings.iter().any(|w| w.contains(word))
+fn warned(samples: &[f32], word: &str) -> bool {
+    check(samples, RATE).warnings.iter().any(|w| w.contains(word))
 }
 
 #[test]
 fn a_clean_recording_has_no_warnings() {
-    assert_eq!(check(&speech(4.0, 0.3, 0.0005), RATE, false).warnings, Vec::<String>::new());
+    assert_eq!(check(&speech(4.0, 0.3, 0.0005), RATE).warnings, Vec::<String>::new());
 }
 
 #[test]
 fn each_problem_is_named() {
     let loud: Vec<f32> = speech(4.0, 1.6, 0.0005).iter().map(|s| s.clamp(-1.0, 1.0)).collect();
-    assert!(warned(&loud, false, "Too loud"));
-    assert!(warned(&speech(4.0, 0.01, 0.0001), false, "Too quiet"));
-    assert!(warned(&speech(4.0, 0.3, 0.03), false, "Background noise"));
-    assert!(warned(&speech(0.5, 0.3, 0.0005), false, "Very short"));
-    assert!(warned(&speech(26.0, 0.3, 0.0005), false, "25 seconds"));
-    assert!(warned(&[], false, "Very short"));
-}
-
-#[test]
-fn a_whisper_is_allowed_to_be_quiet() {
-    let soft = speech(4.0, 0.01, 0.0001);
-    assert!(!warned(&soft, true, "Too quiet"));
+    assert!(warned(&loud, "Too loud"));
+    assert!(warned(&speech(4.0, 0.01, 0.0001), "Too quiet"));
+    assert!(warned(&speech(4.0, 0.3, 0.03), "Background noise"));
+    assert!(warned(&speech(0.5, 0.3, 0.0005), "Very short"));
+    assert!(warned(&speech(26.0, 0.3, 0.0005), "25 seconds"));
+    assert!(warned(&[], "Very short"));
 }
 
 #[test]

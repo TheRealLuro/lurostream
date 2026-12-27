@@ -61,7 +61,7 @@ fn an_empty_library_starts_with_a_mic_test_and_lists_everything() {
     let all: Vec<String> = sections(&lib, Facts::default()).iter().map(|s| format!("{}: {}", s.title, amount(&s.total))).collect();
     assert_eq!(all, ["Set up: 0 / 3 answers", "Voice and personality: 0:00 / 55:00", "Face: 0 / 100 photos", "Body: 0 / 8 photos",
         "Outfits: 0 / 36 photos, 0 / 3 videos"]);
-    assert_eq!(amount(&task(&lib, "Voice and personality", "chill").needs), "0:00 / 14:00");
+    assert_eq!(amount(&task(&lib, "Voice and personality", "chill").needs), "0:00 / 16:00");
     // 12 expressions, the neutral set, and the optional video.
     let face = section(&lib, "Face").tasks;
     assert_eq!((face.len(), face.iter().filter(|t| t.optional).count()), (14, 1));
@@ -91,9 +91,12 @@ fn the_next_step_moves_on_as_each_part_is_finished() {
     assert_eq!((step.title.as_str(), amount(&step.need).as_str()), ("Record part 1 of 3", "0:06 / 18:20"));
     finish_part(&mut lib);
     assert_eq!(voice_goals(&lib).0, 2);
+    assert_eq!(next_title(&lib), "Record part 2 of 3");
+    finish_part(&mut lib);
+    assert_eq!(next_title(&lib), "Record part 3 of 3");
+    finish_part(&mut lib);
     assert_eq!(next_title(&lib), "Write out your answers");
     write_out(&mut lib);
-    // Parts 2 and 3 wait for the first trained voice, so photos come first.
     assert_eq!(next_title(&lib), "Take your face photos");
     for g in lib.groups().to_vec().into_iter().filter(|g| matches!(g.kind, GroupKind::Face | GroupKind::Body)) {
         lib.update_group(Group { targets: Targets::default(), ..g }).unwrap();
@@ -102,12 +105,6 @@ fn the_next_step_moves_on_as_each_part_is_finished() {
         lib.add_group(GroupKind::Outfit, &format!("Outfit {n}"), Targets::default()).unwrap();
     }
     let facts = Facts { height: true, obs_microphone: false };
-    assert_eq!(next(&lib, facts).unwrap().title, "Record part 2 of 3");
-    finish_part(&mut lib);
-    write_out(&mut lib);
-    assert_eq!(next(&lib, facts).unwrap().title, "Record part 3 of 3");
-    finish_part(&mut lib);
-    write_out(&mut lib);
     // All the minutes are there, but only one kind of message was ever answered.
     assert_eq!(next(&lib, facts).unwrap().title, "Answer a few more messages");
     assert_eq!(amount(&task(&lib, "Voice and personality", "Your picks").needs), "0 / 200 picks");

@@ -35,7 +35,7 @@ LINES = [
     ("sarcastic", "Oh, great, another kraken. Exactly what I needed right now, thank you so much."),
     ("shocked", "No! No way! Who just reset the entire game? Are you serious right now?"),
     ("serious", "For real though, thank you for being here tonight. It means a lot to me."),
-    ("whisper", "Okay chat, be really quiet. I think it can hear us."),
+    ("chill", "I think I'd pick the beach, because you can't play games with cold hands."),
 ]
 
 

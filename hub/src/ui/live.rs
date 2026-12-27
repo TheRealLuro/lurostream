@@ -162,6 +162,11 @@ impl HubApp {
                     }
                 }
             });
+            let mut fast = !self.settings.slow_voice;
+            if ui.checkbox(&mut fast, "Talk faster").on_hover_text("Your first voice talks slower than you do. This brings it close to your pace.").changed() {
+                self.settings.slow_voice = !fast;
+                self.save_settings();
+            }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 let can = ready && !self.live.text.trim().is_empty();
@@ -194,7 +199,7 @@ impl HubApp {
         let text = self.live.text.trim().to_owned();
         let id = self.live.said.len() as u64;
         let Some(voice) = &mut self.live.voice else { return };
-        let sent = voice.say(id, &text, mood);
+        let sent = voice.say(id, &text, mood, !self.settings.slow_voice);
         if self.check(sent).is_some() {
             self.live.said.push(Said { text, mood, result: "Speaking".into() });
         }
