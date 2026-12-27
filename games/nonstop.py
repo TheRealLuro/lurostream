@@ -33,9 +33,9 @@ ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough 
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes
 GAMES = {
-    "dropper": (["--processes", "3", "--each", "64", "--steps", "128"], 150),
-    "strimmer": (["--processes", "4", "--each", "16", "--steps", "128"], 12),
-    "leaf-blower": (["--processes", "6", "--each", "10", "--steps", "128", "--gamma", "0.99"], 12),
+    "dropper": (["--processes", "2", "--each", "64", "--steps", "192"], 400),
+    "strimmer": (["--processes", "5", "--each", "16", "--steps", "128"], 12),
+    "leaf-blower": (["--processes", "7", "--each", "10", "--steps", "128", "--gamma", "0.99"], 12),
 }
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 

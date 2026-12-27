@@ -25,7 +25,7 @@ panel. While it runs, http://127.0.0.1:7410/_facts has every number, and
 http://127.0.0.1:7410/gift?giftName=Push&username=someone sends an event. Only this PC can reach it.
 
 What each event does, and what a player should do about it, is in [EVENTS.md](EVENTS.md). How good our players got is in
-[HANDOFF.md](../HANDOFF.md). In short: Dropper and Strimmer learn well, Leaf Blower does not yet.
+[HANDOFF.md](../HANDOFF.md). In short: all three learn. Leaf Blower still struggles when ten events run at once. The scores only count what the player does itself, never what viewers' events do (`tests/score.test.mjs`).
 
 ## How it works
 

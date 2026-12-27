@@ -16,6 +16,24 @@ function spoil(tap, random) {
   for (let i = 0; i < 40; i++) { const x = spot(), z = spot(); if (!f.blockedAt(x, z)) { tap.body.position.set(x, 0, z); break; } }
   tap.body.rotation.y = random() * 2 * Math.PI;
 }
+/** Seconds before the same spot counts again. Some events grow grass right under the blade, and standing still there is not playing. */
+const AGAIN = 20;
+/** Counts the tufts the player's own blade cuts, each spot at most once every AGAIN seconds. */
+function credit(w) {
+  const { field } = w.tap, cut = field.cutCircle, fell = field.fell.bind(field), last = new Float32Array(field.mask.length);
+  let mine = false;
+  w.fresh = 0;
+  w.forget = () => last.fill(-AGAIN);
+  w.forget();
+  field.cutCircle = (x, z, r) => { mine = true; try { return cut(x, z, r); } finally { mine = false; } };
+  field.fell = (cell, to) => {
+    if (mine && to === 0) { if (w.clock - last[cell] >= AGAIN) w.fresh++; last[cell] = w.clock; }
+    fell(cell, to);
+  };
+}
 // A walker with a normal blade can cut about 70 tufts in a tenth of a second.
-const points = { before: (w) => w.me.cut, after: (w, was) => { const n = w.me.cut - was; return { count: n, reward: Math.min(3, n / 60) }; } };
-export class Practice extends Walk { constructor(seed, o = {}) { super("strimmer", Strimmer, seed, { ...o, points, spoil }); } }
+const points = { before: (w) => w.fresh, after: (w, was) => { const n = w.fresh - was; return { count: n, reward: Math.min(3, n / 60) }; } };
+export class Practice extends Walk {
+  constructor(seed, o = {}) { super("strimmer", Strimmer, seed, { ...o, points, spoil }); credit(this); }
+  begin(o) { super.begin(o); this.forget(); this.fresh = 0; }
+}
