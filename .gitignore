@@ -19,3 +19,7 @@
 .venv/
 __pycache__/
 .pytest_cache/
+
+# Build output
+target/
+*.exe

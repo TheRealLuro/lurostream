@@ -1,7 +1,7 @@
 # Stage 1 design: hub, voice and brain
 
 Date: 2026-12-26
-Status: revision 2, waiting for owner review
+Status: approved 2026-12-26, revision 3 (light hub, groups)
 
 ## Goal
 
@@ -119,12 +119,12 @@ minimum per mood was found; the split below is our estimate, to be adjusted afte
 
 ### The hub
 
-One Rust program, `lurostream.exe`, built with Bevy (3D engine) and egui (interface).
+One Rust program, `lurostream.exe`, built with egui, a light interface library.
 
 | Tab | What it does | Stage |
 |---|---|---|
 | **Collect** | Fake live chat, current situation, level meter. Records 48 kHz mono WAV and marks which message is being answered. Warns on clipping, noise and low level. Shows minutes left per mood. | 1 |
-| **Data** | Every clip in one list: play, fix the text, change the mood, reject. Photo checklists for face, body and outfits. | 1 |
+| **Data** | Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts against targets. Play, fix text, regroup, reject. | 1 |
 | **Train** | Start, stop and resume training. Progress, loss chart, VRAM use, saved versions. | 1 |
 | **Compare** | Same lines from several versions side by side, plus the blind tests. | 1 |
 | **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
@@ -134,14 +134,15 @@ One Rust program, `lurostream.exe`, built with Bevy (3D engine) and egui (interf
 - The interface is Rust; the models are not. Voice training and speech run in Python, and Luro runs in `llama-server`,
   because that is where working code for these models exists. The hub starts, watches and stops them as separate
   processes, so a crash in one does not take down the app.
-- Bevy is used from the start because it draws rigged models with face shapes in the same window. The hub only redraws
-  on change unless a 3D view is open, to save GPU.
+- The avatar gets its own window, a separate Bevy program that the hub opens and controls. OBS can capture that window
+  alone, the hub stays light, and the 3D engine only uses the GPU while the avatar is on.
 
 ### Data storage
 
-Plain files under `E:\lurostream\data`, one folder per session (audio, events, transcript), plus a SQLite index
-for search and progress. If the index is lost, the hub rebuilds it from the files. Rejected clips are marked, not
-deleted. Each trained version records exactly which clips it used.
+Plain files under `E:\lurostream\data`. Every line, photo and video has a small JSON file beside it with its groups,
+text and status, and the hub loads these at startup. There is no database to break or fall out of step. An item can be
+in several groups but is stored once. Rejected items are marked, not deleted. Each trained version records exactly which
+clips it used.
 
 ### Modules behind the tabs
 
@@ -229,7 +230,7 @@ The blind test and mood test use the held-out recordings.
 
 ## Testing
 
-- Automatic tests for the filter, permission gate, Director, dataset builder and index rebuild, using stand-in models.
+- Automatic tests for the filter, permission gate, Director, dataset builder and data loading, using stand-in models.
 - A benchmark script for delay, speed and VRAM, run after every speed change.
 - Listening tests run by the owner.
 
@@ -243,16 +244,17 @@ from git. Nothing is uploaded, including to rented GPUs, without the owner's exp
 Stage 1 is built as three parts, each with its own plan and each usable alone.
 
 **Part A: prove it, then collect**
-1. Speed test of the untrained 1.7B CustomVoice on the RTX 5070. If it cannot reach real time after the speed plan,
-   revisit the model choice before recording anything.
-2. Hub shell with Collect and Data. The owner records session 1.
+1. The hub with Collect and Data.
+2. Speed test of the untrained 1.7B CustomVoice on the RTX 5070. If it cannot reach real time after the speed plan,
+   revisit the model choice.
+3. The owner records session 1.
 
 **Part B: train**
-3. Train and Compare tabs. First training run on session 1, to catch problems early.
-4. Sessions 2 and 3, then the full run.
+4. Train and Compare tabs. First training run on session 1, to catch problems early.
+5. Sessions 2 and 3, then the full run.
 
 **Part C: go live, privately**
-5. Brain, filter, permission gate, Director and the Live tab, then the "done means" checks.
+6. Brain, filter, permission gate, Director and the Live tab, then the "done means" checks.
 
 ## Before going public
 
@@ -282,7 +284,7 @@ Read from hypemystream.com on 2026-12-26.
 
 | Job | Tool | Why |
 |---|---|---|
-| Show the twin live | Bevy, inside the hub | Supports skeletons, face shapes and transparent windows. No Blender running. |
+| Show the twin live | Bevy, in its own window opened by the hub | Supports skeletons, face shapes and transparent windows. No Blender running. |
 | Fit the skeleton, clothes and hair movement | BoneDry (MIT) | Small Rust tool made for AI agents. Imports GLB, binds skin, exports lip-sync face shapes. To be tested on a realistic human. |
 | Props, stage and hard accessories | Sculta, formerly Forma (GPL-3.0) | Small and good for AI agents. Run as a separate program. |
 | Build the head and body from photos | Decided in stage 3 | Sculta is for solid shapes. It drops skeletons, skin weights, face shapes and animation, and leaves organic sculpting to other tools. |
