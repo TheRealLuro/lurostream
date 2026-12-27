@@ -52,4 +52,6 @@ function spoil(tap, random) {
   tap.body.position.set(p.x, 0, p.z);
   tap.body.rotation.y = random() * 2 * Math.PI;
 }
-export class Practice extends Walk { constructor(seed, o = {}) { super("leaf-blower", LeafBlower, seed, { ...o, points, spoil }); credit(this); } }
+/** For the small picture: from 10, no leaves, to 250, a deep pile. */
+const cellAt = (tap, x, z) => 10 + Math.min(240, Math.round(tap.field.at(x, z) * 4));
+export class Practice extends Walk { constructor(seed, o = {}) { super("leaf-blower", LeafBlower, seed, { ...o, points, spoil, cellAt }); credit(this); } }

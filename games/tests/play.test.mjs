@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Hand, Key, Notice } from "../play/hand.mjs";
 import { Brain } from "../play/brain.mjs";
+import PRICES from "../play/prices.mjs";
 import { Viewers, EVENTS, CROWDS, STEPS, crowdFor } from "../play/viewers.mjs";
 import { dice } from "../lib/page.mjs";
 
@@ -48,10 +49,13 @@ test("a surprise is noticed after a quarter of a second, not at once", () => {
   assert.ok(when >= 0.25 && when < 0.3, `noticed after ${when} s`);
 });
 
-for (const game of Object.keys(EVENTS)) test(`${game}: every event gets donated, within the app's limits`, () => {
+for (const game of Object.keys(EVENTS)) test(`${game}: every event has a price and a real gift, and gets donated within the app's limits`, () => {
+  assert.deepEqual(Object.keys(PRICES.events[game]).sort(), EVENTS[game].map((e) => e.gift).sort());
+  for (const e of EVENTS[game]) { assert.equal(PRICES.events[game][e.gift].kind, e.kind); assert.ok(PRICES.gifts[PRICES.events[game][e.gift].coins].length); }
+  for (const coins of Object.keys(PRICES.gifts)) assert.ok(PRICES.gifts[coins].length >= Object.values(PRICES.events[game]).filter((e) => e.coins === Number(coins)).length, `not enough gifts for ${coins}`);
   for (const crowd of [...Object.keys(CROWDS).filter((c) => c !== "none"), 1, 4, "9"]) {
     const v = new Viewers(game, { crowd, random: dice(3) }), seen = new Set(), limits = new Map(EVENTS[game].map((e) => [e.gift, e]));
-    for (let i = 0; i < 6000; i++) {
+    for (let i = 0; i < 12000; i++) {
       const g = v.donate(0), e = limits.get(g.giftName);
       seen.add(g.giftName);
       assert.ok(g.count >= 1 && g.count <= 1000 && g.username);
@@ -59,6 +63,21 @@ for (const game of Object.keys(EVENTS)) test(`${game}: every event gets donated,
     }
     assert.equal(seen.size, EVENTS[game].length, crowd);
   }
+});
+
+const play = (game, crowd, seconds = 36000) => { const v = new Viewers(game, { crowd, random: dice(4) }), got = {}; let most = 0, many = 0; for (let i = 0; i < seconds * 5; i++) { for (const g of v.wait(0.2)) got[g.giftName] = (got[g.giftName] ?? 0) + 1; most = Math.max(most, v.running.size); many += v.running.size >= 8 ? 1 : 0; } return { got, most, share: many / seconds / 5 }; };
+test("cheap gifts come far more often than dear ones, and prices can be changed", () => {
+  const { got } = play("dropper", "7");
+  assert.ok(got.Blur > 2.5 * got.Push && got.Push > 5 * (got["Restart Game"] ?? 0), JSON.stringify(got));
+  const other = play("dropper", "7:10:Push=0,Blur=99,Flip Controls=1").got;
+  assert.ok(!other.Push && other["Flip Controls"] > 5 * other.Blur, JSON.stringify(other));
+  assert.throws(() => new Viewers("dropper", { crowd: "7:10:Push" }));
+});
+for (const game of Object.keys(EVENTS)) test(`${game}: many events at once are rare, and never more than the streamer allows`, () => {
+  assert.ok(play(game, "4").share < 0.002);
+  assert.ok(play(game, "10").share < 0.05);
+  assert.equal(play(game, "10:3").most, 3);
+  assert.ok(play(game, "10").most > 6);
 });
 
 test("crowds donate about as often as they say", () => {
@@ -71,14 +90,14 @@ test("crowds donate about as often as they say", () => {
 
 test("each step up brings more donations", () => {
   const often = (crowd) => { const v = new Viewers("dropper", { crowd, random: dice(8) }); let n = 0; for (let i = 0; i < 60000; i++) n += v.wait(0.1).length; return n; };
-  const steps = Array.from({ length: 7 }, (_, i) => often(i + 1));
-  for (let i = 1; i < 7; i++) assert.ok(steps[i] > steps[i - 1] * 1.2, `${steps}`);
+  const steps = Array.from({ length: 10 }, (_, i) => often(i + 1));
+  for (let i = 1; i < 10; i++) assert.ok(steps[i] > steps[i - 1] * 1.1, `${steps}`);
   assert.throws(() => new Viewers("dropper", { crowd: "11" }));
 });
 
 for (const game of Object.keys(EVENTS)) test(`${game}: a pile-up keeps 4, 7 or 10 events running, never more, and only ones a player can fight`, () => {
   const kinds = new Map(EVENTS[game].map((e) => [e.gift, e]));
-  for (const [step, pile] of [[8, 4], [9, 7], [10, 10]]) {
+  for (const [step, pile] of [["pile4", 4], ["pile7", 7], ["pile10", 10]]) {
     const v = new Viewers(game, { crowd: step, random: dice(5) });
     let sum = 0, n = 0;
     for (let i = 0; i < 18000; i++) {
@@ -107,4 +126,5 @@ test("practice at a step is mostly that step, keeps the easier ones, and peeks o
   assert.deepEqual(Object.keys(seen).sort(), ["1", "2", "3", "4", "5", "none"]);
   assert.ok(seen[4] > 0.55 && seen[5] > 0.08 && seen[5] < 0.12 && seen.none > 0.05, JSON.stringify(seen));
   assert.equal(crowdFor("storm", random), "storm");
+  assert.match(crowdFor("upto4:3:Push=0", () => 0.9), /^4:3:Push=0$/);
 });

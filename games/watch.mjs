@@ -1,6 +1,8 @@
 // Opens the real game with the trained player in it:   node games/watch.mjs dropper --crowd normal
 // Only this PC can reach it. Viewer events can be sent the way the app sends them:
 //   http://127.0.0.1:7410/gift?giftName=Push&username=someone
+// Real gifts come in at http://127.0.0.1:7410/tiktok, from a webhook for "any gift" in Hype My Stream. Their coins pick the event.
+// To try that without a stream:   http://127.0.0.1:7410/gift?coins=30&username=someone
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,12 +10,20 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { files, GAMES } from "./lib/files.mjs";
 import { tapped } from "./lib/load.mjs";
+import { coinsOf, eventFor, chosen, Once } from "./gifts.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html; charset=utf-8", json: "application/json", jpg: "image/jpeg", png: "image/png", glb: "model/gltf-binary", woff2: "font/woff2", svg: "image/svg+xml" };
 
-export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`) } = {}) {
-  const held = files(game), live = new Set();
+export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`), settings } = {}) {
+  const held = files(game), live = new Set(), once = new Once();
+  const send = (out) => { for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`); };
+  /** One gift of so many coins. The event it sets off, or null. */
+  const pay = (coins, username) => {
+    const giftName = eventFor(game, coins, chosen(settings).coins?.[game]);
+    if (giftName) send({ type: "gift", username: String(username || "A viewer").slice(0, 32), giftName, count: 1 });
+    return giftName;
+  };
   let facts = "null";
   const server = http.createServer((q, a) => {
     const url = new URL(q.url, "http://127.0.0.1"), name = decodeURIComponent(url.pathname).slice(1);
@@ -32,11 +42,22 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
         let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => { facts = got; give("ok"); });
         return;
       }
+      if (name === "tiktok") {
+        if (q.method !== "POST") { a.writeHead(405); return a.end(); }
+        let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; });
+        q.on("end", () => {
+          let g; try { g = JSON.parse(got); } catch { a.writeHead(400); return a.end(); }
+          const coins = coinsOf(g), wanted = g?.trigger === "gift" && once.first(q.headers["x-hypemystream-delivery-id"]);
+          give(JSON.stringify({ coins, event: wanted ? pay(coins, g.sender) : null }), "json");
+        });
+        return;
+      }
+      if (name === "gift" && url.searchParams.has("coins")) return give(JSON.stringify({ event: pay(Number(url.searchParams.get("coins")) || 0, url.searchParams.get("username")) }), "json");
       if (name === "gift") {
         const g = Object.fromEntries(url.searchParams), out = { type: "gift", username: String(g.username ?? g.nickname ?? "A viewer").slice(0, 32), giftName: String(g.giftName ?? ""), count: Math.min(1000, Number(g.count) || 1) };
         const amount = Number(g.amount ?? g.seconds ?? g.blocks);
         if (Number.isFinite(amount) && amount > 0) out.amount = Math.min(10000, amount);
-        for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`);
+        send(out);
         return give(JSON.stringify({ sent: live.size > 0 }), "json");
       }
       if (held.has(name)) return give(held.get(name), name.split(".").pop());

@@ -42,3 +42,21 @@ def test_it_goes_up_a_step_when_it_copes_or_is_stuck_and_stays_at_the_top():
 
 def test_a_score_below_nothing_does_not_turn_the_verdict_around():
     assert n.better(*n.verdict([([-10, -20, -30], [-5, -12, -20])]))
+
+
+def test_what_is_set_in_the_hub_is_used_and_starts_the_scores_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(n, "HOME", tmp_path / "home"); monkeypatch.setattr(n, "PLAYERS", tmp_path / "players"); monkeypatch.setattr(n, "STATE", tmp_path / "home/training.json")
+    x = n.Nonstop()
+    assert x.settle("dropper") == n.GOAL and x.events("dropper", "4") == ":10:" and x.events("dropper", "none") == ""
+    about = x.state["games"]["dropper"]
+    about.update(placed=True, step=8, kept={"8": 0.7})
+    x.settle("dropper")
+    assert about["placed"] and about["kept"]  # nothing changed
+    (n.HOME / "events.json").write_text(json.dumps({"goal": 6, "most": 4, "coins": {"dropper": {"Push": 0, "Blur": 99}}}))
+    assert x.settle("dropper") == 6 and x.events("dropper", "4") == ":4:Blur=99,Push=0" and x.events("strimmer", "4") == ""
+    assert not about["placed"] and not about["kept"] and about["step"] == 6
+    x.settle("strimmer")
+    assert x.events("strimmer", "4") == ":4:"
+    (n.HOME / "events.json").write_text("not json")
+    assert n.chosen("dropper") == (n.GOAL, ":10:")
+    assert n.climb(6, 0, 0.9, False, 6) == (6, 1)

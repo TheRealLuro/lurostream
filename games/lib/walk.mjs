@@ -3,7 +3,10 @@ import { start } from "./load.mjs";
 import { controls } from "./quiet.mjs";
 import { dice } from "./page.mjs";
 import { Viewers, crowdFor, varies } from "../play/viewers.mjs";
+import { named } from "../live.mjs";
 
+/** The small picture the hub shows: this many cells of a metre each way, with the player in the middle. */
+const VIEW = 24;
 const DECISION = 0.1; // seconds
 export const EXTRA = ["ended", "done", "seconds", "turned", "stood_still", "score"];
 export const SCORE = "score";
@@ -19,7 +22,7 @@ export class Walk {
    * Practice runs at 30 pictures a second, which is twice as fast. The hand and the games go by the clock, so it
    * plays the same at 60, which is what the tests and the real screen use.
    */
-  constructor(game, Player, seed, { crowd = "mixed", points, spoil, seconds = 45, fps = varies(crowd) ? 30 : 60 }) {
+  constructor(game, Player, seed, { crowd = "mixed", points, spoil, cellAt, seconds = 45, fps = varies(crowd) ? 30 : 60 }) {
     this.dt = 1 / fps;
     this.frames = Math.round(DECISION * fps);
     this.random = dice(seed ^ 0x5bd1e995);
@@ -28,6 +31,7 @@ export class Walk {
     this.crowd = crowd;
     this.long = seconds;
     this.points = points;
+    this.cellAt = cellAt;
     this.spoil = spoil;
     this.extra = new Float32Array(EXTRA.length);
     this.tap.play();
@@ -66,5 +70,17 @@ export class Walk {
     const ended = this.clock >= this.long - 1e-6 ? 1 : 0;
     extra[0] = ended; extra[5] = this.own / this.clock;
     return { reward: earned.reward - 0.04 * turn * turn - 0.01 * Math.abs(me.want[3]) * Math.abs(me.want[3]), ended };
+  }
+  /** The garden from above around the player. What the cells mean is up to the game, but 0 is always outside and 1 something in the way. */
+  view() {
+    const { tap, me } = this, cells = new Uint8Array(VIEW * VIEW), half = VIEW / 2, m = tap.events, to = (v) => +Math.max(0.03, Math.min(0.97, v / VIEW + 0.5)).toFixed(3);
+    for (let i = 0; i < cells.length; i++) {
+      const x = me.x + (i % VIEW) - half + 0.5, z = me.z + Math.floor(i / VIEW) - half + 0.5;
+      if (Math.abs(x) < tap.HALF && Math.abs(z) < tap.HALF) cells[i] = me.blocked(x, z) ? 1 : this.cellAt(tap, x, z);
+    }
+    const dots = (tap.shredders ?? []).filter((s) => !s.away).map((s) => [to(s.group.position.x - me.x), to(s.group.position.z - me.z)]);
+    const on = Object.entries(m.left).filter(([, v]) => v > 0).map(([k]) => named(k));
+    if (m.effects.length) on.push(`${m.effects.length} more at work`);
+    return { side: VIEW, cells, x: 0.5, z: 0.5, way: [-Math.sin(me.yaw), -Math.cos(me.yaw)].map((v) => +v.toFixed(3)), dots, title: `${Math.round(this.extra[5])}`, note: `${Math.round(this.clock)} of ${this.long} seconds`, on };
   }
 }

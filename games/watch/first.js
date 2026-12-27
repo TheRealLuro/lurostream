@@ -22,7 +22,7 @@
   const hear = new Set();
   window.towerBridge = { onLiveEvent: (f) => hear.add(f) };
   page.live = (e) => { for (const f of hear) f(e); };
-  if (!steady) new EventSource("/_live").onmessage = (m) => page.live(JSON.parse(m.data));
+  if (!steady) new EventSource("/_live").onmessage = (m) => (page.arrive ?? page.live)(JSON.parse(m.data));
   // While the player is on, your own mouse and keys must not push its hand.
   // The walking games also want the mouse pointer to themselves. The player has it from the start.
   Element.prototype.requestPointerLock = () => Promise.resolve();

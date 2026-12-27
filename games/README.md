@@ -61,9 +61,19 @@ The game files stay as they came. The changes are made while a game loads, by `t
 
 ## Ten steps of events
 
-Practice goes from rare to many. At steps 1 to 7 donations go from one every 40 seconds to one every 3; step 5 is close to a normal
-chat. At steps 8, 9 and 10 up to 4, 7 and 10 events run at once, nearly all of them bad. Dropper only has 8 that can run together.
-`--crowd` takes a step, `upto6` for practice at step 6 with the easier ones mixed in, or a name like `normal`.
+Practice goes from rare to many: from one gift every 40 seconds at step 1 to one every 3 at step 10. A typical TikTok live is close to
+step 4. Events pile up only by chance, as they do in a real chat, so ten at once hardly ever happens. The names `pile4` to `pile10` keep
+that many running all the time, for tests. `--crowd` takes a step, `upto6` for practice at step 6 with the easier ones mixed in, or a
+name like `normal`. The streamer's choices go after it: `7:4:Push=0,Blur=99` is step 7, at most 4 at once, no Push, and Blur for 99 coins.
+
+## Gifts, coins and events
+
+Viewers send whatever gift they like. Its price in coins picks a row in `play/prices.mjs`, and chance picks an event from that row, so
+nobody has to tie events to gift names. While a game is open with `watch.mjs`, real gifts come in at `http://127.0.0.1:7410/tiktok` from a
+Hype My Stream webhook for "any gift" (POST). `gifts.json` has the coins of every gift in the app's own list.
+
+The hub writes its choices to `data/games/events.json`: `goal` is the busiest step to train for, `most` how many events may run at once,
+and `coins` the prices that differ. Practice takes them over at the start of the next round.
 
 `python games/nonstop.py` trains all three games until `python games/nonstop.py --stop`. A new player only takes over after it beat the
 old one on exactly the same tries (`judge.mjs`).

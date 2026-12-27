@@ -4,7 +4,9 @@ import { controls } from "./quiet.mjs";
 import { dice } from "./page.mjs";
 import { Dropper, SENSES, ACTIONS, EVERY } from "../play/dropper.mjs";
 import { Viewers, crowdFor } from "../play/viewers.mjs";
+import { named } from "../live.mjs";
 
+const PIPE = 10; // metres from the middle to the wall
 const FRAME = 1 / 60, FRAMES = Math.round(EVERY / FRAME);
 export { SENSES, ACTIONS };
 /** How often each kind of crowd turns up in practice. The hard ones come most, because that is where it still fails. */
@@ -22,6 +24,8 @@ function pickLevel(random) {
   for (;;) { const l = Math.floor(random() * going.length); if (random() < 1.05 - going[l]) return l; }
 }
 
+/** Side of the small picture the hub shows, in cells, and how far each cell is from the middle of the pipe. */
+const VIEW = 20, SPOTS = Array.from({ length: VIEW * VIEW }, (_, i) => [((i % VIEW) + 0.5) / VIEW * 2 - 1, (Math.floor(i / VIEW) + 0.5) / VIEW * 2 - 1]);
 export class Practice {
   /** `share` is how many drops may use the same map before it is thrown away. */
   constructor(seed, { crowd = "mixed", place = 0.6, share = 1 } = {}) {
@@ -85,5 +89,17 @@ export class Practice {
     extra[0] = ended;
     if (ended && tap.level < LEVELS) going[tap.level] += 0.03 * (extra[1] - going[tap.level]);
     return { reward, ended };
+  }
+  result() { return this.extra[1] ? "won" : "crashed"; }
+  /** The pipe from above: the next ring with its gaps, and the player. Cells: 0 outside the pipe, 1 ring, 2 where the player fits through. */
+  view() {
+    const { tap, me } = this, b = tap.me, next = me.ahead(0), cells = new Uint8Array(VIEW * VIEW), to = (v) => +(v / PIPE / 2 + 0.5).toFixed(3);
+    for (let i = 0; i < cells.length; i++) {
+      const [x, z] = SPOTS[i];
+      if (x * x + z * z <= 1) cells[i] = next && !tap.passes(next.layer, x * PIPE, z * PIPE, next.turned) ? 1 : 2;
+    }
+    const on = [...tap.effects.timers.keys()].map(named);
+    if (tap.effects.shield) on.push(`Shield x${tap.effects.shield}`);
+    return { side: VIEW, cells, x: to(b.x), z: to(b.z), way: [b.vx, b.vz].map((v) => +v.toFixed(3)), dots: [], title: `Level ${tap.level + 1}`, note: `Ring ${Math.min(b.next + 1, tap.plan.layers.length)} of ${tap.plan.layers.length}`, on };
   }
 }

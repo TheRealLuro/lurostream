@@ -29,11 +29,15 @@ if (page.tap.maps) {
 }
 me.rest();
 page.me = me;
+// Gifts from outside. With as many events on as the streamer allows, the next one waits its turn.
+const waiting = [];
+page.arrive = (g) => waiting.push(g);
 const streak = me.streak ? badge(me.streak) : () => {};
 page.before = (t) => {
   const dt = last === null ? 1 / 60 : Math.min(0.1, (t - last) / 1000);
   last = t;
   for (const g of viewers.wait(dt, me.progress)) page.live(g);
+  while (waiting.length && viewers.fits(waiting[0])) { viewers.note(waiting[0]); page.live(waiting.shift()); }
   if (viewers.pile) page.tap.hurry?.();
   since += dt;
   if (since >= EVERY - 0.004) { since = since > 2 * EVERY ? 0 : since - EVERY; if (me.alive) me.act(brain.think(me.sense(senses))); }

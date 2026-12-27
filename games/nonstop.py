@@ -28,7 +28,9 @@ HERE = Path(__file__).resolve().parent
 PLAYERS, HOME = HERE / "players", HERE.parent / "data/games"
 STOP, STATE, LOG, LOCK = HOME / "stop", HOME / "training.json", HOME / "training.log", HOME / "training.lock"
 MINUTES = 12
-STEPS, NORMAL = 10, 5
+STEPS, NORMAL = 10, 4  # a typical TikTok live is close to step 4: one gift every 15 seconds or so
+GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gift every 5 seconds
+CHAT = 2  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes
@@ -48,6 +50,17 @@ def sessions(game):
     """How many copies of the game it practises in at once."""
     s = GAMES[game][0]
     return int(s[s.index("--processes") + 1]) * int(s[s.index("--each") + 1])
+
+
+def chosen(game):
+    """What the owner set in the hub: the busiest step to train for, and what goes after a crowd's name in viewers.mjs."""
+    try:
+        got = json.loads((HOME / "events.json").read_text(encoding="utf-8"))
+        goal, most = max(1, min(STEPS, int(got.get("goal", GOAL)))), max(1, min(10, int(got.get("most", 10))))
+        coins = {k: int(v) for k, v in sorted(got.get("coins", {}).get(game, {}).items())}
+    except (OSError, ValueError, TypeError, AttributeError):
+        goal, most, coins = GOAL, 10, {}
+    return goal, f":{most}:" + ",".join(f"{k}={v}" for k, v in coins.items())
 
 
 def mean(v):
@@ -80,10 +93,10 @@ def kept(score, quiet):
     return round(max(0.0, score / quiet), 3) if quiet > 0 else 0.0
 
 
-def climb(step, stuck, share, won):
+def climb(step, stuck, share, won, goal=STEPS):
     """The step for the next round, and how many rounds it has been stuck there."""
     stuck = 0 if won else stuck + 1
-    if step < STEPS and (share >= ENOUGH or stuck >= PATIENCE):
+    if step < goal and (share >= ENOUGH or stuck >= PATIENCE):
         return step + 1, 0
     return step, stuck
 
@@ -145,8 +158,20 @@ class Nonstop:
 
     def judge(self, game, old, new, crowds, seed):
         """(old scores, new scores) for each crowd. Both play the same tries. Without an old player its list is empty."""
-        said = self.gather({c: ["node", str(HERE / "judge.mjs"), game, str(old or "none"), str(new), "--crowd", c, "--tries", str(GAMES[game][1]), "--seed", str(seed)] for c in crowds})
+        said = self.gather({c: ["node", str(HERE / "judge.mjs"), game, str(old or "none"), str(new), "--crowd", c + self.events(game, c), "--tries", str(GAMES[game][1]), "--seed", str(seed)] for c in crowds})
         return {c: (d["old"], d["new"]) for c, d in said.items()}
+
+    def events(self, game, crowd):
+        return "" if crowd == "none" else self.state["games"][game].get("chat", [0, ""])[1]
+
+    def settle(self, game):
+        """Takes over what was set in the hub since the last round. New events or prices make old scores worthless, so it finds its step again."""
+        about = self.state["games"][game]
+        goal, events = chosen(game)
+        if about.get("chat") != [CHAT, events]:
+            about.update(chat=[CHAT, events], placed=False, stuck=0, kept={}, scores={}, since_start={}, streak={}, history=[])
+        about.update(goal=goal, step=min(about["step"], goal))
+        return goal
 
     def place(self, game, best):
         """Finds the first step it does not master yet, so it does not spend days on what it can do already."""
@@ -160,6 +185,7 @@ class Nonstop:
                 about["kept"].update({c: kept(s, quiet) for c, s in got.items()})
                 low = [int(c) for c in got if about["kept"][c] < ENOUGH]
                 step = min(low) if low else min(STEPS, int(group[-1]) + 1)
+                step = min(step, about.get("goal", STEPS))
                 if low:
                     break
         self.log(f"{game}: starts at step {step}. Keeps {about['kept']} of its play with no viewers")
@@ -169,12 +195,13 @@ class Nonstop:
         about, settings = self.state["games"][game], GAMES[game][0]
         best, work = PLAYERS / f"{game}.json", HOME / "work" / f"{game}.json"
         last = work.with_name(f"{game}-last.json")
+        self.settle(game)
         if not about["placed"]:
             self.place(game, best)
         start = next((p for p in (last, best) if p.exists() and p.with_suffix(".pt").exists()), None)
         self.tell(game, doing="Practising", until=time.time() + MINUTES * 60, now="")
         cmd = ["uv", "run", "--quiet", "--script", str(HERE / "train.py"), game, "--minutes", str(MINUTES), "--out", str(work), "--stop", str(STOP),
-               "--crowd", f"upto{about['step']}", "--seed", str(about["rounds"] * 50 + 1000), *settings]
+               "--crowd", f"upto{about['step']}{self.events(game, 'upto')}", "--seed", str(about["rounds"] * 50 + 1000), *settings]
         if start:
             cmd += ["--resume", str(start), "--rate", "2e-4"]
         began, rows, said = time.time(), 0, []
@@ -194,8 +221,8 @@ class Nonstop:
         self.compare(game, best, last, about)
 
     def compare(self, game, best, last, about):
-        at = about["step"]
-        results = self.judge(game, best, last, ["none", *map(str, sorted({NORMAL, at, STEPS}))], about["rounds"] + 1)
+        at, goal = about["step"], about.get("goal", STEPS)
+        results = self.judge(game, best, last, ["none", *map(str, sorted({NORMAL, at, goal}))], about["rounds"] + 1)
         first = not results["none"][0]  # there was no player yet, or it was trained on other senses
         gain, unsure = (1.0, 0.0) if first else verdict(list(results.values()))
         won = first or better(gain, unsure)
@@ -211,7 +238,7 @@ class Nonstop:
         share = {c: kept(s, scores["none"]) for c, s in scores.items() if c != "none"}
         about["scores"].update(scores)
         about["kept"].update(share)
-        about["step"], about["stuck"] = climb(at, about["stuck"], share[str(at)], won)
+        about["step"], about["stuck"] = climb(at, about["stuck"], share[str(at)], won, goal)
         about["history"] = [*about["history"], {"at": now(), "step": at, "gain": round(gain, 4), "unsure": round(unsure, 4), "won": won, "scores": scores}][-400:]
         self.log(f"{game}: step {at}, {gain:+.1%} give or take {unsure:.1%}, {'takes over' if won else 'the old one stays'}"
                  + (f", up to step {about['step']}" if about["step"] > at else "") + "  " + "  ".join(f"{c} {mean(o) if o else '-'} -> {mean(n)}" for c, (o, n) in results.items()))
@@ -223,12 +250,12 @@ class Nonstop:
         if not first.exists():
             shutil.copy2(best, first)
         self.tell(game, doing="Checking how far it has come")
-        results = self.judge(game, first, best, ["none", str(NORMAL), str(STEPS)], 77_000 + about["rounds"])
-        names = {"none": "none", str(NORMAL): "normal", str(STEPS): "worst"}
-        about["since_start"] = {names[c]: [mean(old), mean(new)] for c, (old, new) in results.items() if old}
+        crowds = {"none": "none", "normal": str(NORMAL), "worst": str(about.get("goal", STEPS))}
+        results = self.judge(game, first, best, sorted(set(crowds.values())), 77_000 + about["rounds"])
+        about["since_start"] = {name: [mean(v) for v in results[c]] for name, c in crowds.items() if results[c][0]}
         if game == "dropper":
-            got = self.gather({c: ["node", str(HERE / "marathon.mjs"), c, str(best), "1", "", "3"] for c in (str(NORMAL), str(STEPS))})
-            about["streak"] = {names[c]: {k: d[k] for k in ("best_streak", "usual_streak", "levels_finished", "crashes")} for c, d in got.items()}
+            got = self.gather({n: ["node", str(HERE / "marathon.mjs"), crowds[n] + self.events(game, n), str(best), "1", "", "3"] for n in ("normal", "worst")})
+            about["streak"] = {n: {k: d[k] for k in ("best_streak", "usual_streak", "levels_finished", "crashes")} for n, d in got.items()}
 
     def promote(self, game, new, best):
         old = HOME / "old"

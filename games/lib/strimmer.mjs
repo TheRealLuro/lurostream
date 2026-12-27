@@ -31,9 +31,15 @@ function credit(w) {
     fell(cell, to);
   };
 }
+/** For the small picture: from 10, cut, to 250, all still standing. */
+const cellAt = (tap, x, z) => {
+  let n = 0;
+  for (const a of [-0.3, 0.3]) for (const b of [-0.3, 0.3]) n += tap.field.mask[Math.floor((z + b + tap.HALF) / tap.CELL) * tap.SIDE + Math.floor((x + a + tap.HALF) / tap.CELL)] === 255 ? 60 : 0;
+  return 10 + n;
+};
 // A walker with a normal blade can cut about 70 tufts in a tenth of a second.
 const points = { before: (w) => w.fresh, after: (w, was) => { const n = w.fresh - was; return { count: n, reward: Math.min(3, n / 60) }; } };
 export class Practice extends Walk {
-  constructor(seed, o = {}) { super("strimmer", Strimmer, seed, { ...o, points, spoil }); credit(this); }
+  constructor(seed, o = {}) { super("strimmer", Strimmer, seed, { ...o, points, spoil, cellAt }); credit(this); }
   begin(o) { super.begin(o); this.forget(); this.fresh = 0; }
 }
