@@ -87,6 +87,7 @@ impl HubApp {
         self.run_import(ui.ctx());
         self.run_transcripts(ui.ctx());
         self.run_voice(ui.ctx());
+        self.run_session(ui);
         self.notice_bar(ui);
         match self.tab {
             Tab::Checklist => self.checklist_tab(ui),
@@ -106,8 +107,12 @@ impl HubApp {
                 }
             }
             if let Some(s) = &self.session {
+                let (seconds, answering) = (s.input.seconds(), s.is_answering());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(theme::small(theme::clock(s.input.seconds())));
+                    if ui.add_enabled(!answering, egui::Button::new("End session")).clicked() {
+                        self.end_session();
+                    }
+                    ui.label(theme::small(theme::clock(seconds)));
                     ui.label(egui::RichText::new("Session running").size(12.5).color(theme::RED));
                 });
             }

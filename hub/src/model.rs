@@ -116,22 +116,27 @@ pub fn mood_group_id(mood: &str) -> String {
 #[serde(rename_all = "lowercase")]
 pub enum Reaction {
     Normal,
+    Opinion,
     Gift,
-    Game,
+    GameBad,
+    GameGood,
     Suggestion,
     Troll,
     Politics,
 }
 
 impl Reaction {
-    pub const ALL: [Reaction; 6] =
-        [Self::Normal, Self::Gift, Self::Game, Self::Suggestion, Self::Troll, Self::Politics];
+    pub const ALL: [Reaction; 8] = [
+        Self::Normal, Self::Opinion, Self::Gift, Self::GameBad, Self::GameGood, Self::Suggestion, Self::Troll, Self::Politics,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Normal => "Normal chat",
+            Self::Opinion => "Opinions",
             Self::Gift => "Gifts and follows",
-            Self::Game => "Game moments",
+            Self::GameBad => "Bad game moments",
+            Self::GameGood => "Good game moments",
             Self::Suggestion => "Game suggestions",
             Self::Troll => "Trolls",
             Self::Politics => "Dodging politics",
@@ -140,9 +145,11 @@ impl Reaction {
 
     fn how(self) -> &'static str {
         match self {
-            Self::Normal => "Questions, jokes and opinions.",
+            Self::Normal => "Questions, jokes and stories.",
+            Self::Opinion => "What you really think. Your twin will say the same.",
             Self::Gift => "Thank people the way you would live.",
-            Self::Game => "React to what just happened in the game.",
+            Self::GameBad => "The game or a viewer just ruined it. Be dramatic.",
+            Self::GameGood => "It went your way. Go wild.",
             Self::Suggestion => "Chat tells you what to do next.",
             Self::Troll => "Rude messages, handled your way.",
             Self::Politics => "Get out of it without picking a side.",
@@ -151,10 +158,20 @@ impl Reaction {
 
     pub fn target_lines(self) -> u32 {
         match self {
-            Self::Normal => 240,
-            Self::Gift | Self::Game => 40,
+            Self::Normal => 120,
+            Self::Opinion => 80,
+            Self::Gift | Self::GameBad | Self::GameGood => 40,
             Self::Suggestion => 20,
             Self::Troll | Self::Politics => 30,
+        }
+    }
+
+    /// The moods that fit. Empty when any mood does.
+    pub fn moods(self) -> &'static [&'static str] {
+        match self {
+            Self::GameBad => &["shocked", "annoyed"],
+            Self::GameGood => &["hype", "laughing"],
+            _ => &[],
         }
     }
 
@@ -165,12 +182,12 @@ impl Reaction {
 
 /// Minutes for each mood, in the order of MOODS. 55 in total: about 50 for training and 5 kept aside for testing.
 const MOOD_GUIDE: [(f32, &str); 8] = [
-    (16.0, "Relaxed, everyday talking."),
+    (14.0, "Relaxed, everyday talking."),
     (7.0, "Big win energy, loud and fast."),
     (7.0, "Really laughing while you talk."),
     (7.0, "Fed up, but not shouting."),
     (7.0, "Dry, saying the opposite of what you mean."),
-    (4.0, "You can't believe what just happened."),
+    (6.0, "You can't believe what just happened. Be dramatic."),
     (5.0, "Calm and honest, no jokes."),
     (2.0, "Quiet and close to the mic."),
 ];
@@ -284,6 +301,9 @@ pub struct LineDetails {
     /// The chat message being answered, if any.
     pub chat_user: String,
     pub chat_message: String,
+    /// The messages on screen that the owner chose not to answer. Teaches the twin which ones to pick.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub passed_over: Vec<String>,
     /// Kept aside for blind tests, never trained on.
     pub held_out: bool,
     pub session: String,

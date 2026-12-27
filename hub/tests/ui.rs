@@ -1,6 +1,6 @@
 //! Clicks through the real window without opening one. Set HUB_SHOTS to a folder to also save pictures.
 use egui_kittest::{Harness, kittest::Queryable};
-use hub::chat::{BUNDLED, ChatBank, Planner};
+use hub::chat::{BUNDLED, ChatBank, ChatEvent, Planner, Turn};
 use hub::library::{Library, LineInfo};
 use hub::model::*;
 use hub::session::{Input, Session};
@@ -45,7 +45,7 @@ fn sample_library(dir: &Path) -> Library {
     assert_eq!(lib.import_files(&photos, &[hoodie]).added.len(), 7);
     for (i, (mood, reaction, message, text)) in [
         ("hype", Reaction::Gift, "sent a Galaxy", "No way! A galaxy? You are insane, thank you so much!"),
-        ("hype", Reaction::Game, "You won with one second left", ""),
+        ("hype", Reaction::GameGood, "You won with one second left", ""),
         ("chill", Reaction::Normal, "coffee or energy drinks", "Coffee. Always coffee."),
         ("annoyed", Reaction::Troll, "skill issue", ""),
     ].into_iter().enumerate() {
@@ -74,8 +74,14 @@ fn start_fake_session(h: &mut Harness<'static, HubApp>) {
     let app = h.state_mut();
     let planner = Planner::new(ChatBank::parse(BUNDLED).unwrap(), &app.lib, 42);
     app.session = Some(Session::new("test".into(), Box::new(FakeMic(Default::default())), planner, &app.lib));
-    app.session.as_mut().unwrap().set_mood("hype");
+    let s = app.session.as_mut().unwrap();
+    s.set_mood("hype");
+    s.turn = Turn::new(vec![event("frostbyte", "sent a Galaxy", Reaction::Gift)]);
     h.run_steps(3);
+}
+
+fn event(user: &str, text: &str, reaction: Reaction) -> ChatEvent {
+    ChatEvent { user: user.into(), text: text.into(), reaction }
 }
 
 /// Scrolls to something if needed, then clicks it, as a person would.
@@ -124,6 +130,35 @@ fn collect_records_answers_with_the_keyboard() {
     assert_eq!(h.state().session.as_ref().unwrap().scene.mood, "hype");
     assert_eq!(h.state().lib.items().filter(|i| i.status == Status::Rejected).count(), 1);
 
+    h.state_mut().session.as_mut().unwrap().turn = Turn {
+        mood: Some("shocked".into()),
+        ..Turn::new(vec![event("mia.plays", "reset the entire game", Reaction::GameBad)])
+    };
+    h.run_steps(2);
+    shot(&mut h, "collect-game");
+
+    // Of three messages, one is answered and the other two are remembered.
+    h.state_mut().session.as_mut().unwrap().turn = Turn::new(vec![
+        event("mia.plays", "whats a hill you will die on", Reaction::Opinion),
+        event("cloudnine", "whats the plan for today", Reaction::Normal),
+        event("bri.ann", "are microtransactions ruining games", Reaction::Opinion),
+    ]);
+    h.run_steps(2);
+    shot(&mut h, "collect-choose");
+    h.key_press(egui::Key::W);
+    h.run_steps(2);
+    assert!(h.state().session.as_ref().unwrap().is_answering());
+    // The session goes on while another tab is open.
+    h.state_mut().tab = Tab::Checklist;
+    h.run_steps(2);
+    h.state_mut().tab = Tab::Collect;
+    h.run_steps(2);
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    let id = h.state().session.as_ref().unwrap().last.as_ref().unwrap().item_id.clone();
+    let line = h.state().lib.item(&id).unwrap().line.clone().unwrap();
+    assert_eq!((line.chat_message.as_str(), line.passed_over.len()), ("whats the plan for today", 2));
+
     h.get_by_label("End session").click();
     h.run_steps(2);
     assert!(h.state().session.is_none());
@@ -143,16 +178,20 @@ fn the_checklist_leads_to_what_is_missing_and_counts_by_itself() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(dir.path());
     assert_eq!(h.state().tab, Tab::Checklist);
-    // The sample has four answers, so the mic test is done and the first session is next.
-    h.get_by_label("0:07 / 2:20");
-    h.get_by_label("7 / 144");
+    // The sample has four answers, so the mic test is done and part 1 is next.
+    h.get_by_label("Record part 1 of 3");
+    h.get_by_label("0:18 / 18:20");
+    h.get_by_label("0:07 / 7:00");
+    h.get_by_label("7 / 36 photos, 0 / 3 videos");
+    // The next step must not push the list out of sight.
+    assert!(h.get_by_role_and_label(Role::Button, "Hide Voice and personality").rect().top() < 330.0);
     shot(&mut h, "checklist-voice");
 
     // A new answer shows up without pressing anything.
     let groups = vec![mood_group_id("hype"), Reaction::Normal.group_id()];
     h.state_mut().lib.add_line(&tone(5.0), 48_000, LineInfo { groups, ..Default::default() }).unwrap();
     h.run_steps(2);
-    h.get_by_label("0:12 / 2:20");
+    h.get_by_label("0:12 / 7:00");
 
     press(&mut h, Role::Button, "Show Outfits");
     h.get_by_label("7 / 12 photos, 0 / 1 video");
@@ -179,7 +218,7 @@ fn the_checklist_leads_to_what_is_missing_and_counts_by_itself() {
 
     press(&mut h, Role::Button, "Hide Outfits");
     press(&mut h, Role::Button, "Hide Body");
-    press(&mut h, Role::Button, "Hide First recording session");
+    press(&mut h, Role::Button, "Hide Voice and personality");
     press(&mut h, Role::Button, "Show Face");
     shot(&mut h, "checklist-face");
     h.set_size(egui::vec2(1000.0, 640.0));
@@ -190,7 +229,7 @@ fn the_checklist_leads_to_what_is_missing_and_counts_by_itself() {
     h.set_size(egui::vec2(1320.0, 860.0));
     h.run_steps(4);
 
-    press(&mut h, Role::Button, "Show Check your answers");
+    press(&mut h, Role::Button, "Show Voice and personality");
     press(&mut h, Role::Button, "Listen");
     assert_eq!(h.state().tab, Tab::Data);
     let id = h.state().lib.items().find(|i| i.line.as_ref().is_some_and(|l| l.needs_listen())).unwrap().id.clone();
@@ -211,12 +250,8 @@ fn a_new_outfit_can_be_made_and_filled() {
     assert_eq!(h.state().tab, Tab::Data);
     shot(&mut h, "data-everything");
 
-    // Fold the two long sections, so Outfits is in view.
-    click(&mut h, "▾ Voice moods");
-    click(&mut h, "▾ Reactions");
-    h.get_all_by_label("Add").next().unwrap().click();
-    h.run_steps(3);
-    assert!(h.query_by_label("New outfit").is_some());
+    press(&mut h, egui::accesskit::Role::Button, "Show Outfits");
+    press(&mut h, egui::accesskit::Role::Button, "New outfit");
     h.get_by_label("Name").type_text("Red jacket");
     h.run_steps(2);
     shot(&mut h, "data-new-outfit");
@@ -238,6 +273,7 @@ fn photos_and_lines_open_and_can_be_regrouped_and_rejected() {
     let mut h = app(dir.path());
     h.state_mut().tab = Tab::Data;
     h.run_steps(2);
+    press(&mut h, egui::accesskit::Role::Button, "Show Outfits");
     click(&mut h, "Open Black hoodie");
     click(&mut h, "Open IMG_0003.jpg");
     shot(&mut h, "data-outfit");

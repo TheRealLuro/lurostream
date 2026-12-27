@@ -1,7 +1,7 @@
 # Stage 1 design: hub, voice and brain
 
 Date: 2026-12-26
-Status: approved 2026-12-26, revision 5 (local Luro confirmed, checklist)
+Status: approved 2026-12-26, revision 6 (dramatic game reactions, opinions, picks, what Luro controls)
 
 ## Goal
 
@@ -89,13 +89,13 @@ minimum per mood was found; the split below is our estimate, to be adjusted afte
 
 | Mood | Usable minutes |
 |---|---|
-| chill | 16 |
+| chill | 14 |
 | hype | 7 |
 | laughing | 7 |
 | annoyed | 7 |
 | sarcastic | 7 |
 | serious | 5 |
-| shocked | 4 |
+| shocked | 6 |
 | whisper | 2 |
 | **Total** | **55** |
 
@@ -104,12 +104,21 @@ for a third of every mood, about 18 minutes, so that a first voice can be traine
 
 | Fake chat message type | Replies |
 |---|---|
-| Normal chat: questions, jokes, stories, opinions | ~240 |
+| Normal chat: questions, jokes, stories | ~120 |
+| Opinions: games, food, films, the internet. No politics | ~80 |
 | Gifts, follows, likes and shares: thanks and reactions | ~40 |
-| Game moments ("a kraken just smashed the ice", "you got jailed") | ~40 |
+| Bad game moments ("mia.plays put you in jail for 60 seconds"), answered shocked or annoyed | ~40 |
+| Good game moments ("You won with one second left"), answered hyped or laughing | ~40 |
 | Game suggestions | ~20 |
 | Trolls and rude messages | ~30 |
 | Political bait, dodged the owner's own way | ~30 |
+
+**Picking.** Comments arrive three at a time and the owner answers the one they would pick live (`Q`, `W` or `E`). The
+two passed over are saved with the answer. Gifts, game moments, trolls and political bait come alone.
+
+**How much is enough.** No controlled test of data amounts for this voice model was found. Community guides mostly advise
+10-30 minutes, the recipe we follow used 15-20, and ElevenLabs asks for at least 30 minutes and prefers 2-3 hours for its
+own model. 55 minutes is above the advice for this model. The blind test decides whether more is needed, not the clock.
 
 **Rules**
 
@@ -131,7 +140,7 @@ One Rust program, `lurostream.exe`, built with egui, a light interface library.
 |---|---|---|
 | **Checklist** | Opens first. What to collect, in order, with ticks and counts worked out from the saved files, and one next step. | 1 |
 | **Collect** | Fake live chat, current situation, level meter. Records mono WAV at the mic's own rate (96 kHz on the HyperX Cloud III) and marks which message is being answered. Warns on clipping, noise and low level. Shows time against the goal per mood. | 1 |
-| **Data** | Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts. Play, fix text, regroup, reject. | 1 |
+| **Data** | Browsing only. Groups for outfits, reactions, moods, face and body. Each holds any number of lines, photos and videos, with counts. Play, fix text, regroup, reject. | 1 |
 | **Train** | Start, stop and resume training. Progress, loss chart, VRAM use, saved versions. | 1 |
 | **Compare** | Same lines from several versions side by side, plus the blind tests. | 1 |
 | **Live** | Chat, reply, mood, timings, owner console, stop button. | 1 |
@@ -208,6 +217,55 @@ choice and its odds logged.
   predicted a chat speed-up no better than chance (50%).
 - **The fake chat cannot teach it.** Only real viewers can. Simulated audiences show that the learning works, not that it
   earns more.
+
+### Learning which comments to pick
+
+The owner's picks from the recordings (at least 200 choices of one out of three) train a small model on the text of the
+comments. A tenth of the picks is kept aside, and the model replaces the published rule as the starting point only if it
+predicts those better. Real viewers then keep adjusting it.
+
+### Opinions
+
+A LoRA teaches style, but does not reliably keep facts straight. So opinions are also written into the profile as a list
+the owner can edit ("pineapple on pizza: yes"), drawn from the Opinions answers. Luro gets the ones that fit the comment.
+
+## What Luro controls
+
+Luro decides what to do; small fast programs do it. A 30 fps avatar needs a new pose every 33 ms and Luro needs about
+310 ms for a reply, so it cannot steer every frame.
+
+| Part | Luro decides | Done by |
+|---|---|---|
+| Speech | The words | Voice model |
+| Face | The mood tag | Expression for that mood, lip-sync from the sound, blinking |
+| Motion | One gesture from a fixed list (wave, shrug, facepalm, point, lean in, and so on) | Skeleton animation, plus breathing and idle movement |
+| Reactions | Mood and strength, 1 to 3 | Voice, face and motion together |
+| Game | The next goal or move | Game controller: keyboard, mouse or the game's own interface |
+
+Reply format: `{mood, strength, gesture, text}`. The game loop uses its own requests, so the twin keeps playing while it talks.
+
+### Game moments come first
+
+- Viewers change the game, so a game moment goes ahead of all waiting comments.
+- Bad moments get a dramatic reaction (shocked or annoyed), good ones a wild one (hype or laughing). If a viewer caused
+  it, the twin says their name.
+- Face and gesture change at once, before the first word.
+- Strength follows the stakes: losing a whole run is 3, a small slowdown is 1. Repeats of the same event within a short time
+  go down in strength, so that big reactions stay special.
+- Good or bad is decided in code from the game's own events where it has them. Other games need screenshots, which
+  Luro can read, but the time and memory that takes are not measured yet.
+
+## The owner's stream plan, compared
+
+The owner's plan of 2026-12-26 matches this design in its two separate loops, comment picker, mood-driven avatar, OBS as
+the mixer, facecam-size rendering (512 to 720 pixels) and a fixed delay that keeps sound and picture together.
+Differences:
+
+| Owner's plan | This design | Why |
+|---|---|---|
+| Qwen3-TTS Base, 3-second clone | 1.7B CustomVoice, trained | Base takes no mood instruction, which dramatic reactions need. CustomVoice already runs at 8x real time here. |
+| Live face replacement on top of the 3D avatar | Textured 3D head from photos first. Face replacement is tested in stage 3 | About 3.6 GB is left for the avatar, the game and any face model together. A second face step also adds delay. |
+| Game control first, then voice | Voice first | The recordings need the owner's time, and the first game waits for Hype My Stream's answer. |
 
 ## Personality and filter
 

@@ -13,9 +13,15 @@ if ($Test) {
 }
 & $cargo build --release --manifest-path $manifest
 if ($LASTEXITCODE -ne 0) { throw 'The build failed. The exe was not changed.' }
+$exe = "$PSScriptRoot\lurostream.exe"
+$old = "$PSScriptRoot\lurostream.old.exe"
+Remove-Item $old -Force -ErrorAction SilentlyContinue
 try {
-    Copy-Item "$env:CARGO_TARGET_DIR\release\lurostream.exe" "$PSScriptRoot\lurostream.exe" -Force
+    Copy-Item "$env:CARGO_TARGET_DIR\release\lurostream.exe" $exe -Force
 } catch {
-    throw 'lurostream.exe is in use. Close the hub and run this again.'
+    # The hub is open. Windows lets a running program be renamed, so it can stay open until the owner closes it.
+    Move-Item $exe $old -Force
+    Copy-Item "$env:CARGO_TARGET_DIR\release\lurostream.exe" $exe
+    Write-Host 'The hub is open. Close it and open lurostream.exe again to get the new version.'
 }
-Write-Host "Ready: $PSScriptRoot\lurostream.exe"
+Write-Host "Ready: $exe"

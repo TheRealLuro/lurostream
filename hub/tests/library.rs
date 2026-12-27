@@ -30,13 +30,25 @@ fn file(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 fn starter_groups_appear_once_and_survive_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let first = open(&dir).groups().len();
-    assert_eq!(first, 8 + 6 + 14 + 1);
+    assert_eq!(first, 8 + 8 + 14 + 1);
     let mut lib = open(&dir);
     assert_eq!(lib.groups().len(), first);
     let id = lib.add_group(GroupKind::Outfit, "Black hoodie", GroupKind::Outfit.default_targets()).unwrap();
     assert_eq!(id, "outfit-black-hoodie");
     let lib = open(&dir);
     assert_eq!(lib.group(&id).unwrap().targets.photos, 12);
+}
+
+#[test]
+fn a_missing_message_type_is_added_but_a_removed_photo_set_stays_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let groups = open(&dir).dir().join("groups");
+    for id in [Reaction::Opinion.group_id(), "face-smirk".to_owned()] {
+        std::fs::remove_file(groups.join(format!("{id}.json"))).unwrap();
+    }
+    let lib = open(&dir);
+    assert_eq!(lib.group(&Reaction::Opinion.group_id()).unwrap().targets.lines, 80);
+    assert!(lib.group("face-smirk").is_none());
 }
 
 #[test]

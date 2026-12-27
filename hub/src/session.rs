@@ -1,6 +1,6 @@
 //! A recording session: which message is up, what mood it is, and saving each answer into the right groups.
 use crate::audio::Recorder;
-use crate::chat::{ChatEvent, Planner, Scene};
+use crate::chat::{ChatEvent, Planner, Scene, Turn};
 use crate::library::{Library, LineInfo};
 use crate::model::*;
 use crate::quality::{self, Report};
@@ -57,7 +57,8 @@ impl Input for Recorder {
 #[derive(Clone, Debug)]
 pub struct Saved {
     pub item_id: String,
-    pub event: ChatEvent,
+    pub turn: Turn,
+    pub reaction: Reaction,
     pub mood: String,
     pub report: Report,
 }
@@ -66,7 +67,7 @@ pub struct Session {
     pub id: String,
     pub input: Box<dyn Input>,
     pub scene: Scene,
-    pub up_next: ChatEvent,
+    pub turn: Turn,
     /// Newest last.
     pub feed: VecDeque<ChatEvent>,
     pub last: Option<Saved>,
@@ -79,13 +80,13 @@ pub struct Session {
 impl Session {
     pub fn new(id: String, input: Box<dyn Input>, mut planner: Planner, lib: &Library) -> Self {
         let scene = planner.next_scene(lib, None);
-        let up_next = planner.next_event(lib);
-        let feed = (0..6).map(|_| planner.next_event(lib)).collect();
+        let turn = planner.next_turn(lib);
+        let feed = (0..6).map(|_| planner.next_event(lib)).chain(turn.options.clone()).collect();
         Self {
             id,
             input,
             scene,
-            up_next,
+            turn,
             feed,
             last: None,
             saved_count: 0,
@@ -93,6 +94,11 @@ impl Session {
             answers_in_scene: 0,
             next_message_at: 0.0,
         }
+    }
+
+    /// The mood for the message that is up.
+    pub fn mood(&self) -> &str {
+        self.turn.mood.as_deref().unwrap_or(&self.scene.mood)
     }
 
     pub fn is_answering(&self) -> bool {
@@ -106,10 +112,8 @@ impl Session {
         }
         if now >= self.next_message_at {
             self.next_message_at = now + SECONDS_BETWEEN_MESSAGES;
-            self.feed.push_back(self.planner.next_event(lib));
-            while self.feed.len() > FEED_LENGTH {
-                self.feed.pop_front();
-            }
+            let event = self.planner.next_event(lib);
+            self.show(event);
         }
         if self.input.take_seconds().is_some_and(|s| s > TAKE_LIMIT_SECONDS) {
             self.finish(lib)?;
@@ -117,13 +121,36 @@ impl Session {
         Ok(())
     }
 
-    /// Starts an answer, or finishes and saves the running one.
+    fn show(&mut self, event: ChatEvent) {
+        self.feed.push_back(event);
+        while self.feed.len() > FEED_LENGTH {
+            self.feed.pop_front();
+        }
+    }
+
+    fn next_turn(&mut self, lib: &Library) {
+        self.turn = self.planner.next_turn(lib);
+        for event in self.turn.options.clone() {
+            self.show(event);
+        }
+    }
+
+    /// Starts an answer, or finishes and saves the running one. Nothing happens until a message is chosen.
     pub fn toggle(&mut self, lib: &mut Library) -> Result<()> {
         if self.is_answering() {
-            self.finish(lib)
-        } else {
+            return self.finish(lib);
+        }
+        if self.turn.chosen.is_some() {
             self.input.begin_take();
-            Ok(())
+        }
+        Ok(())
+    }
+
+    /// Picks the message to answer and starts recording.
+    pub fn choose(&mut self, index: usize) {
+        if !self.is_answering() && index < self.turn.options.len() {
+            self.turn.chosen = Some(index);
+            self.input.begin_take();
         }
     }
 
@@ -131,24 +158,29 @@ impl Session {
         let samples = self.input.end_take().context("nothing was being recorded")?;
         let rate = self.input.sample_rate();
         if (samples.len() as f32) < SLIP_SECONDS * rate as f32 {
+            let mood = self.turn.mood.take();
+            self.turn = Turn { mood, ..Turn::new(std::mem::take(&mut self.turn.options)) };
             return Ok(());
         }
-        let mood = self.scene.mood.clone();
+        let event = self.turn.event().context("no message was chosen")?.clone();
+        let mood = self.mood().to_owned();
         let report = quality::check(&samples, rate, mood == "whisper");
         let item_id = lib.add_line(&samples, rate, LineInfo {
-            groups: vec![mood_group_id(&mood), self.up_next.reaction.group_id()],
-            chat_user: self.up_next.user.clone(),
-            chat_message: self.up_next.text.clone(),
+            groups: vec![mood_group_id(&mood), event.reaction.group_id()],
+            chat_user: event.user.clone(),
+            chat_message: event.text.clone(),
+            passed_over: self.turn.passed_over(),
             session: self.id.clone(),
             warnings: report.warnings.clone(),
         })?;
-        self.last = Some(Saved { item_id, event: self.up_next.clone(), mood, report });
+        self.planner.set_answered(&event, true);
+        self.last = Some(Saved { item_id, turn: self.turn.clone(), reaction: event.reaction, mood, report });
         self.saved_count += 1;
-        self.answers_in_scene += 1;
+        self.answers_in_scene += u32::from(self.turn.mood.is_none());
         if self.answers_in_scene >= ANSWERS_PER_SCENE {
             self.new_scene(lib);
         }
-        self.up_next = self.planner.next_event(lib);
+        self.next_turn(lib);
         Ok(())
     }
 
@@ -161,10 +193,11 @@ impl Session {
         }
         if let Some(last) = self.last.take() {
             lib.set_status(&last.item_id, Status::Rejected)?;
-            self.up_next = last.event;
-            if self.scene.mood != last.mood {
-                self.scene = self.planner.scene_for(&last.mood);
+            if let Some(event) = last.turn.event() {
+                self.planner.set_answered(event, false);
             }
+            self.turn = last.turn;
+            self.set_mood(&last.mood);
             self.saved_count = self.saved_count.saturating_sub(1);
         }
         Ok(())
@@ -172,16 +205,7 @@ impl Session {
 
     pub fn skip(&mut self, lib: &Library) {
         if !self.is_answering() {
-            self.up_next = self.planner.next_event(lib);
-        }
-    }
-
-    /// Answers a message picked from the feed.
-    pub fn pick(&mut self, index: usize) {
-        if !self.is_answering()
-            && let Some(event) = self.feed.remove(index)
-        {
-            self.up_next = event;
+            self.next_turn(lib);
         }
     }
 
@@ -191,7 +215,9 @@ impl Session {
     }
 
     pub fn set_mood(&mut self, mood: &str) {
-        if self.scene.mood != mood {
+        if let Some(own) = &mut self.turn.mood {
+            *own = mood.to_owned();
+        } else if self.scene.mood != mood {
             self.scene = self.planner.scene_for(mood);
             self.answers_in_scene = 0;
         }

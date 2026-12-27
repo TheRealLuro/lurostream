@@ -1,12 +1,13 @@
-//! The Checklist screen: what to collect, how much is there, and what to do next.
+//! The Checklist screen: what to do next, and how much of everything there is.
 use super::{HubApp, Tab, theme};
-use crate::checklist::{Action, Facts, Need, Section, Task, next, sections, totals};
+use crate::checklist::{Action, Facts, Need, Section, Step, Task, amount, next_step, sections, share};
 use crate::model::GroupKind;
 use egui::{Align, Color32, Layout, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
 use std::collections::HashMap;
 
 /// Height of one task.
 const ROW: f32 = 30.0;
+const PAGE: f32 = 1060.0;
 
 #[derive(Default)]
 pub struct ChecklistState {
@@ -19,41 +20,79 @@ impl HubApp {
         self.dropped_files(ui, false);
         let facts = Facts { obs_microphone: self.has_cable(), height: !self.settings.height.trim().is_empty() };
         let list = sections(&self.lib, facts);
-        let now = next(&list);
+        let step = next_step(&self.lib, &list);
         let mut act = Action::None;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(20)).show(ui, |ui| {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                // Long rows are hard to follow, so the page stops growing on wide windows.
-                let width = (ui.available_width() - 12.0).min(1200.0);
-                ui.set_max_width(width);
-                ui.horizontal(|ui| {
-                    for (name, need) in totals(&self.lib) {
-                        total(ui, name, &need, (width - 3.0 * 8.0) / 4.0);
+                theme::page(ui, PAGE, |ui| {
+                    self.next_card(ui, step.as_ref(), &mut act);
+                    ui.add_space(8.0);
+                    for section in &list {
+                        self.section_card(ui, section, step.as_ref().is_some_and(|s| s.section == section.title), &mut act);
                     }
                 });
-                ui.add_space(4.0);
-                next_card(ui, now.map(|i| &list[i]), &mut act);
-                ui.add_space(4.0);
-                for (i, section) in list.iter().enumerate() {
-                    self.section_card(ui, section, now == Some(i), &mut act);
-                }
             });
         });
         self.group_editor(ui);
         self.perform(act);
     }
 
+    fn next_card(&mut self, ui: &mut Ui, step: Option<&Step>, act: &mut Action) {
+        theme::card(ui).stroke(Stroke::new(1.5, theme::ACCENT)).inner_margin(18).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let Some(s) = step else {
+                ui.label(theme::bold("Everything is collected").size(20.0));
+                return;
+            };
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), 96.0), Layout::right_to_left(Align::Center), |ui| {
+                let word = match s.action {
+                    Action::Record if self.session.is_some() => "Go back",
+                    Action::Record => "Record",
+                    Action::WriteOut => "Write out",
+                    Action::Listen => "Listen",
+                    _ => "",
+                };
+                if s.action == Action::WriteOut && self.transcriber.is_some() {
+                    ui.spinner();
+                } else if !word.is_empty() && ui.add(theme::primary(word).min_size(vec2(120.0, 40.0))).clicked() {
+                    *act = s.action.clone();
+                }
+                ui.add_space(12.0);
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.label(theme::small("Next"));
+                    ui.label(theme::bold(&s.title).size(20.0));
+                    let about = match &self.transcriber {
+                        Some(t) if s.action == Action::WriteOut && !t.ready => "Getting ready. The first time downloads what it needs.",
+                        _ => s.about,
+                    };
+                    ui.add(egui::Label::new(theme::muted(about)).wrap());
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if let Some(share) = share(&s.need) {
+                            theme::progress(ui, share, 240.0);
+                        }
+                        ui.label(amount(&s.need));
+                    });
+                });
+            });
+        });
+    }
+
     fn section_card(&mut self, ui: &mut Ui, s: &Section, is_next: bool, act: &mut Action) {
         let open = *self.checklist.open.get(s.title).unwrap_or(&is_next);
-        theme::card(ui).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+        theme::card(ui).inner_margin(egui::Margin::symmetric(18, 10)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let (done, all) = s.progress();
-            let head = ui.horizontal(|ui| {
-                tick(ui, s.done());
-                ui.add(egui::Label::new(theme::bold(s.title).size(15.5)).selectable(false));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(egui::Label::new(theme::muted(if open { "▾" } else { "▸" })).selectable(false));
-                    ui.add(egui::Label::new(theme::small(format!("{done} of {all} done"))).selectable(false));
+            let head = ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW), Layout::right_to_left(Align::Center), |ui| {
+                let quiet = |text: RichText| egui::Label::new(text).selectable(false);
+                slot(ui, 18.0, Align::Max, |ui| drop(ui.add(quiet(theme::muted(if open { "▾" } else { "▸" })))));
+                slot(ui, 190.0, Align::Max, |ui| {
+                    let color = if s.done() { theme::ACCENT } else { theme::TEXT };
+                    ui.add(quiet(RichText::new(amount(&s.total)).color(color)));
+                });
+                slot(ui, 160.0, Align::Min, |ui| theme::progress(ui, share(&s.total).unwrap_or(0.0), 160.0));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    tick(ui, s.done());
+                    ui.add(quiet(theme::bold(s.title).size(16.0)));
                 });
             });
             let click = head.response.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -62,17 +101,17 @@ impl HubApp {
             if click.clicked() {
                 self.checklist.open.insert(s.title, !open);
             }
-            if open {
-                // The card at the top already says this about the next step.
-                if !is_next {
-                    ui.add(egui::Label::new(theme::muted(s.about)).wrap());
-                }
-                let buttons = s.tasks.iter().any(|t| t.action != Action::None);
-                ui.spacing_mut().item_spacing.y = 3.0;
-                for task in &s.tasks {
-                    ui.separator();
-                    self.task_row(ui, task, buttons, act);
-                }
+            if !open {
+                return;
+            }
+            if !s.about.is_empty() {
+                ui.add(egui::Label::new(theme::muted(s.about)).wrap());
+            }
+            ui.add_space(4.0);
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let buttons = s.tasks.iter().any(|t| t.action != Action::None);
+            for task in &s.tasks {
+                self.task_row(ui, task, buttons, act);
             }
         });
     }
@@ -84,16 +123,16 @@ impl HubApp {
             }
             slot(ui, 172.0, Align::Max, |ui| {
                 let color = if t.done() { theme::ACCENT } else { theme::TEXT };
-                ui.label(RichText::new(t.amount()).color(color));
+                ui.label(RichText::new(amount(&t.needs)).color(color));
             });
-            slot(ui, 100.0, Align::Min, |ui| {
-                if let Some(share) = t.share() {
-                    theme::progress(ui, share, 100.0);
+            slot(ui, 80.0, Align::Min, |ui| {
+                if let Some(share) = share(&t.needs) {
+                    theme::progress(ui, share, 80.0);
                 }
             });
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 tick(ui, t.done());
-                slot(ui, 186.0, Align::Min, |ui| {
+                slot(ui, 160.0, Align::Min, |ui| {
                     let name = theme::title_case(&t.name);
                     match &t.group {
                         Some(id) => {
@@ -116,6 +155,7 @@ impl HubApp {
         let (word, about) = match &t.action {
             Action::AddFiles(_) => ("Add files", t.name.clone()),
             Action::NewOutfit => ("New outfit", String::new()),
+            Action::MessageTypes => ("See types", String::new()),
             Action::ObsMicrophone if !t.done() => ("Show me", String::new()),
             Action::Listen if !t.done() => ("Listen", String::new()),
             Action::WriteOut if self.transcriber.is_some() => {
@@ -152,34 +192,14 @@ impl HubApp {
                 self.show_sound_warnings();
                 self.tab = Tab::Data;
             }
+            Action::MessageTypes => {
+                self.show_kind(GroupKind::Reaction);
+                self.tab = Tab::Data;
+            }
             Action::ObsMicrophone => self.tab = Tab::Live,
             Action::Height | Action::None => {}
         }
     }
-}
-
-fn next_card(ui: &mut Ui, section: Option<&Section>, act: &mut Action) {
-    theme::card(ui).stroke(Stroke::new(1.5, theme::ACCENT)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        let Some(s) = section else {
-            ui.label(theme::bold("Everything is collected").size(19.0));
-            return;
-        };
-        ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if s.start == Action::Record && ui.add(theme::primary("Record").min_size(vec2(110.0, 38.0))).clicked() {
-                    *act = Action::Record;
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.vertical(|ui| {
-                        ui.label(theme::small("Next"));
-                        ui.label(theme::bold(s.title).size(19.0));
-                        ui.add(egui::Label::new(theme::muted(s.about)).wrap());
-                    });
-                });
-            });
-        });
-    });
 }
 
 /// One figure with its target.

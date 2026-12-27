@@ -1,7 +1,7 @@
 //! The Data screen: look through everything collected, group by group.
 use super::checklist::total;
 use super::{HubApp, theme};
-use crate::checklist::{Need, needs};
+use crate::checklist::{Need, amount, kind_total, needs};
 use crate::library::{Counts, ImportReport};
 use crate::model::*;
 use crate::thumbs::Thumb;
@@ -23,8 +23,8 @@ pub struct DataState {
     pub view: View,
     item: Option<String>,
     show_rejected: bool,
-    /// Sections of the group list that are closed.
-    folded: HashSet<GroupKind>,
+    /// Sections of the group list that are open.
+    unfolded: HashSet<GroupKind>,
     /// The clip whose text is being edited, and the text so far.
     text: (String, String),
     editor: Option<Editor>,
@@ -45,6 +45,9 @@ struct Import {
 
 impl HubApp {
     pub fn open_group(&mut self, id: &str) {
+        if let Some(g) = self.lib.group(id) {
+            self.data.unfolded.insert(g.kind);
+        }
         self.data.view = View::Group(id.to_owned());
         self.data.item = None;
     }
@@ -56,6 +59,10 @@ impl HubApp {
     pub(super) fn show_sound_warnings(&mut self) {
         self.data.view = View::SoundWarnings;
         self.data.item = None;
+    }
+
+    pub(super) fn show_kind(&mut self, kind: GroupKind) {
+        self.data.unfolded.insert(kind);
     }
 
     pub(super) fn new_group(&mut self, kind: GroupKind) {
@@ -121,33 +128,30 @@ impl HubApp {
                 }
             }
             for kind in GroupKind::ALL {
-                ui.add_space(10.0);
-                let folded = self.data.folded.contains(&kind);
-                ui.horizontal(|ui| {
-                    let mark = if folded { "▸" } else { "▾" };
-                    let title = ui.add(egui::Button::new(theme::bold(format!("{mark} {}", kind.title()))).frame(false));
-                    if title.on_hover_text(if folded { "Show" } else { "Hide" }).clicked() && !self.data.folded.remove(&kind) {
-                        self.data.folded.insert(kind);
-                    }
-                    // The moods and message types are fixed, because the voice and the chat are built around them.
-                    if !matches!(kind, GroupKind::Voice | GroupKind::Reaction) {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("Add").on_hover_text(format!("New {}", kind.singular())).clicked() {
-                                self.new_group(kind);
-                            }
-                        });
-                    }
-                });
-                if folded {
+                ui.add_space(6.0);
+                let open = self.data.unfolded.contains(&kind);
+                let total = kind_total(&self.lib, kind);
+                let color = if !total.is_empty() && total.iter().all(Need::met) { theme::ACCENT } else { theme::MUTED };
+                let title = theme::bold(format!("{} {}", if open { "▾" } else { "▸" }, kind.title()));
+                let label = format!("{} {}", if open { "Hide" } else { "Show" }, kind.title());
+                if list_row(ui, title, &amount(&total).replace(" / ", "/"), color, false, &label) && !self.data.unfolded.remove(&kind) {
+                    self.data.unfolded.insert(kind);
+                }
+                if !open {
                     continue;
                 }
                 let groups: Vec<Group> = self.lib.groups().iter().filter(|g| g.kind == kind).cloned().collect();
-                if groups.is_empty() {
-                    ui.label(theme::small(format!("No {} yet", kind.title().to_lowercase())));
-                }
-                for g in groups {
-                    self.group_row(ui, &g);
-                }
+                ui.indent(kind.title(), |ui| {
+                    for g in groups {
+                        self.group_row(ui, &g);
+                    }
+                    // The moods and message types are fixed, because the voice and the chat are built around them.
+                    if !matches!(kind, GroupKind::Voice | GroupKind::Reaction)
+                        && ui.small_button(format!("New {}", kind.singular())).clicked()
+                    {
+                        self.new_group(kind);
+                    }
+                });
             }
         });
     }
@@ -351,7 +355,8 @@ impl HubApp {
         if let Some(line) = &item.line {
             if !line.chat_message.is_empty() {
                 ui.label(theme::small("Answering"));
-                ui.add(egui::Label::new(format!("{}: {}", line.chat_user, line.chat_message)).wrap());
+                let by = if line.chat_user.is_empty() { String::new() } else { format!("{}: ", line.chat_user) };
+                ui.add(egui::Label::new(format!("{by}{}", line.chat_message)).wrap());
             }
             let said = ui.label(theme::small("What you said"));
             if self.data.text.0 != item.id {
@@ -412,7 +417,7 @@ impl HubApp {
         }
         // One line has one mood and one message type, picked above. Anything can be in any number of the rest.
         let free: Vec<Group> = self.lib.groups().iter()
-            .filter(|g| g.kind != GroupKind::Voice && (g.kind != GroupKind::Reaction || item.kind != MediaKind::Line))
+            .filter(|g| item.kind != MediaKind::Line || !matches!(g.kind, GroupKind::Voice | GroupKind::Reaction))
             .cloned().collect();
         for g in free.iter().filter(|g| item.groups.contains(&g.id)) {
             ui.horizontal(|ui| {
@@ -429,7 +434,7 @@ impl HubApp {
         let others: Vec<&Group> = free.iter().filter(|g| !item.groups.contains(&g.id)).collect();
         egui::ComboBox::from_id_salt("add-group").width(ui.available_width() - 4.0).height(360.0)
             .selected_text("Add to a group").show_ui(ui, |ui| {
-                for kind in GroupKind::ALL {
+                for kind in [GroupKind::Outfit, GroupKind::Face, GroupKind::Body, GroupKind::Reaction, GroupKind::Voice] {
                     let of_kind: Vec<&&Group> = others.iter().filter(|g| g.kind == kind).collect();
                     if !of_kind.is_empty() {
                         ui.label(theme::small(kind.title()));
@@ -628,7 +633,7 @@ fn needs_listen(item: &Item) -> bool {
 }
 
 /// One line in the list on the left. True when clicked.
-fn list_row(ui: &mut Ui, name: &str, amount: &str, color: Color32, selected: bool, label: &str) -> bool {
+fn list_row(ui: &mut Ui, name: impl Into<egui::WidgetText>, amount: &str, color: Color32, selected: bool, label: &str) -> bool {
     let fill = if selected { theme::CARD } else { Color32::TRANSPARENT };
     let row = egui::Frame::new().fill(fill).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
         ui.set_width(ui.available_width());

@@ -24,6 +24,7 @@ pub struct LineInfo {
     pub groups: Vec<String>,
     pub chat_user: String,
     pub chat_message: String,
+    pub passed_over: Vec<String>,
     pub session: String,
     pub warnings: Vec<String>,
 }
@@ -67,11 +68,16 @@ impl Library {
                 lib.items.insert(item.id.clone(), item);
             }
         }
-        // Only a brand new library gets the starter groups, so removed ones do not come back.
-        if lib.groups.is_empty() && lib.problems.is_empty() {
+        // Only a brand new library gets every starter group, so removed ones do not come back. Moods and message types
+        // are fixed, so one that is missing is always added.
+        if lib.problems.is_empty() {
+            let new = lib.groups.is_empty();
             for group in starter_groups() {
-                lib.save_group(&group)?;
-                lib.groups.push(group);
+                let fixed = matches!(group.kind, GroupKind::Voice | GroupKind::Reaction);
+                if new || (fixed && lib.group(&group.id).is_none()) {
+                    lib.save_group(&group)?;
+                    lib.groups.push(group);
+                }
             }
         }
         lib.sort_groups();
@@ -194,6 +200,7 @@ impl Library {
                 sample_rate,
                 chat_user: info.chat_user,
                 chat_message: info.chat_message,
+                passed_over: info.passed_over,
                 held_out: self.next_is_held_out(&info.groups),
                 session: info.session,
                 warnings: info.warnings,

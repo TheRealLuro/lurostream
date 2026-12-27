@@ -15,10 +15,39 @@ pub struct ChatBank {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChatEvent {
+    /// Empty when the game did it by itself.
     pub user: String,
     pub text: String,
     pub reaction: Reaction,
 }
+
+/// What is waiting for an answer: one message, or a few to choose from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Turn {
+    pub options: Vec<ChatEvent>,
+    pub chosen: Option<usize>,
+    /// Set when the event calls for its own mood, whatever the situation is.
+    pub mood: Option<String>,
+}
+
+impl Turn {
+    pub fn new(options: Vec<ChatEvent>) -> Self {
+        let chosen = (options.len() == 1).then_some(0);
+        Self { options, chosen, mood: None }
+    }
+
+    /// The message being answered, once it is clear which.
+    pub fn event(&self) -> Option<&ChatEvent> {
+        self.options.get(self.chosen?)
+    }
+
+    pub fn passed_over(&self) -> Vec<String> {
+        self.options.iter().enumerate().filter(|(i, _)| Some(*i) != self.chosen).map(|(_, e)| e.text.clone()).collect()
+    }
+}
+
+/// Messages to choose from. Gifts and game moments always get a reaction, so there is nothing to choose.
+const CHOICES: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
@@ -41,8 +70,10 @@ impl ChatBank {
             let list = match heading.as_str() {
                 "names" => &mut bank.names,
                 "normal" => bank.messages.entry(Reaction::Normal).or_default(),
+                "opinion" => bank.messages.entry(Reaction::Opinion).or_default(),
                 "gift" => bank.messages.entry(Reaction::Gift).or_default(),
-                "game" => bank.messages.entry(Reaction::Game).or_default(),
+                "game bad" => bank.messages.entry(Reaction::GameBad).or_default(),
+                "game good" => bank.messages.entry(Reaction::GameGood).or_default(),
                 "suggestion" => bank.messages.entry(Reaction::Suggestion).or_default(),
                 "troll" => bank.messages.entry(Reaction::Troll).or_default(),
                 "politics" => bank.messages.entry(Reaction::Politics).or_default(),
@@ -72,46 +103,102 @@ impl ChatBank {
 
 pub struct Planner {
     bank: ChatBank,
+    /// Shown recently.
     seen: HashSet<(Reaction, String)>,
+    /// Has a kept answer.
+    answered: HashSet<(Reaction, String)>,
     seen_scenes: HashSet<String>,
     rng: Rng,
 }
 
 impl Planner {
     pub fn new(bank: ChatBank, lib: &Library, seed: u64) -> Self {
-        let mut seen = HashSet::new();
+        let mut answered = HashSet::new();
         for item in lib.items().filter(|i| i.status == Status::Kept) {
             let Some(line) = &item.line else { continue };
             for r in Reaction::ALL {
                 if item.groups.contains(&r.group_id()) {
-                    seen.insert((r, line.chat_message.clone()));
+                    answered.insert((r, line.chat_message.clone()));
                 }
             }
         }
-        Self { bank, seen, seen_scenes: HashSet::new(), rng: Rng(seed | 1) }
+        Self { bank, seen: HashSet::new(), answered, seen_scenes: HashSet::new(), rng: Rng(seed | 1) }
     }
 
-    /// The next chat message. Types that need more answers come up more often.
+    /// The next chat message of any type.
     pub fn next_event(&mut self, lib: &Library) -> ChatEvent {
-        let missing: Vec<f32> = Reaction::ALL
+        self.draw(lib, &Reaction::ALL)
+    }
+
+    /// What to put in front of the owner next.
+    pub fn next_turn(&mut self, lib: &Library) -> Turn {
+        use Reaction::*;
+        let first = self.next_event(lib);
+        let mut options = vec![first];
+        if matches!(options[0].reaction, Normal | Opinion | Suggestion) {
+            for _ in 0..CHOICES * 3 {
+                let other = self.draw(lib, &[Normal, Opinion, Suggestion, Troll]);
+                if options.len() < CHOICES && options.iter().all(|o| o.text != other.text && o.user != other.user) {
+                    options.push(other);
+                }
+                if options.len() == CHOICES {
+                    break;
+                }
+            }
+            // The one that is needed most should not always come first.
+            let place = self.rng.below(options.len());
+            options.swap(0, place);
+        }
+        let moods = options[0].reaction.moods();
+        let mood = (options.len() == 1 && !moods.is_empty()).then(|| {
+            let missing: Vec<f32> = crate::checklist::voice_goals(lib).1.iter()
+                .filter(|g| moods.contains(&g.mood)).map(|g| (g.want - g.have).max(0.0)).collect();
+            let any = vec![1.0; moods.len()];
+            let i = self.rng.weighted(&missing).or_else(|| self.rng.weighted(&any)).unwrap_or(0);
+            let mut fitting = MOODS.iter().filter(|m| moods.contains(m));
+            fitting.nth(i).unwrap_or(&moods[0]).to_string()
+        });
+        Turn { mood, ..Turn::new(options) }
+    }
+
+    pub fn set_answered(&mut self, event: &ChatEvent, answered: bool) {
+        let key = (event.reaction, event.text.clone());
+        if answered {
+            self.answered.insert(key);
+        } else {
+            self.answered.remove(&key);
+        }
+    }
+
+    /// A message of one of these types. Types that need more answers come up more often.
+    fn draw(&mut self, lib: &Library, kinds: &[Reaction]) -> ChatEvent {
+        let missing: Vec<f32> = kinds
             .iter()
             .map(|r| {
                 let want = lib.group(&r.group_id()).map_or(r.target_lines(), |g| g.targets.lines);
                 want.saturating_sub(lib.counts(&r.group_id()).lines) as f32
             })
             .collect();
-        let usual: Vec<f32> = Reaction::ALL.iter().map(|r| r.target_lines() as f32).collect();
-        let reaction = Reaction::ALL[self.rng.weighted(&missing).or_else(|| self.rng.weighted(&usual)).unwrap_or(0)];
+        let usual: Vec<f32> = kinds.iter().map(|r| r.target_lines() as f32).collect();
+        let reaction = kinds[self.rng.weighted(&missing).or_else(|| self.rng.weighted(&usual)).unwrap_or(0)];
 
+        // Not shown recently if possible, then at least not answered yet.
         let all = &self.bank.messages[&reaction];
-        let mut fresh: Vec<&String> = all.iter().filter(|m| !self.seen.contains(&(reaction, (*m).clone()))).collect();
+        let is_new = |m: &&String| !self.answered.contains(&(reaction, (*m).clone()));
+        let mut fresh: Vec<&String> =
+            all.iter().filter(is_new).filter(|m| !self.seen.contains(&(reaction, (*m).clone()))).collect();
         if fresh.is_empty() {
             self.seen.retain(|(r, _)| *r != reaction);
+            fresh = all.iter().filter(is_new).collect();
+        }
+        if fresh.is_empty() {
             fresh = all.iter().collect();
         }
         let text = fresh[self.rng.below(fresh.len())].clone();
         self.seen.insert((reaction, text.clone()));
-        let user = self.bank.names[self.rng.below(self.bank.names.len())].clone();
+        // "put you in jail" was done by a viewer, "You missed the last jump" was not.
+        let by_itself = !reaction.moods().is_empty() && text.starts_with(char::is_uppercase);
+        let user = if by_itself { String::new() } else { self.bank.names[self.rng.below(self.bank.names.len())].clone() };
         ChatEvent { user, text, reaction }
     }
 

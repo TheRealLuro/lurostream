@@ -6,7 +6,8 @@ Everything is done from the hub, `lurostream.exe`.
 ## Using the hub
 
 - **Checklist:** what to collect next, with counts that update as you add things.
-- **Collect:** start a session and answer the fake chat out loud. `Space` starts and finishes an answer, `R` redoes it,
+- **Collect:** start a session and answer the fake chat out loud. Comments come three at a time: press `Q`, `W` or `E`
+  for the one you would answer live, and `Space` when you are done talking. `Space` also starts the others. `R` redoes it,
   `N` skips, `S` changes the situation, `1` to `8` pick the mood.
 - **Data:** every outfit, reaction, mood, face and body set is a group with its own lines, photos and videos. Drop files
   on an open group to add them.

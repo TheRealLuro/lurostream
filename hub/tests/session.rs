@@ -1,4 +1,4 @@
-use hub::chat::{BUNDLED, ChatBank, Planner};
+use hub::chat::{BUNDLED, ChatBank, ChatEvent, Planner, Turn};
 use hub::library::Library;
 use hub::model::*;
 use hub::session::{Input, Session};
@@ -32,11 +32,21 @@ fn setup() -> (tempfile::TempDir, Library, Fake, Session) {
     let mic = Fake::default();
     mic.seconds.set(3.0);
     let planner = Planner::new(ChatBank::parse(BUNDLED).unwrap(), &lib, 11);
-    let s = Session::new("test".into(), Box::new(mic.clone()), planner, &lib);
+    let mut s = Session::new("test".into(), Box::new(mic.clone()), planner, &lib);
+    s.turn = Turn::new(vec![event("gg", Reaction::Gift)]);
     (dir, lib, mic, s)
 }
 
+fn event(text: &str, reaction: Reaction) -> ChatEvent {
+    ChatEvent { user: "lunaa".into(), text: text.into(), reaction }
+}
+
+fn three() -> Turn {
+    Turn::new(vec![event("a", Reaction::Normal), event("b", Reaction::Opinion), event("c", Reaction::Troll)])
+}
+
 fn answer(s: &mut Session, lib: &mut Library) {
+    s.turn.chosen = s.turn.chosen.or(Some(0));
     s.toggle(lib).unwrap();
     s.toggle(lib).unwrap();
 }
@@ -45,36 +55,38 @@ fn answer(s: &mut Session, lib: &mut Library) {
 fn an_answer_is_saved_under_its_mood_and_reaction() {
     let (_d, mut lib, _mic, mut s) = setup();
     s.set_mood("hype");
-    let event = s.up_next.clone();
+    let turn = s.turn.clone();
     answer(&mut s, &mut lib);
+    let event = turn.event().unwrap();
     let item = lib.item(&s.last.as_ref().unwrap().item_id).unwrap();
     assert_eq!(item.groups, vec![mood_group_id("hype"), event.reaction.group_id()]);
     let line = item.line.as_ref().unwrap();
     assert_eq!((line.chat_message.as_str(), line.chat_user.as_str()), (event.text.as_str(), event.user.as_str()));
-    assert_ne!(s.up_next, event);
+    assert!(line.passed_over.is_empty());
+    assert_ne!(s.turn, turn);
 }
 
 #[test]
 fn a_slip_of_the_finger_saves_nothing_and_keeps_the_message() {
     let (_d, mut lib, mic, mut s) = setup();
     mic.seconds.set(0.4);
-    let event = s.up_next.clone();
+    let turn = s.turn.clone();
     answer(&mut s, &mut lib);
     assert_eq!(lib.items().count(), 0);
-    assert_eq!(s.up_next, event);
+    assert_eq!(s.turn, turn);
 }
 
 #[test]
 fn redo_rejects_the_answer_and_brings_the_message_and_mood_back() {
     let (_d, mut lib, _mic, mut s) = setup();
     s.set_mood("annoyed");
-    let event = s.up_next.clone();
+    let turn = s.turn.clone();
     answer(&mut s, &mut lib);
     let id = s.last.as_ref().unwrap().item_id.clone();
     s.set_mood("chill");
     s.redo(&mut lib).unwrap();
     assert_eq!(lib.item(&id).unwrap().status, Status::Rejected);
-    assert_eq!((s.up_next.clone(), s.scene.mood.as_str()), (event, "annoyed"));
+    assert_eq!((s.turn.clone(), s.scene.mood.as_str()), (turn, "annoyed"));
 }
 
 #[test]
@@ -82,7 +94,8 @@ fn redo_during_an_answer_drops_it_without_touching_the_previous_one() {
     let (_d, mut lib, _mic, mut s) = setup();
     answer(&mut s, &mut lib);
     let id = s.last.as_ref().unwrap().item_id.clone();
-    s.toggle(&mut lib).unwrap();
+    s.turn = three();
+    s.choose(0);
     s.redo(&mut lib).unwrap();
     assert!(!s.is_answering());
     assert_eq!(lib.items().count(), 1);
@@ -93,8 +106,12 @@ fn redo_during_an_answer_drops_it_without_touching_the_previous_one() {
 fn the_situation_changes_after_six_answers() {
     let (_d, mut lib, _mic, mut s) = setup();
     let first = s.scene.mood.clone();
-    for _ in 0..5 { answer(&mut s, &mut lib); }
+    for _ in 0..5 {
+        s.turn = three();
+        answer(&mut s, &mut lib);
+    }
     assert_eq!(s.scene.mood, first);
+    s.turn = three();
     answer(&mut s, &mut lib);
     assert_ne!(s.scene.mood, first);
 }
@@ -112,9 +129,53 @@ fn a_forgotten_answer_is_ended_and_saved() {
 #[test]
 fn the_message_cannot_change_during_an_answer() {
     let (_d, mut lib, _mic, mut s) = setup();
-    let event = s.up_next.clone();
+    let turn = s.turn.clone();
     s.toggle(&mut lib).unwrap();
     s.skip(&lib);
-    s.pick(0);
-    assert_eq!(s.up_next, event);
+    s.choose(0);
+    assert_eq!(s.turn, turn);
+}
+
+#[test]
+fn the_messages_not_chosen_are_remembered() {
+    let (_d, mut lib, _mic, mut s) = setup();
+    s.turn = three();
+    // Nothing is chosen yet, so there is nothing to answer.
+    s.toggle(&mut lib).unwrap();
+    assert!(!s.is_answering());
+    s.choose(1);
+    assert!(s.is_answering());
+    s.toggle(&mut lib).unwrap();
+    let item = lib.item(&s.last.as_ref().unwrap().item_id).unwrap();
+    assert!(item.groups.contains(&Reaction::Opinion.group_id()));
+    let line = item.line.as_ref().unwrap();
+    assert_eq!((line.chat_message.as_str(), line.passed_over.clone()), ("b", vec!["a".to_owned(), "c".to_owned()]));
+    // It is still there after a restart.
+    let again = Library::open(lib.dir()).unwrap();
+    assert_eq!(again.item(&item.id).unwrap().line.as_ref().unwrap().passed_over.len(), 2);
+}
+
+#[test]
+fn a_slip_lets_the_owner_choose_again() {
+    let (_d, mut lib, mic, mut s) = setup();
+    mic.seconds.set(0.3);
+    s.turn = three();
+    s.choose(2);
+    s.toggle(&mut lib).unwrap();
+    assert_eq!((s.turn.clone(), lib.items().count()), (three(), 0));
+}
+
+#[test]
+fn a_game_moment_brings_its_own_mood_and_leaves_the_situation_alone() {
+    let (_d, mut lib, _mic, mut s) = setup();
+    s.set_mood("whisper");
+    s.turn = Turn { mood: Some("shocked".into()), ..Turn::new(vec![event("reset the entire game", Reaction::GameBad)]) };
+    assert_eq!(s.mood(), "shocked");
+    s.set_mood("annoyed");
+    answer(&mut s, &mut lib);
+    let item = lib.item(&s.last.as_ref().unwrap().item_id).unwrap();
+    assert_eq!(item.groups, vec![mood_group_id("annoyed"), Reaction::GameBad.group_id()]);
+    assert_eq!(s.scene.mood, "whisper");
+    s.redo(&mut lib).unwrap();
+    assert_eq!((s.mood(), s.scene.mood.as_str()), ("annoyed", "whisper"));
 }

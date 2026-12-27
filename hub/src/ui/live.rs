@@ -6,7 +6,7 @@ use crate::voice::{Event, Voice};
 use egui::{Key, RichText, ScrollArea, Ui, vec2};
 use std::time::Duration;
 
-const CABLE_PAGE: &str = "https://vb-audio.com/Cable/";
+const CABLE_PAGE: &str = "https://vb-audio.com/Cable/#DownloadCable";
 
 #[derive(Default)]
 pub struct LiveState {
@@ -96,12 +96,12 @@ impl HubApp {
         } else {
             ui.label(RichText::new("Not set up yet").color(theme::WARN));
             ui.label("Windows needs a small free driver to show the voice as a microphone.");
-            for step in ["1. Download VB-CABLE and unzip it.", "2. Right-click the 64-bit setup, Run as administrator.",
+            for step in ["1. Download the Windows version and unzip it.", "2. Right-click VBCABLE_Setup_x64 and pick Run as administrator.",
                 "3. Restart the PC."] {
-                ui.label(step);
+                ui.add(egui::Label::new(step).wrap());
             }
             ui.horizontal(|ui| {
-                if ui.button("Open the download page").clicked() {
+                if ui.button("Download VB-CABLE").clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(CABLE_PAGE));
                 }
                 if ui.button("Check again").clicked() {

@@ -1,5 +1,6 @@
 # The fake live chat. One message per line under each heading. Add, change or remove lines freely.
 # Each session continues where the last one stopped. Messages you have answered are not shown again until a heading runs out.
+# Under the game headings, a line that starts with a small letter was done by a viewer, whose name is put in front.
 
 [names]
 mia.plays
@@ -66,26 +67,17 @@ whats the plan for today
 did you sleep at all
 coffee or energy drinks
 whats your go to snack when you stream
-pineapple on pizza yes or no
-whats the best fast food place
 what would you eat for the rest of your life if you had to pick one thing
 can you cook or nah
 worst food you ever tried
-cereal before milk or milk before cereal
 whats your order at a coffee shop
 spicy food or no
-whats your favorite game of all time
 what game do you regret buying
 whats the hardest game you ever beat
 what game made you rage the most
-controller or keyboard and mouse
 what was your first console
-whats a game everyone loves but you hate
-whats a game nobody talks about that you love
 do you finish games or drop them halfway
-single player or multiplayer
 what game would you play again for the first time
-pc or console
 what are your pc specs
 how much did your setup cost
 whats that mic you use, sounds good
@@ -93,7 +85,6 @@ do you name your save files anything dumb
 what game do you suck at
 have you ever cheated in a game
 whats the longest youve ever played in one day
-best game soundtrack
 what music are you into
 whats the last song you listened to
 song you secretly like but wont admit
@@ -102,20 +93,12 @@ do you play any instruments
 best concert youve been to
 what song do you play when youre mad
 headphones or speakers
-whats your favorite movie
 movie that made you cry
-worst movie youve ever seen
 whats a movie you can quote start to finish
-scary movies yes or no
 what show are you watching right now
-best tv show ending
-worst tv show ending
-anime or nah
 whats your comfort show
 do you watch stuff with subtitles
-marvel or dc
 do you have any pets
-cats or dogs
 whats the weirdest animal youd want as a pet
 could you beat a goose in a fight
 how many ducks could you take in a fight
@@ -123,9 +106,7 @@ if you were an animal what would you be
 are you scared of spiders
 bugs or snakes whats worse
 whats your biggest fear
-do you believe in ghosts
 have you ever seen something you cant explain
-do you believe in aliens
 would you go to mars if it was one way
 would you rather fly or be invisible
 if you had a superpower what would it be
@@ -134,7 +115,6 @@ past or future
 would you want to know when you die
 what would you do with a million dollars
 first thing you buy if you win the lottery
-would you rather be rich or famous
 what would you do if you were invisible for a day
 if you could have dinner with anyone who is it
 zombie apocalypse, whats your plan
@@ -177,25 +157,11 @@ what are you proud of
 what would you tell your younger self
 best advice you ever got
 worst advice you ever got
-whats your biggest pet peeve
-what annoys you more than anything
-whats something everyone likes that you dont get
-whats your most controversial food opinion
-whats a trend you hate
-whats a hill you will die on
-is water wet
-is a hotdog a sandwich
-is cereal a soup
-how do you say gif
-toilet paper over or under
-socks with sandals yes or no
 do you shower in the morning or at night
 early bird or night owl
 how many alarms do you set
 do you make your bed
 messy room or clean room
-summer or winter
-beach or mountains
 rain or sun
 favorite holiday
 whats the best gift you ever got
@@ -228,7 +194,6 @@ how many unread messages do you have
 whats your screen time
 what app do you waste the most time on
 whats your most used emoji
-android or iphone
 whats the last thing you googled
 do you still use discord
 whats the weirdest thing in your room
@@ -244,7 +209,6 @@ have you ever been scammed
 do you trust easily
 whats your love language lol
 worst date story
-do you believe in love at first sight
 are you a good liar
 two truths and a lie go
 would you rather fight one horse sized duck or 100 duck sized horses
@@ -307,6 +271,108 @@ how would your friends describe you
 describe yourself in three words
 last question what makes you happy
 
+[opinion]
+pineapple on pizza yes or no
+whats the best fast food place
+cereal before milk or milk before cereal
+whats a game everyone loves but you hate
+whats a game nobody talks about that you love
+single player or multiplayer
+controller or keyboard and mouse
+pc or console
+best game soundtrack
+whats your favorite game of all time
+whats your favorite movie
+worst movie youve ever seen
+scary movies yes or no
+best tv show ending
+worst tv show ending
+anime or nah
+marvel or dc
+cats or dogs
+do you believe in ghosts
+do you believe in aliens
+would you rather be rich or famous
+whats your most controversial food opinion
+whats a trend you hate
+whats a hill you will die on
+is water wet
+is a hotdog a sandwich
+is cereal a soup
+how do you say gif
+toilet paper over or under
+socks with sandals yes or no
+summer or winter
+beach or mountains
+android or iphone
+whats something everyone likes that you dont get
+whats your biggest pet peeve
+what annoys you more than anything
+do you believe in love at first sight
+are games getting worse or are we just getting old
+are microtransactions ruining games
+is early access a scam
+do graphics matter or nah
+is it ok to use a guide on your first playthrough
+easy mode, respect it or clown it
+whats the most overrated game ever
+whats the most underrated game ever
+is mobile gaming real gaming
+are remakes lazy
+would you pay 80 bucks for a game
+battle royales, still good or dead
+worst game mechanic of all time
+best game ending ever
+open world games, good or all filler
+do game awards mean anything
+is speedrunning impressive or a waste of time
+is it ever ok to rage quit
+is skill based matchmaking good or bad
+what should happen to cheaters
+is ai art real art
+would you trust an ai to run your stream
+is ai overhyped
+is social media good or bad for people
+is being an influencer a real job
+is streaming harder than a normal job
+what do you think about people who clip farm
+is it weird to donate to streamers
+whats the most annoying kind of person in chat
+is college worth it
+is hustle culture fake
+can money buy happiness
+is it ok to ghost someone
+can exes be friends
+is jealousy ever ok
+would you lie to be nice or tell the truth
+is it ok to recline your seat on a plane
+do you tip when the service is bad
+is being late a big deal
+do you judge people by their shoes
+whats the most overrated food
+whats the most underrated food
+ketchup on eggs yes or no
+well done steak, respect or disrespect
+is breakfast the best meal
+does ranch go on everything
+best pizza topping and dont say cheese
+best candy and worst candy go
+is sparkling water good or just angry water
+most overrated artist right now
+is old music better than new music
+best decade for music
+do movies need to be 3 hours long
+are movie theaters still worth it
+is the book always better than the movie
+whos the best superhero
+is reality tv trash or art
+is golf a sport
+are esports real sports
+is waking up early overrated
+whats something people take way too seriously
+what do people get wrong about you
+whats an unpopular opinion you have
+
 [gift]
 sent a Rose
 sent Rose x10
@@ -349,47 +415,91 @@ the like goal was just reached
 is your top gifter right now
 just passed bigsteve as top gifter
 
-[game]
-A kraken just smashed the ice around your ship
-The Seal Patrol put you in jail for 60 seconds
-Someone added 120 more seconds to your jail time
-You were just released from jail
-Your steering is reversed for 30 seconds
-Your ship was shrunk to a tiny ship
-You are a giant ship now
-Your ship is spinning and will not stop
-A frost dragon froze everything you just cleared
-A volcano melted half the map for you
-A steam train cleared a path right in front of you
-An ice palace just landed on your path
-Someone reset the entire game
-A reset timer started, 60 seconds left
-The reset was cancelled with 2 seconds left
-A viewer spun a 10x multiplier
+[game bad]
+smashed the ice around your ship with a kraken
+put you in jail for 60 seconds
+added 120 more seconds to your jail time
+reversed your steering for 30 seconds
+shrunk your ship to a tiny ship
+made your ship spin and it will not stop
+froze everything you just cleared with a frost dragon
+dropped an ice palace right on your path
+reset the entire game
+started a reset timer, 60 seconds left
+got chat to vote for hard mode
+got chat to vote away your best item
+sent a second kraken while you were in jail
+undid the last ten minutes of progress
+stole your boost right before the finish
+turned the lights off in the game
+blocked the only way out
 You lost at 99 percent
-You won with one second left
-You beat your personal best
 You missed the last jump
 You fell all the way back to the start
 You fell off right after saying this is easy
 You died to the first enemy
-You just beat the boss on the first try
 The boss has a second phase
 You ran out of time
-You found a secret room
-You got the rarest drop in the game
 You sold the rarest item by accident
 The game crashed and you lost your save
 The game froze at the worst moment
 You walked into an obvious trap
 You have been stuck here for 40 minutes
-You solved it by accident
 A teammate knocked you off the edge
-You carried the whole team
-Chat voted for hard mode
-Chat voted to take your best item
 You pressed the wrong button
 The loading screen is taking forever
+You were one hit away from winning
+You got jailed again two seconds after getting out
+Your best run just ended on a dumb mistake
+You lost to someone who started playing today
+The same trap got you for the third time
+Everything you built is gone
+You got last place
+You were winning and then you were not
+The checkpoint did not save
+
+[game good]
+melted half the map for you with a volcano
+cleared a path right in front of you with a steam train
+let you out of jail early
+made your ship giant
+spun a 10x multiplier
+cancelled the reset with 2 seconds left
+gave you a shield right before the hit
+doubled your speed for 30 seconds
+froze your enemy at the perfect moment
+healed you with one hit left
+sent you a golden icebreaker
+saved your run with the last gift
+dropped the exact item you needed
+blew up the thing that was blocking you
+skipped the worst level for you
+turned your steering back to normal
+You won with one second left
+You beat your personal best
+You just beat the boss on the first try
+You found a secret room
+You got the rarest drop in the game
+You solved it by accident
+You carried the whole team
+You were just released from jail
+You dodged the kraken by a pixel
+You cleared the whole map
+You are in first place
+You came back from last place
+You landed the hardest jump in the game
+The boss fell off the map by itself
+The trap got your enemy and not you
+You finally got past the part you were stuck on
+You finished without getting hit once
+You hit the jackpot on the last spin
+You unlocked the final level
+Nobody believed you could do it and you did it
+The kraken missed you completely
+You broke the record
+Your dumb plan actually worked
+You got the perfect score
+You survived with one health left
 
 [suggestion]
 go left go left GO LEFT

@@ -98,6 +98,13 @@ pub fn primary(text: impl Into<String>) -> egui::Button<'static> {
     egui::Button::new(bold(text).color(Color32::from_rgb(10, 32, 28))).fill(ACCENT)
 }
 
+/// A centred column, so a wide window does not stretch everything.
+pub fn page(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    let space = ui.available_rect_before_wrap();
+    let side = ((space.width() - width) / 2.0).max(0.0);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(space.shrink2(vec2(side, 0.0))), add);
+}
+
 /// A thin progress line.
 pub fn progress(ui: &mut Ui, share: f32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 4.0), egui::Sense::hover());
