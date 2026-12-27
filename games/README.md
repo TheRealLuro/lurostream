@@ -62,7 +62,9 @@ The game files stay as they came. The changes are made while a game loads, by `t
 ## Ten steps of events
 
 Practice goes from rare to many: from one gift every 40 seconds at step 1 to one every 3 at step 10. A typical TikTok live is close to
-step 4. Events pile up only by chance, as they do in a real chat, so ten at once hardly ever happens. The names `pile4` to `pile10` keep
+step 4. Events pile up only by chance, as they do in a real chat, so ten at once hardly ever happens. Some viewers
+are trolls, from one in ten at step 1 to six in ten at step 10. They pay for the gifts that mostly do harm, and now and then one attacks with
+the same gift again and again. The names `pile4` to `pile10` keep
 that many running all the time, for tests. `--crowd` takes a step, `upto6` for practice at step 6 with the easier ones mixed in, or a
 name like `normal`. The streamer's choices go after it: `7:4:Push=0,Blur=99` is step 7, at most 4 at once, no Push, and Blur for 99 coins.
 

@@ -30,7 +30,7 @@ STOP, STATE, LOG, LOCK = HOME / "stop", HOME / "training.json", HOME / "training
 MINUTES = 12
 STEPS, NORMAL = 10, 4  # a typical TikTok live is close to step 4: one gift every 15 seconds or so
 GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gift every 5 seconds
-CHAT = 2  # goes up when a step starts to mean something else, because scores from before cannot be compared
+CHAT = 3  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes

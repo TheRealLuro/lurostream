@@ -67,11 +67,23 @@ for (const game of Object.keys(EVENTS)) test(`${game}: every event has a price a
 
 const play = (game, crowd, seconds = 36000) => { const v = new Viewers(game, { crowd, random: dice(4) }), got = {}; let most = 0, many = 0; for (let i = 0; i < seconds * 5; i++) { for (const g of v.wait(0.2)) got[g.giftName] = (got[g.giftName] ?? 0) + 1; most = Math.max(most, v.running.size); many += v.running.size >= 8 ? 1 : 0; } return { got, most, share: many / seconds / 5 }; };
 test("cheap gifts come far more often than dear ones, and prices can be changed", () => {
-  const { got } = play("dropper", "7");
-  assert.ok(got.Blur > 2.5 * got.Push && got.Push > 5 * (got["Restart Game"] ?? 0), JSON.stringify(got));
+  const { got } = play("dropper", "1", 400000); // hardly any trolls yet
+  assert.ok(got.Blur > 2 * got.Push && got.Push > 5 * (got["Restart Game"] ?? 0), JSON.stringify(got));
   const other = play("dropper", "7:10:Push=0,Blur=99,Flip Controls=1").got;
-  assert.ok(!other.Push && other["Flip Controls"] > 5 * other.Blur, JSON.stringify(other));
+  assert.ok(!other.Push && other["Flip Controls"] > 3 * other.Blur, JSON.stringify(other));
   assert.throws(() => new Viewers("dropper", { crowd: "7:10:Push" }));
+});
+for (const game of Object.keys(EVENTS)) test(`${game}: trolls and attacks grow with the steps, and an attack can always be fought`, () => {
+  const kind = Object.fromEntries(EVENTS[game].map((e) => [e.gift, e.kind])), seen = [2, 6, 10].map((step) => {
+    const v = new Viewers(game, { crowd: step, random: dice(9) });
+    let harm = 0, all = 0, attacks = 0, was = 0;
+    for (let i = 0; i < 400000; i++) {
+      for (const g of v.wait(0.1)) { all++; harm += kind[g.giftName] === "hinder" ? 1 : 0; }
+      if (v.attack.until !== was) { was = v.attack.until; attacks++; for (const e of v.attack.row) assert.ok(e.kind === "help" || !/Restart|Reset|Previous|Jail|Teleport|Stall/.test(e.gift), e.gift); }
+    }
+    return { harm: harm / all, attacks };
+  });
+  assert.ok(seen[2].harm > seen[0].harm && seen[1].attacks > 5 * seen[0].attacks && seen[2].attacks > 2 * seen[1].attacks, JSON.stringify(seen));
 });
 for (const game of Object.keys(EVENTS)) test(`${game}: many events at once are rare, and never more than the streamer allows`, () => {
   assert.ok(play(game, "4").share < 0.002);
