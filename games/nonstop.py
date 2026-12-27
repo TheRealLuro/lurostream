@@ -8,7 +8,7 @@ when it plays at least 85% as well there as with no viewers at all, or when it h
 
 Each round is some minutes of practice. Then the new player and the best one so far play exactly the same tries, and only one that does
 better takes over. After that it also plays against the player from the day this began, which is the honest way to see how far it has
-come, and Dropper plays its endless levels to see how long a streak it can keep.
+come, and it plays the endless levels to see how long a streak it can keep.
 
 Everything runs at the lowest priority, so the rest of the PC goes first, and the PC does not go to sleep.
 Writes data/games/training.json (what the hub shows) and data/games/training.log."""
@@ -30,14 +30,14 @@ STOP, STATE, LOG, LOCK = HOME / "stop", HOME / "training.json", HOME / "training
 MINUTES = 12
 STEPS, NORMAL = 10, 4  # a typical TikTok live is close to step 4: one gift every 15 seconds or so
 GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gift every 5 seconds
-CHAT = 3  # goes up when a step starts to mean something else, because scores from before cannot be compared
+CHAT = 4  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes
 GAMES = {
     "dropper": (["--processes", "2", "--each", "64", "--steps", "192"], 400),
-    "strimmer": (["--processes", "5", "--each", "16", "--steps", "128"], 12),
-    "leaf-blower": (["--processes", "7", "--each", "10", "--steps", "128", "--gamma", "0.99"], 12),
+    "strimmer": (["--processes", "5", "--each", "16", "--steps", "128", "--gamma", "0.993"], 12),
+    "leaf-blower": (["--processes", "7", "--each", "10", "--steps", "128", "--gamma", "0.993"], 12),
 }
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -253,8 +253,8 @@ class Nonstop:
         crowds = {"none": "none", "normal": str(NORMAL), "worst": str(about.get("goal", STEPS))}
         results = self.judge(game, first, best, sorted(set(crowds.values())), 77_000 + about["rounds"])
         about["since_start"] = {name: [mean(v) for v in results[c]] for name, c in crowds.items() if results[c][0]}
-        if game == "dropper":
-            got = self.gather({n: ["node", str(HERE / "marathon.mjs"), crowds[n] + self.events(game, n), str(best), "1", "", "3"] for n in ("normal", "worst")})
+        if game in ("dropper", "strimmer", "leaf-blower"):
+            got = self.gather({n: ["node", str(HERE / "marathon.mjs"), game, crowds[n] + self.events(game, n), str(best), "1", "", "3"] for n in ("normal", "worst")})
             about["streak"] = {n: {k: d[k] for k in ("best_streak", "usual_streak", "levels_finished", "crashes")} for n, d in got.items()}
 
     def promote(self, game, new, best):
@@ -290,7 +290,11 @@ class Nonstop:
     def run(self):
         self.log("started")
         self.tell()
-        lanes = [threading.Thread(target=self.lane, args=(g,)) for g in GAMES]
+        only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else list(GAMES)
+        for g in GAMES:
+            if g not in only:
+                self.tell(g, doing="Paused")
+        lanes = [threading.Thread(target=self.lane, args=(g,)) for g in only]
         for t in lanes:
             t.start()
         for t in lanes:

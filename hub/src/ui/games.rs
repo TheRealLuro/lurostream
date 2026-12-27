@@ -209,7 +209,7 @@ fn progress(id: &str, lane: &Lane) -> Vec<String> {
         out.push(format!("Since the first day: {normal} in a typical live, {storm} in your busiest chat."));
     }
     if let (Some(normal), Some(worst)) = (lane.streak.get("normal"), lane.streak.get("worst")) {
-        out.push(format!("Longest streak without a crash: {} levels in a typical live, {} in your busiest chat.", normal.best_streak, worst.best_streak));
+        out.push(format!("Longest streak in three hours of play: {} levels in a typical live, {} in your busiest chat.", normal.best_streak, worst.best_streak));
     }
     out
 }

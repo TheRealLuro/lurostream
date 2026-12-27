@@ -201,7 +201,7 @@ pub struct View {
     pub note: String,
     /// The events that are on.
     pub on: Vec<String>,
-    /// "won" or "crashed" for a moment after a try ended.
+    /// "won", "crashed" or "missed" for a moment after a try ended.
     pub just: String,
     /// Gifts that came in since the last picture.
     pub said: Vec<Said>,

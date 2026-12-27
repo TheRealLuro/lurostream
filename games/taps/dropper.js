@@ -76,11 +76,16 @@ const __maps = (() => {
     fixed(on) { fresh = !on; if (on) for (let i = 0; i < 100; i++) em[i] = base[i]; },
   };
 })();
+/** Our own rule: the longer the streak, the faster everything goes. 1 is the game's own speed. */
+let __pace = 1;
+{ const speed = Zf; Zf = (plan, t) => speed(plan, t) * __pace; }
 /** The last thing a viewer did to make it harder, and who it was. */
 let __trouble = null;
 { const enter = Yg; Yg = (e) => { const { kind, label } = cp[e.id]; if (kind === "hinder") __trouble = { id: e.id, label, user: e.user }; enter(e); }; }
 (typeof __tap < "u" ? __tap : window.__tap)({
   maps: __maps,
+  get pace() { return __pace; },
+  set pace(v) { __pace = v; },
   get trouble() { return __trouble; },
   levels: em,
   STEP: Ju,

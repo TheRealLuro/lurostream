@@ -703,7 +703,7 @@ fn the_games_tab_shows_each_player_and_can_stop_the_training() {
     click(&mut h, "Progress");
     assert_eq!(h.query_all_by_label("Step 8 of 10").count(), 2);
     assert!(h.query_by_label("Since the first day: 90% to 96% of levels in a typical live, 27% to 41% of levels in your busiest chat.").is_some());
-    assert!(h.query_by_label("Longest streak without a crash: 41 levels in a typical live, 4 in your busiest chat.").is_some());
+    assert!(h.query_by_label("Longest streak in three hours of play: 41 levels in a typical live, 4 in your busiest chat.").is_some());
     assert!(h.query_by_label("Has not trained yet.").is_some());
     shot(&mut h, "games");
     click(&mut h, "Stop training");
@@ -720,32 +720,39 @@ fn the_live_view_shows_every_practice_game_at_once() {
     let games = training(&h, std::process::id());
     click(&mut h, "Games");
     assert!(h.query_by_label("All games").is_some());
+    let resting = "Still going. After each round the games stop for a few minutes while the new player is tested against the best one. They come back by themselves.";
+    assert_eq!(h.query_all_by_label(resting).count(), 2);
+    shot(&mut h, "live-resting");
     let port = || std::fs::read_to_string(games.join("live.port")).ok().and_then(|p| p.parse::<u16>().ok());
     let port = port().expect("the hub did not ask for pictures");
     let real = std::env::var_os("LIVE_FROM").map(std::path::PathBuf::from);
     let send = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let feed = |h: &mut Harness<HubApp>, turn: u64| {
+        for (game, seed, count, side) in [("dropper", 1, 64, 20), ("dropper", 2, 64, 20), ("strimmer", 1, 16, 24), ("leaf-blower", 1, 10, 24)] {
+            let views: Vec<_> = (0..count).map(|i| {
+                let cells: Vec<u8> = (0..side * side).map(|c| if game == "dropper" { 1 + ((c / side + i) % 5 == 0) as u8 } else { (10 + (c * 7 + i * 13 + turn as usize) % 240) as u8 }).collect();
+                let just = ["", "", "won", "", "crashed", ""][i % 6];
+                format!(r#"{{"side":{side},"cells":"{}","x":0.4,"z":0.6,"way":[0.2,0.1],"dots":[[0.2,0.3]],"title":"Level {i}","note":"Ring 3 of 9","on":[{}],"just":"{just}","said":[{}]}}"#,
+                    base64::engine::general_purpose::STANDARD.encode(cells), if i % 3 == 0 { r#""Blur","Push""# } else { "" },
+                    if i == 3 { format!(r#"[{},"nightbus","Doughnut",30,"Push",1]"#, turn + 1) } else { String::new() })
+            }).collect();
+            // In two parts, as the practice programs send them.
+            for (from, part) in [(0, &views[..count / 2]), (count / 2, &views[count / 2..])] {
+                send.send_to(format!(r#"{{"game":"{game}","seed":{seed},"from":{from},"of":{count},"views":[{}]}}"#, part.join(",")).as_bytes(), ("127.0.0.1", port)).unwrap();
+            }
+        }
+        send.send_to(b"nonsense", ("127.0.0.1", port)).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        h.run_steps(2);
+    };
     for turn in 0..if real.is_some() { 20 } else { 3 } {
         if let Some(real) = &real {
             std::fs::write(real.join("live.port"), port.to_string()).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(150));
+            h.run_steps(2);
         } else {
-            for (game, seed, count, side) in [("dropper", 1, 64, 20), ("dropper", 2, 64, 20), ("strimmer", 1, 16, 24), ("leaf-blower", 1, 10, 24)] {
-                let views: Vec<_> = (0..count).map(|i| {
-                    let cells: Vec<u8> = (0..side * side).map(|c| if game == "dropper" { 1 + ((c / side + i) % 5 == 0) as u8 } else { (10 + (c * 7 + i * 13 + turn) % 240) as u8 }).collect();
-                    let just = ["", "", "won", "", "crashed", ""][i % 6];
-                    format!(r#"{{"side":{side},"cells":"{}","x":0.4,"z":0.6,"way":[0.2,0.1],"dots":[[0.2,0.3]],"title":"Level {i}","note":"Ring 3 of 9","on":[{}],"just":"{just}","said":[{}]}}"#,
-                        base64::engine::general_purpose::STANDARD.encode(cells), if i % 3 == 0 { r#""Blur","Push""# } else { "" },
-                        if i == 3 { format!(r#"[{},"nightbus","Doughnut",30,"Push",1]"#, turn + 1) } else { String::new() })
-                }).collect();
-                // In two parts, as the practice programs send them.
-                for (from, part) in [(0, &views[..count / 2]), (count / 2, &views[count / 2..])] {
-                    send.send_to(format!(r#"{{"game":"{game}","seed":{seed},"from":{from},"of":{count},"views":[{}]}}"#, part.join(",")).as_bytes(), ("127.0.0.1", port)).unwrap();
-                }
-            }
-            send.send_to(b"nonsense", ("127.0.0.1", port)).unwrap();
-            std::thread::sleep(std::time::Duration::from_millis(60));
+            feed(&mut h, turn);
         }
-        h.run_steps(2);
     }
     if real.is_none() {
         assert!(h.query_by_label("Dropper   128 games. Practising").is_some());
@@ -766,6 +773,7 @@ fn the_live_view_shows_every_practice_game_at_once() {
         }
         return;
     }
+    feed(&mut h, 3); // pictures older than three seconds are not shown
     // The square, and not the link in the chat.
     h.query_all_by_label("Dropper game 4").next().unwrap().click();
     h.run_steps(3);
@@ -773,9 +781,12 @@ fn the_live_view_shows_every_practice_game_at_once() {
     shot(&mut h, "live");
     if real.is_none() {
         assert!(h.query_by_label("Level 3").is_some() && h.query_by_label("Blur, Push").is_some());
+        feed(&mut h, 4);
         click(&mut h, "Close");
+        feed(&mut h, 5);
         assert!(h.query_by_label("Watch Dropper in 3D").is_none());
         click(&mut h, "Strimmer");
+        feed(&mut h, 6);
         assert!(h.query_by_label("Dropper game 1").is_none() && h.query_by_label("Strimmer game 1").is_some());
     }
 }

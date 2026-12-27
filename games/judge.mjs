@@ -17,7 +17,7 @@ export async function judge(game, players, { seed = 1, tries = 20, crowd = "norm
       const s = seed * 100003 + n;
       if (!p?.reseed) { p = new Practice(s, { crowd }); await p.ready?.(); }
       if (p.reseed) { p.random = dice(s); p.reseed(s); }
-      p.begin({ level: (n * 37 + seed) % LEVELS, place: false });
+      p.begin({ level: (n * 37 + seed) % LEVELS, place: false, streak: (n % 4) * 35 });
       for (let i = 0; i < 20000; i++) if (p.step(player.think(p.me.sense(senses))).ended) break;
       scores[k].push(+p.extra[at].toFixed(4));
     }

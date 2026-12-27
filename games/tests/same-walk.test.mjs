@@ -15,7 +15,7 @@ const drive = `async (tap, me, refresh, live) => {
   for (let f = 0; f < 900; f++) {
     if (f === 120) live({ type: "gift", username: "a", giftName: "Reverse Controls", count: 1, amount: 3 });
     if (f === 400) live({ type: "gift", username: "b", giftName: "Speed Boost", count: 1, amount: 4 });
-    if (f % 6 === 0) me.act([Math.cos(f / 160), Math.sin(f / 90) * 0.6, Math.sin(f / 200), Math.sin(f / 70) * 0.7, 1]);
+    if (f % 6 === 0) me.act([Math.cos(f / 160), Math.sin(f / 90) * 0.6, Math.sin(f / 200), Math.sin(f / 70), 1]);
     me.frame(1 / 60);
     refresh(1000 / 60);
     path.push([me.x, me.z, me.yaw, tap.field.left]);

@@ -4,6 +4,7 @@ import { controls } from "./quiet.mjs";
 import { dice } from "./page.mjs";
 import { Dropper, SENSES, ACTIONS, EVERY } from "../play/dropper.mjs";
 import { Viewers, crowdFor } from "../play/viewers.mjs";
+import { paceAfter } from "../play/streak.mjs";
 import { named } from "../live.mjs";
 
 const PIPE = 10; // metres from the middle to the wall
@@ -40,8 +41,8 @@ export class Practice {
     this.me.rest();
     this.begin();
   }
-  /** `level` and `crowd` can be fixed for a test. Practice picks them, and often starts part of the way down. */
-  begin({ level, crowd, place } = {}) {
+  /** `level`, `crowd` and how long the `streak` is, which sets the speed, can be fixed for a test. Practice picks them, and often starts part of the way down. */
+  begin({ level, crowd, place, streak } = {}) {
     const { tap, random } = this;
     tap.calm();
     this.level = level ?? pickLevel(random);
@@ -52,6 +53,7 @@ export class Practice {
       const out = Math.sqrt(random()) * 9, turn = random() * 2 * Math.PI;
       tap.place(Math.floor(random() * (tap.plan.layers.length - 1)), Math.cos(turn) * out, Math.sin(turn) * out);
     }
+    tap.pace = paceAfter(streak ?? (level === undefined ? random() * 150 : 0));
     this.extra.fill(0);
     this.settle();
   }

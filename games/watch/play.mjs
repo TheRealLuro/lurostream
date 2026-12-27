@@ -4,6 +4,7 @@ import { Viewers } from "/_play/viewers.mjs";
 import { controls } from "/_watch/controls.mjs";
 import { panel } from "/_watch/panel.mjs";
 import { badge } from "/_watch/streak.mjs";
+import { Levels } from "/_play/levels.mjs";
 
 const page = window.__harness, game = window.__game, ask = new URLSearchParams(location.search);
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
@@ -32,7 +33,11 @@ page.me = me;
 // Gifts from outside. With as many events on as the streamer allows, the next one waits its turn.
 const waiting = [];
 page.arrive = (g) => waiting.push(g);
-const streak = me.streak ? badge(me.streak) : () => {};
+// The garden games get their levels from us.
+const levels = me.streak ? null : new Levels(game, page.tap);
+const streak = levels ? badge(levels, `our-best-streak-${game}`, true) : badge(me.streak);
+if (levels) { const send = page.live; page.live = (g) => { levels.note(g); send(g); }; }
+page.levels = levels;
 page.before = (t) => {
   const dt = last === null ? 1 / 60 : Math.min(0.1, (t - last) / 1000);
   last = t;
@@ -41,9 +46,10 @@ page.before = (t) => {
   if (viewers.pile) page.tap.hurry?.();
   since += dt;
   if (since >= EVERY - 0.004) { since = since > 2 * EVERY ? 0 : since - EVERY; if (me.alive) me.act(brain.think(me.sense(senses))); }
+  levels?.frame(dt);
   me.frame(dt);
   show();
   streak();
-  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify(me.facts()) }).catch(() => {}); }
+  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify(levels ? { ...me.facts(), levels: levels.facts() } : me.facts()) }).catch(() => {}); }
 };
 page.ready = true;

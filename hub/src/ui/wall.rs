@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 const GAP: f32 = 3.0;
 const HEADER: f32 = 30.0;
 const SIDE: f32 = 270.0;
+/// Room for the line about a game that is between two rounds.
+const REST: f32 = 50.0;
 /// Practice is much faster than real time, so only as many gifts are shown as a person can read.
 const READ: Duration = Duration::from_millis(600);
 const LINES: usize = 40;
@@ -67,7 +69,8 @@ impl HubApp {
             self.chat(ui, chosen);
         });
         let counts: Vec<usize> = shown.iter().map(|g| groups[*g].iter().map(|b| b.views.len()).sum()).collect();
-        let size = fit(space.width(), space.height() - shown.len() as f32 * HEADER, &counts);
+        let resting = counts.iter().filter(|n| **n == 0).count() as f32;
+        let size = fit(space.width(), space.height() - shown.len() as f32 * HEADER - resting * REST, &counts);
         let columns = ((space.width() + GAP) / (size + GAP)).floor().max(1.0) as usize;
         let mut y = space.top();
         for (g, count) in shown.iter().zip(&counts) {
@@ -77,6 +80,13 @@ impl HubApp {
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.label(theme::bold(line))).inner
             });
             y += HEADER;
+            if *count == 0 {
+                let why = if self.lane(id).sessions == 0 { "It has not started yet." } else { "Still going. After each round the games stop for a few minutes while the new player is tested against the best one. They come back by themselves." };
+                ui.put(Rect::from_min_size(pos2(space.left(), y), vec2(space.width(), REST - 12.0)), |ui: &mut Ui| {
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| ui.add(egui::Label::new(theme::muted(why)).wrap())).inner
+                });
+                y += REST;
+            }
             let mut place = 0;
             for (b, batch) in groups[*g].iter().enumerate() {
                 self.refresh(ui, *g, b, batch);
@@ -217,7 +227,7 @@ impl HubApp {
         }
         let mark = match view.just.as_str() {
             "won" => Some((theme::ACCENT, "\u{2714}")),
-            "crashed" => Some((theme::RED, "\u{2716}")),
+            "crashed" | "missed" => Some((theme::RED, "\u{2716}")),
             _ => None,
         };
         if let Some((color, sign)) = mark {
@@ -240,7 +250,7 @@ impl HubApp {
                 });
                 let (rect, _) = ui.allocate_exact_size(vec2(SIDE - 28.0, SIDE - 28.0), Sense::hover());
                 self.draw(ui, rect, chosen, batch.views.len(), view);
-                ui.label(theme::bold(if chosen.0 == 0 { view.title.clone() } else { format!("Score {}", view.title) }));
+                ui.label(theme::bold(&view.title));
                 ui.label(theme::small(&view.note));
                 ui.add_space(4.0);
                 ui.label(theme::small("Events on now"));

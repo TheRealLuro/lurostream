@@ -46,7 +46,7 @@ What each event does, and what a player should do about it, is in [EVENTS.md](EV
     node --test games/tests/events.test.mjs                                      # all 97 events, against the real games
     node --test games/tests/same.test.mjs games/tests/same-walk.test.mjs         # on screen = drawing off. Needs trained players
     node games/score.mjs player storm                                            # Dropper on every level, and how smoothly it moves
-    node games/marathon.mjs 10 games/players/dropper.json     # how long a streak Dropper keeps in its endless levels
+    node games/marathon.mjs dropper 4       # how long a streak a player keeps in the endless levels. Also strimmer, leaf-blower
 
 The game files are not in git: the code is MIT, but the artwork keeps its owners' terms.
 
@@ -57,7 +57,19 @@ The game files stay as they came. The changes are made while a game loads, by `t
 - **Opposite events cancel out.** The longer one keeps the difference, and two of the same length are both gone.
 - **Dropper has no last level, and every start of a level is a new map.** The rings come from the game's own ring makers, and its
   own autopilot checks that a map can be finished. Practice shares a map between 8 drops and then throws it away.
-- **Dropper has a streak:** levels finished in a row without a crash. The screen says which viewer's event ended it.
+- **Dropper gets 1% faster with every level in a row,** up to three times its own speed. A crash sets it back.
+- **Strimmer and Leaf Blower have endless levels:** clear so much before the clock runs out. Every level asks for a little more, and
+  more grows back or falls while you work. What viewers add takes away from what is done, but never puts anyone in debt.
+  The numbers are in `play/levels.mjs`.
+- **All three have a streak:** levels finished in a row. The screen says which viewer's event ended it.
+
+## How the garden players find their way
+
+`play/plan.mjs` picks a patch with a lot left that is not far off, finds a way there around walls and trees, and stays with it until it is
+done. The trained player gets that as senses and does the walking, turning and working itself. Practice gives a little for getting closer.
+It takes a little away for what a person would not do: swinging left and right, tapping keys, walking backwards, and time in which it
+neither works nor gets closer. Those costs are in `lib/walk.mjs`. They also count when two players are compared, so a twitchy one does
+not win by a few points. A player that pushes against something for half a second steps around it.
 
 ## Ten steps of events
 

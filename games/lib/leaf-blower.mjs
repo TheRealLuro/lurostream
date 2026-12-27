@@ -1,6 +1,6 @@
-import { Walk, EXTRA, SCORE } from "./walk.mjs";
+import { Walk, EXTRA, SCORE, LEVELS } from "./walk.mjs";
 import { LeafBlower, SENSES, ACTIONS } from "../play/leaf-blower.mjs";
-export { SENSES, ACTIONS, EXTRA, SCORE };
+export { SENSES, ACTIONS, EXTRA, SCORE, LEVELS };
 
 /** Maps of how far every spot is from a shredder. All games in a process share them, because the shredders mostly stand in the same places. */
 const maps = new Map();
@@ -45,7 +45,15 @@ const points = {
 };
 function spoil(tap, random) {
   const f = tap.field;
-  if (random() < 0.5) for (let n = Math.floor(random() * 40); n > 0; n--) f.suck((random() * 2 - 1) * 52, (random() * 2 - 1) * 52, 2 + random() * 8, 1e5);
+  if (random() < 0.7) for (let n = Math.floor(random() * 90); n > 0; n--) f.suck((random() * 2 - 1) * 52, (random() * 2 - 1) * 52, 2 + random() * 11, 1e5);
+  // The shredders stand somewhere else every time, so it has to look for them. A fifth of the time they are where the game puts them.
+  if (random() < 0.8) {
+    const put = [];
+    for (const s of tap.shredders) for (let i = 0; i < 40; i++) {
+      const p = f.openNear((random() * 2 - 1) * 50, (random() * 2 - 1) * 50);
+      if (put.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > 9)) { put.push(p); s.place(p.x, p.z, random() * 2 * Math.PI); break; }
+    }
+  }
   // Half the time it starts a few steps from a shredder, where what it does pays off soon.
   const s = tap.shredders[Math.floor(random() * tap.shredders.length)].group.position, near = random() < 0.5, way = random() * 2 * Math.PI, far = 4 + random() * 10;
   const p = near ? f.openNear(s.x + Math.cos(way) * far, s.z + Math.sin(way) * far) : f.openNear((random() * 2 - 1) * 52, (random() * 2 - 1) * 52);
@@ -54,4 +62,4 @@ function spoil(tap, random) {
 }
 /** For the small picture: from 10, no leaves, to 250, a deep pile. */
 const cellAt = (tap, x, z) => 10 + Math.min(240, Math.round(tap.field.at(x, z) * 4));
-export class Practice extends Walk { constructor(seed, o = {}) { super("leaf-blower", LeafBlower, seed, { ...o, points, spoil, cellAt }); credit(this); } }
+export class Practice extends Walk { constructor(seed, o = {}) { super("leaf-blower", LeafBlower, seed, { ...o, points, spoil, cellAt, good: [0.5, 50] }); credit(this); } }
