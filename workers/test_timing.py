@@ -5,14 +5,14 @@ from timing import mark, pauses, place, silences, speed, talking
 
 
 def test_pauses_become_dots_and_nothing_else_changes():
-    assert mark("Go left. Hold on, let me go back.", [0.7, 0, 0, 0.2, 0, 0, 0, 0]) == "Go... left. Hold on, let me go back."
-    assert mark("Go left. Hold on, is it? Yes.", [0, 0.6, 0, 0.5, 0, 0.9, 0]) == "Go left... Hold on... is it?... Yes."
+    assert mark("Turn right. One moment, there is a door.", [0.7, 0, 0, 0.2, 0, 0, 0, 0]) == "Turn... right. One moment, there is a door."
+    assert mark("Turn right. One moment, is it? Yes.", [0, 0.6, 0, 0.5, 0, 0.9, 0]) == "Turn right... One moment... is it?... Yes."
     assert mark("Wait... what is this...", [0, 0, 0, 3]) == "Wait, what is this."
 
 
 def test_marking_twice_with_the_same_pauses_changes_nothing():
     gaps = [0, 0.6, 0, 0.5, 0, 0.9, 0]
-    once = mark("Go left. Hold on, is it? Yes.", gaps)
+    once = mark("Turn right. One moment, is it? Yes.", gaps)
     assert mark(once, gaps) == once
 
 

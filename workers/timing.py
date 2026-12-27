@@ -1,6 +1,6 @@
 """Finds in the sound where the owner pauses and how fast they talk, and writes that into the text.
 
-"Go left. Hold on, let me go back." becomes "Go left... Hold on, let me go back." when there is a real pause after "left".
+"Turn right. One moment, there is a door." becomes "Turn right... One moment, there is a door." when there is a real pause after "right".
 Other punctuation then means no pause or a short one, so the voice and Luro both know what to do with it.
 """
 import re

@@ -28,7 +28,5 @@ target/
 *.exe
 /pictures/
 
-# Training leftovers. The finished players (games/players/*.json) are kept.
-games/players/*.pt
-games/players/*-last.json
-games/players/*.part
+# Trained players are models: they stay on this PC. Make them with games/train.py.
+/games/players/

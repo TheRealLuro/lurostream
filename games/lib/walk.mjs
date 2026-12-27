@@ -9,6 +9,14 @@ export const EXTRA = ["ended", "done", "seconds", "turned", "stood_still", "scor
 /** These would only end or pause the practice, so they are left out here. Tests cover them. */
 const SKIP = ["Reset Game", "Reset Game Timer", "Reset Game Save"];
 
+/** How often each kind of crowd turns up in practice. Raids cost the most time to play out, so they come least. */
+const MIX = [["none", 0.25], ["normal", 0.35], ["busy", 0.3], ["raid", 0.1]];
+function pickCrowd(random) {
+  let at = random();
+  for (const [name, share] of MIX) if ((at -= share) <= 0) return name;
+  return "raid";
+}
+
 export class Walk {
   /** `points` measures what the last decision earned. `spoil` puts the garden in some state other than brand new. */
   constructor(game, Player, seed, { crowd = "mixed", points, spoil, seconds = 45 }) {
@@ -35,7 +43,7 @@ export class Walk {
     tap.calm();
     for (const child of [...tap.scene.children]) if (!this.me.scenery.has(child)) tap.scene.remove(child);
     if (!fresh) this.spoil(tap, random);
-    const kind = crowd ?? (this.crowd === "mixed" ? ["none", "normal", "busy", "raid", "storm"][Math.floor(random() * 5)] : this.crowd);
+    const kind = crowd ?? (this.crowd === "mixed" ? pickCrowd(random) : this.crowd);
     this.viewers = new Viewers(this.game, { crowd: kind, random, skip: SKIP });
     this.me.rest();
     this.extra.fill(0);

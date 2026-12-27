@@ -4,7 +4,7 @@
 # ///
 """Chooses which chat comment to answer, and learns from how chat reacts.
 
-It carries over the bandit of the owner's Posty topic model (posty/topics/bandit.py): a Bayesian linear regression with
+It carries over the bandit of a topic model from another project of the owner's: a Bayesian linear regression with
 Thompson sampling, updated exactly from every result, with each choice's chance logged. There, the starting point is a
 trained network. Here it is a rule, because public chat logs do not show which comment a streamer answered, so there is
 nothing to train a network on yet. The rule ranks comments by emotion, relevance and uniqueness and fuses the ranks
@@ -77,7 +77,7 @@ class Answer:
     reward: float | None = None
 
 
-# --- the bandit, from Posty ---------------------------------------------------------------------------------------
+# --- the bandit -------------------------------------------------------------------------------------------------
 
 @dataclass
 class NIG:

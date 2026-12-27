@@ -72,7 +72,7 @@ class Script(Brain):
 
 
 OLD = {"id": "a", "kind": "chat", "user": "x", "message": "timer?", "mood": "annoyed", "speed": "normal", "about": "trolls",
-       "said": "What timer bro, what timer, you are annoying me right now, mods ban this guy"}
+       "said": "Which timer, which timer, there is no timer here, somebody check the clock"}
 
 
 def test_an_old_answer_is_not_repeated():

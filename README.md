@@ -68,7 +68,14 @@ result from 0 (plain Luro) to 1 (you).
 `.\build.ps1` builds the exe. `.\build.ps1 -Test` runs the tests first.
 Needs Rust (in `E:\rust`), the Visual Studio C++ tools, `ffmpeg` and `uv`.
 
+## Games
+
+`games/` has Hype My Stream's three local web games as numbers, a crowd of pretend viewers who donate every event, and a trainer for
+players that move like a person. Start with `games/README.md`.
+
 ## Documents
+
+- **Picking this project up:** `HANDOFF.md`
 
 - Design: `docs/superpowers/specs/2026-12-26-voice-and-brain-design.md`
 - Build plan: `docs/superpowers/plans/2026-12-26-part-a-hub.md`

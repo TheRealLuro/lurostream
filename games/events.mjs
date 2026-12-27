@@ -115,3 +115,15 @@ export const PLAN = {
     "Reset Game": e("Every leaf is back, unless there is a shield.", ["up", "progress.leaves_left"], "Start again.", { after: [["Remove Leaves", 300]] }),
   },
 };
+
+// `node games/events.mjs` writes the plan out as a page to read.
+if (globalThis.process?.argv[1]?.replaceAll("\\", "/").endsWith("games/events.mjs")) {
+  const { EVENTS } = await import("./play/viewers.mjs"), titles = { dropper: "Dropper", strimmer: "Strimmer", "leaf-blower": "Leaf Blower" };
+  const lines = ["# What the player does about every viewer event", "", "Made by `node games/events.mjs`. Every row is checked against the real game by `tests/events.test.mjs`.", "The usual amount is what the app sends when a viewer picks nothing.", ""];
+  for (const [game, plan] of Object.entries(PLAN)) {
+    lines.push(`## ${titles[game]}`, "", "| Event | Side | Usual amount | What it does | What the player does |", "|---|---|---|---|---|");
+    for (const e of EVENTS[game]) lines.push(`| ${e.gift} | ${e.kind === "help" ? "helps" : "hinders"} | ${e.unit === "none" ? "-" : `${e.usual.toLocaleString("en")} (${e.least} to ${e.most.toLocaleString("en")}, ${e.unit})`} | ${plan[e.gift].does} | ${plan[e.gift].plan} |`);
+    lines.push("");
+  }
+  (await import("node:fs")).writeFileSync(new URL("./EVENTS.md", import.meta.url), lines.join("\n"));
+}

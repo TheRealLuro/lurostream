@@ -207,7 +207,7 @@ judges each answer after the delay, and measures that delay from the chat itself
 
 ### Comment picker
 
-Based on the approach of the owner's topic model in Posty: Thompson sampling over a small Bayesian model, with every
+Based on the approach of a topic model from another project of the owner's: Thompson sampling over a small Bayesian model, with every
 choice and its odds logged.
 
 - **Starts from a published rule.** Lai and Sato (SIGDIAL 2024) rank comments by emotion, relevance and uniqueness and
@@ -494,15 +494,14 @@ Stage 1 is built as three parts, each with its own plan and each usable alone.
 ## Notes for the game stage: HypeMyStream, local version
 
 Decided on 2026-12-26: the games use HypeMyStream's open-source, self-hosted release
-(https://github.com/hypemystream/hypemystream, MIT licence). The owner says HypeMyStream told them that AI tool calling and
-controls are fine with it. It runs on this PC without an account, so the hosted service's ban on bots, which had blocked this stage,
+(https://github.com/hypemystream/hypemystream, MIT licence). The owner has confirmed that AI control is fine there. It runs on this PC without an account, so the hosted service's ban on bots, which had blocked this stage,
 no longer stands in the way. The hosted app stays off limits for the twin.
 
 From its README (read at the version pushed 2026-11-29):
 - TikTok gifts, likes, follows, shares and chat trigger commands in 107 offered games. The owner needs their own copy of each
   game, and each game's own rules still apply: no games with anti-cheat.
-- **Ice Breaker is not in it.** Its own web games that run locally are HMS Dropper, HMS Strimmer and HMS Leaf Blower. One of those
-  is the likely first game.
+- **Ice Breaker is not in it.** Its own web games that run locally are HMS Dropper, HMS Strimmer and HMS Leaf Blower. All three are
+  built: see `games/README.md`.
 - Offline simulation sends made-up events without going live, so the fake chat can drive a real game.
 - Webhooks send an HTTP request when something happens, which tells the twin which viewer did what.
 - Luro is too slow to steer. A small, fast controller plays, and Luro picks goals and does the talking.
@@ -510,7 +509,7 @@ From its README (read at the version pushed 2026-11-29):
 
 ## Stage 3: the live body, built 2026-12-26
 
-- **Shape:** the MHR body model (Apache-2.0), fitted to the owner's chest-up photos, then made more athletic as they asked.
+- **Shape:** the MHR body model (Apache-2.0), fitted to the owner's chest-up photos.
   Fitting steps are in `workers/avatar`; `rebuild.sh` there makes the live files again.
 - **Look:** skin painted from the photos, short hair and stubble, the HyperX headset with cable and microphone, and three shirts cut
   from the body so that they move with it.
@@ -549,7 +548,7 @@ The owner said the 3D body does not look like them or realistic at all, and aske
   twin copied it. `smooth.py` finds the really new pictures and moves each to its moment. The five-a-second beat went from 2.7 to 0.7 times the rest of the movement.
 - **Ditto's own mouth model, measured:** followed directly it does not match the owner's mouth at all. As an extra input to the fit it would raise the opening from
   0.56 to 0.60 and the lip shapes from 0.46 to 0.50. It needs 0.13 s for each 3.2 s of speech. Not used yet; more talking video comes first.
-- **Private data:** clips, photos and everything made from them stay in `data/avatar/real`, out of git. The other person at the left edge is cropped out.
+- **Private data:** clips, photos and everything made from them stay in `data/avatar/real`, out of git. Only the owner is ever used: anyone else who gets into the picture is cropped out.
 - **Rebuild:** `workers/face/rebuild.sh`. **Try without the hub:** `workers/face/try_live.py`.
 
 ## Filming in Collect, built 2026-12-27
@@ -560,7 +559,7 @@ The owner chose to go on with the real video instead of a rendered character, an
   ffmpeg takes the webcam and the same microphone together, so lips and voice share one clock. The WAV for the voice is recorded as before.
 - **What counts:** an answer counts as filmed only when the camera ran from its first word to its last. It then also goes into the group of the outfit worn,
   and its JSON names the video. Goals: 15 minutes in grey, 5 each in black and tan. They fit in the 28 minutes of voice that are left.
-- **The frame:** the preview shows the part the twin uses. It leaves out the left edge, where somebody else can be sitting.
+- **The frame:** the preview shows the part the twin uses. It leaves out the edges, so that nobody else ends up in the footage.
 - **Privacy:** the camera is open only after Show camera or Start session, and never saved while only looking. If the hub crashes, Windows ends ffmpeg with it.
 - **Checked:** with made-up video, and with an old clip sent through the same steps up to the 25 pictures a second the face training reads (sound and picture
   moved 0 ms).

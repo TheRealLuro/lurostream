@@ -5,11 +5,11 @@ from spoken import spoken
 
 
 @pytest.mark.parametrize("written, said", [
-    ("I have 32GB of DDR5 RAM.", "I have thirty two gigs of ddr five ram."),
+    ("The new card has 16GB of DDR7.", "The new card has sixteen gigs of ddr seven."),
     ("It's a 5070, bro.", "It's a fifty seventy, bro."),
     ("You liked it 10,000 times!", "You liked it ten thousand times!"),
-    ("My number is 911. Call it!", "My number is nine one one. Call it!"),
-    ("I could take on 100, real talk.", "I could take on one hundred, real talk."),
+    ("Somebody dial 911. Quick!", "Somebody dial nine one one. Quick!"),
+    ("We need 100, not less.", "We need one hundred, not less."),
     ("I'm 21 and it's 2026", "I'm twenty one and it's twenty twenty six"),
     ("1v1 me at 3:30, or 5:00", "One v one me at three thirty, or five o'clock"),
     ("That's $5, not $1.", "That's five dollars, not one dollar."),
