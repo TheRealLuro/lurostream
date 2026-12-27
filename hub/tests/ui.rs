@@ -582,11 +582,12 @@ fn the_real_picture_speaks_with_the_voice() {
     click(&mut h, "Tan");
     h.state_mut().tell("hello there");
     until(&mut h, "talking");
-    shot(&mut h, "twin-real");
     // Something newer cuts it off, and is answered in its place.
     h.state_mut().tell("wait");
     assert_ne!(h.state().twin_is(), "talking");
     until(&mut h, "talking");
+    // Not sooner: on a busy PC a picture takes longer than the first answer, and then there is nothing left to cut off.
+    shot(&mut h, "twin-real");
     until(&mut h, "awake");
     for part in [r#"{"look": "tan"}"#, r#""mood": "hype""#, r#""done": true"#, r#"{"stop": "#] {
         // The helper writes these down in its own time, which is late when the PC is busy.

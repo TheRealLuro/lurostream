@@ -50,7 +50,7 @@ if (typeof __quiet < "u" && __quiet) {
       if (!foe) continue;
       const timer = Tg.timers.get(foe), more = Math.abs(timer.left - yp[i].amount) < 0.05 ? 0 : timer.left - yp[i].amount;
       if (more > 0) timer.left = more; else Tg.timers.delete(foe);
-      if (more < 0) yp[i].amount = -more; else yp.splice(i--, 1);
+      if (more < 0) yp[i].amount = Math.max(1, Math.round(-more)); else yp.splice(i--, 1);
       Cp();
     }
   },

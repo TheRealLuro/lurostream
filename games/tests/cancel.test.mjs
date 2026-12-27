@@ -25,6 +25,7 @@ for (const [game, pairs] of Object.entries(PAIRS)) test(`${game}: opposite event
     assert.ok(left(one) > 2.5 && left(one) < 6.5 && left(two) === 0, `${first} 12 s against ${second} 5 s: ${left(one)} and ${left(two)}`);
     fresh(); send(first, 5); send(second, 12);
     assert.ok(left(two) > 5 && left(two) < 10 && left(one) === 0, `${first} 5 s against ${second} 12 s: ${left(one)} and ${left(two)}`);
+    if (game === "dropper") { fresh(); send(first, 5); p.tap.gift({ type: "gift", giftName: second, amount: 12, count: 1, username: "a" }); p.frame(); assert.ok(p.tap.queue.every((e) => Number.isInteger(e.amount)), "the screen shows whole seconds"); }
     fresh(); for (const g of [first, second]) p.tap.gift({ type: "gift", giftName: g, amount: 9, count: 1, username: "a" });
     for (let f = 0; f < 90; f++) p.frame();
     assert.ok(left(one) < 0.1 && left(two) < 0.8, `the same length: ${left(one)} and ${left(two)}`);
