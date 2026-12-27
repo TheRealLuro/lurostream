@@ -20,7 +20,7 @@ def test_every_crowd_counts_the_same_however_large_its_scores():
 
 
 def test_a_better_player_takes_over_and_the_old_one_is_kept(tmp_path, monkeypatch):
-    monkeypatch.setattr(n, "HOME", tmp_path / "home"); monkeypatch.setattr(n, "PLAYERS", tmp_path / "players"); monkeypatch.setattr(n, "STATE", tmp_path / "home/training.json")
+    monkeypatch.setattr(n, "HOME", tmp_path / "home"); monkeypatch.setattr(n, "PLAYERS", tmp_path / "players"); monkeypatch.setattr(n, "STATE", tmp_path / "home/training.json"); monkeypatch.setattr(n, "LOG", tmp_path / "home/training.log")
     x = n.Nonstop()
     best, last = n.PLAYERS / "g.json", n.HOME / "work/g-last.json"
     for f, t in ((best, "old"), (best.with_suffix(".pt"), "old"), (last, "new"), (last.with_suffix(".pt"), "new")): f.write_text(t)
@@ -45,7 +45,7 @@ def test_a_score_below_nothing_does_not_turn_the_verdict_around():
 
 
 def test_what_is_set_in_the_hub_is_used_and_starts_the_scores_again(tmp_path, monkeypatch):
-    monkeypatch.setattr(n, "HOME", tmp_path / "home"); monkeypatch.setattr(n, "PLAYERS", tmp_path / "players"); monkeypatch.setattr(n, "STATE", tmp_path / "home/training.json")
+    monkeypatch.setattr(n, "HOME", tmp_path / "home"); monkeypatch.setattr(n, "PLAYERS", tmp_path / "players"); monkeypatch.setattr(n, "STATE", tmp_path / "home/training.json"); monkeypatch.setattr(n, "LOG", tmp_path / "home/training.log")
     x = n.Nonstop()
     assert x.settle("dropper") == n.GOAL and x.events("dropper", "4") == ":10:" and x.events("dropper", "none") == ""
     about = x.state["games"]["dropper"]
@@ -60,3 +60,23 @@ def test_what_is_set_in_the_hub_is_used_and_starts_the_scores_again(tmp_path, mo
     (n.HOME / "events.json").write_text("not json")
     assert n.chosen("dropper") == (n.GOAL, ":10:")
     assert n.climb(6, 0, 0.9, False, 6) == (6, 1)
+
+
+def test_starting_again_never_goes_back_to_the_old_habits(tmp_path, monkeypatch):
+    monkeypatch.setattr(n, "HOME", tmp_path / "home"); monkeypatch.setattr(n, "PLAYERS", tmp_path / "players"); monkeypatch.setattr(n, "STATE", tmp_path / "home/training.json"); monkeypatch.setattr(n, "LOG", tmp_path / "home/training.log")
+    x = n.Nonstop()
+    best, last = n.PLAYERS / "strimmer.json", n.HOME / "work/strimmer-last.json"
+    for f in (best, best.with_suffix(".pt")): f.write_text("old")
+    assert n.goes_on_from(last, best, False) == best and n.goes_on_from(last, best, True) is None
+    for f in (last, last.with_suffix(".pt")): f.write_text("new")
+    about = x.state["games"]["strimmer"]
+    about.update(fresh=True, step=2, goal=8)
+    monkeypatch.setattr(x, "how_far", lambda *a: None)
+    scores = [[100, 110, 90, 100], [40, 50, 45, 42]]
+    monkeypatch.setattr(x, "judge", lambda game, old, new, crowds, seed: {c: tuple(scores) for c in crowds})
+    x.compare("strimmer", best, last, about)
+    assert last.exists() and about["fresh"] and best.read_text() == "old"  # far behind, and still going on
+    assert about["scores"]["none"] < 50 and about["step"] == 3 and not about["history"][-1]["won"]
+    scores[1] = [150, 160, 140, 155]
+    x.compare("strimmer", best, last, about)
+    assert best.read_text() == "new" and not about["fresh"]

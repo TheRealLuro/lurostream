@@ -18,9 +18,9 @@ const CLOSER = 0.25, THERE = 5;
  * What a person would not do, as a part of what a good player earns in the same time. Without it a player swings left and right flat out
  * and taps keys four times a second, because that pays a little better. A person walks on, turns when there is a reason to, and holds a key.
  * `back` is for walking backwards, and `lost` for time in which it neither works nor gets closer to the patch it chose, like going over
- * the same ground again. All of it is small on purpose: with heavy costs a player learns to stand still.
+ * the same ground again. With costs half as high, wiggling along still scored best. Standing still is `lost` too, so it does not pay either.
  */
-const COST = { turning: 0.35, jerk: 0.15, key: 0.25, swing: 0.4, back: 0.3, lost: 0.25 };
+const COST = { turning: 0.8, jerk: 0.3, key: 0.4, swing: 0.8, back: 0.6, lost: 0.4 };
 export const SCORE = "score";
 /** These would only end or pause the practice, so they are left out here. Tests cover them. */
 const SKIP = ["Reset Game", "Reset Game Timer", "Reset Game Save"];

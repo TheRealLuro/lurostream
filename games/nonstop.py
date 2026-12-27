@@ -10,6 +10,10 @@ Each round is some minutes of practice. Then the new player and the best one so 
 better takes over. After that it also plays against the player from the day this began, which is the honest way to see how far it has
 come, and it plays the endless levels to see how long a streak it can keep.
 
+A player can also start again from nothing, because one that has learned bad habits hardly ever loses them:
+    python games/nonstop.py --fresh strimmer,leaf-blower
+The best player so far stays the one that plays until the new one beats it.
+
 Everything runs at the lowest priority, so the rest of the PC goes first, and the PC does not go to sleep.
 Writes data/games/training.json (what the hub shows) and data/games/training.log."""
 import ctypes
@@ -30,8 +34,9 @@ STOP, STATE, LOG, LOCK = HOME / "stop", HOME / "training.json", HOME / "training
 MINUTES = 12
 STEPS, NORMAL = 10, 4  # a typical TikTok live is close to step 4: one gift every 15 seconds or so
 GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gift every 5 seconds
-CHAT = 4  # goes up when a step starts to mean something else, because scores from before cannot be compared
+CHAT = 5  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
+FIRST = 2  # the step a player starts at when it knows nothing yet
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes
 GAMES = {
@@ -101,6 +106,11 @@ def climb(step, stuck, share, won, goal=STEPS):
     return step, stuck
 
 
+def goes_on_from(last, best, fresh):
+    """The player the next round starts with. One that started again from nothing never goes back to the best one and its habits."""
+    return next((p for p in ((last,) if fresh else (last, best)) if p.exists() and p.with_suffix(".pt").exists()), None)
+
+
 class Nonstop:
     def __init__(self):
         for d in (HOME / "work", HOME / "start", PLAYERS):
@@ -109,7 +119,7 @@ class Nonstop:
             old = json.loads(STATE.read_text(encoding="utf-8"))["games"]
         except (OSError, ValueError, KeyError):
             old = {}
-        fresh = {"step": 1, "stuck": 0, "placed": False, "kept": {}, "scores": {}, "minutes": 0.0, "decisions": 0, "rounds": 0, "better": 0, "history": []}
+        fresh = {"step": 1, "stuck": 0, "placed": False, "kept": {}, "scores": {}, "minutes": 0.0, "decisions": 0, "rounds": 0, "better": 0, "fresh": False, "history": []}
         games = {g: {**json.loads(json.dumps(fresh)), **old.get(g, {}), "doing": "Starting", "until": None, "now": "", "problem": "", "sessions": sessions(g)} for g in GAMES}
         self.state = {"running": True, "pid": os.getpid(), "started": now(), "steps": STEPS, "games": games}
         self.busy = threading.RLock()
@@ -197,13 +207,18 @@ class Nonstop:
         last = work.with_name(f"{game}-last.json")
         self.settle(game)
         if not about["placed"]:
-            self.place(game, best)
-        start = next((p for p in (last, best) if p.exists() and p.with_suffix(".pt").exists()), None)
+            if about["fresh"]:
+                self.tell(game, step=min(FIRST, about["goal"]), stuck=0, placed=True)
+            else:
+                self.place(game, best)
+        start = goes_on_from(last, best, about["fresh"])
         self.tell(game, doing="Practising", until=time.time() + MINUTES * 60, now="")
         cmd = ["uv", "run", "--quiet", "--script", str(HERE / "train.py"), game, "--minutes", str(MINUTES), "--out", str(work), "--stop", str(STOP),
                "--crowd", f"upto{about['step']}{self.events(game, 'upto')}", "--seed", str(about["rounds"] * 50 + 1000), *settings]
         if start:
-            cmd += ["--resume", str(start), "--rate", "2e-4"]
+            cmd += ["--resume", str(start), "--rate", "4e-4" if about["fresh"] else "2e-4"]
+        elif about["fresh"]:
+            self.log(f"{game}: starts again from nothing")
         began, rows, said = time.time(), 0, []
         step = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDDEN)
         for line in step.stdout:
@@ -230,16 +245,21 @@ class Nonstop:
         if won:
             self.promote(game, last, best)
             about["better"] += 1
+            if about["fresh"]:
+                self.log(f"{game}: the one that started again is the best now")
             about["better_at"] = now()
-        elif much_worse(gain, unsure):  # it learned something bad, so the next round goes on from the best one
+        elif much_worse(gain, unsure) and not about["fresh"]:  # it learned something bad, so the next round goes on from the best one
             for end in (".json", ".pt"):
                 last.with_suffix(end).unlink(missing_ok=True)
-        scores = {c: mean(new if won else old) for c, (old, new) in results.items()}
+        # A player that started again is followed itself, long before it beats the best one.
+        scores = {c: mean(new if won or about["fresh"] else old) for c, (old, new) in results.items()}
         share = {c: kept(s, scores["none"]) for c, s in scores.items() if c != "none"}
         about["scores"].update(scores)
         about["kept"].update(share)
         about["step"], about["stuck"] = climb(at, about["stuck"], share[str(at)], won, goal)
         about["history"] = [*about["history"], {"at": now(), "step": at, "gain": round(gain, 4), "unsure": round(unsure, 4), "won": won, "scores": scores}][-400:]
+        if won:
+            about["fresh"] = False
         self.log(f"{game}: step {at}, {gain:+.1%} give or take {unsure:.1%}, {'takes over' if won else 'the old one stays'}"
                  + (f", up to step {about['step']}" if about["step"] > at else "") + "  " + "  ".join(f"{c} {mean(o) if o else '-'} -> {mean(n)}" for c, (o, n) in results.items()))
         if won:
@@ -342,6 +362,15 @@ def main():
         return
     if not held:
         print("Training is running already.")
+        return
+    if "--fresh" in sys.argv:
+        n = Nonstop()
+        for game in sys.argv[sys.argv.index("--fresh") + 1].split(","):
+            for end in (".json", ".pt"):  # only the practice copy. The best player and data/games/old stay
+                (HOME / "work" / f"{game}-last{end}").unlink(missing_ok=True)
+            n.state["games"][game].update(fresh=True, placed=False, stuck=0, doing="Stopped")
+        n.tell(running=False)
+        print("They start again from nothing the next time training is started.")
         return
     STOP.unlink(missing_ok=True)
     if os.name == "nt":
