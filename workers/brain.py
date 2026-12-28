@@ -23,9 +23,9 @@ from pathlib import Path
 import numpy as np
 
 from corpus import build, situation
-from demos import CHAT as ANSWERS, DEMOS, QUIET
+from demos import LINES, own
 from limits import CLAIMS, MACHINE, allowed, asks_if_real
-from situations import EVENTS, called, comments, hail, named
+from situations import BIG, EVENTS, called, comments, hail, named
 from spoken import spoken
 from style import Style, flat, once, punch, repeats, words
 from wording_score import copied
@@ -59,7 +59,7 @@ THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
 SHRUG = re.compile(r"(doesn.t|does not|didn.t|did not|don.t) (even )?(matter|affect|bother|care|do anything)|\bno big deal|\bit.s fine\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
 LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run
-LIKE = 0.25  # how much of it counts. At half strength it also brought the broken-off sentences of real talk ("But I do sell, you know what, I sell."), and without it Luro sounds like a narrator
+LIKE = 0.5  # how much of it counts. At full strength it makes up things that never happened, at a quarter it sounds more like an assistant than like the owner
 
 
 def start_luro():
@@ -224,11 +224,15 @@ class Brain:
 
         self.address, self.answers = address, build(data)
         self.style = Style(self.answers)
-        self.both = ThreadPoolExecutor(2)
-        self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in (*DEMOS, *ANSWERS, *QUIET) for w in words(d[-1])}
-        self.clear = None  # the owner's answers that make sense on their own, see examples()
+        self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
+        self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])}
+        self.own = own(data)
+        self.lines_near = [*LINES, *self.own]
+        self.shown = [once(d["said"]) for d in self.lines_near]
+        self.thanked = np.array([d.get("big", False) for d in self.lines_near])
         self.embed = MiniLM(ROOT / "models/all-MiniLM-L6-v2")
         self.known = self.embed([a["message"] for a in self.answers])
+        self.near = self.embed([a["message"] for a in self.lines_near])
         self.calm, self.political = (self.embed(m) for m in chat_messages(CHAT.read_text(encoding="utf-8")))
 
     def is_politics(self, message, without=None):
@@ -307,28 +311,33 @@ class Brain:
         return math.log((fine + 1e-6) / (odd + 1e-6))
 
     def examples(self):
-        """What every line is written after: reactions to events and answers to comments (see demos.py), and the owner's own answers that somebody else can follow."""
-        if self.clear is None:
-            said = [{**a, "said": punch(steady(a["said"], 0), 30)} for a in self.answers if a["kind"] == "chat" and a["about"] != "dodging-politics"]
-            short = [a for a in said if 7 <= len(a["said"].split()) <= 34 and picks_up(a["message"], a["said"]) and allowed(a["said"]) and not hollow(a["said"])]
-            self.clear = [a for a in short if self.sense(situation(a["kind"], called(a["user"]), a["message"]), a["said"]) >= CLEAR]
-            self.near = self.embed([a["message"] for a in self.clear]) if self.clear else None
-        mine = [self.example(a) for a in self.clear[:8]]
-        demos = [(situation(kind, user, message), mood, text) for kind, user, message, mood, text in DEMOS]
-        chat = [(situation("chat", user, message), mood, text) for user, message, mood, text in ANSWERS]
-        calm = [(situation("quiet", "", message), mood, text) for message, mood, text in QUIET]
-        return [x for some in zip_longest(demos, chat, mine, calm) for x in some if x]  # mixed, so no kind is far away
+        """What is in front of every line, always the same, so Luro reads it only once: some of each kind, and the owner's own answers that somebody else can follow."""
+        spread = lambda some, n: [some[int(i)] for i in np.linspace(0, len(some) - 1, min(n, len(some)))] if some else []
+        of = lambda kind: [a for a in LINES if a["kind"] == kind]
+        kinds = spread(of("bad moment"), 7), spread(of("chat"), 7), spread(of("good moment"), 5), spread(of("quiet"), 4), spread(self.own, 5)
+        return [self.example(a) for some in zip_longest(*kinds) for a in some if a]  # mixed, so no kind is far away
 
     @staticmethod
     def example(a):
-        return situation(a["kind"], called(a["user"]), a["message"]), a["mood"], a["said"]
+        return situation(a["kind"], called(a["user"]) if a["user"] else "", a["message"]), a["mood"], a["said"]
 
-    def closest(self, message, shown=3):
-        """The owner's own answers to the comments that are most like this one, the closest last."""
-        if not self.clear:
-            return []
-        near = self.near @ self.embed([message])[0]
-        return [self.example(self.clear[i]) for i in np.argsort(-near)[:shown][::-1] if near[i] > 0.3]
+    def closest(self, s, shown=5):
+        """The lines for the situations that are most like this one, the closest last, because Luro looks at the end the most.
+        Only one of them is about the very same thing, and not always the same one: with more, Luro only wrote them down again."""
+        near = self.near @ self.embed([s["message"]])[0]
+        if s["kind"] == "chat":
+            near[near > 0.9] = -1  # the same comment again: what was said then would only be repeated
+        elif s["kind"] == "quiet":
+            near += self.dice.normal(size=len(near)) * 0.15  # there are only few kinds of quiet moments, so they get other examples every time
+        near = near + 0.3 * (self.thanked == (s.get("note") == BIG)) + self.dice.normal(size=len(near)) * 0.04
+        out, seen = [], set()
+        for i in np.argsort(-near):
+            a = self.lines_near[i]
+            if a["kind"] == s["kind"] and a["about"] not in seen:
+                out.append(self.example(a)), seen.add(a["about"])
+            if len(out) == shown:
+                break
+        return out[::-1]
 
     def lines(self, s, recent=(), about=lambda user, gift=False: ""):
         """Like line(), but comments that wait together get one answer each, said one after the other. In one line for two people, Luro mixed them up or forgot one."""
@@ -351,7 +360,7 @@ class Brain:
         notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = self.closest(s["message"]) if s["kind"] == "chat" and not politics else []
+        near = [] if politics else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         for _ in range(tries):
@@ -363,7 +372,7 @@ class Brain:
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
-                demo = max(copied(once(text), [once(d[-1])]) for d in (*DEMOS, *ANSWERS, *QUIET))
+                demo = copied(once(text), self.shown)
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud else 0) + 0.3 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
@@ -376,7 +385,7 @@ class Brain:
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < 0:
             return None
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
-            best[1]["text"] = hail(best[1]["text"], missing)
+            best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
         return best[1]
 
     @staticmethod

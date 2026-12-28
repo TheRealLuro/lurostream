@@ -108,6 +108,8 @@ shredder, fetching or carrying one, or mowing a row, and leaves out the rest.
 
 **OBS and TikTok LIVE Studio** open the page themselves. Start it with `--noopen 1` and add `http://127.0.0.1:7410/stream` as a browser source (OBS) or web source (LIVE Studio), 1080 x 1920. The link always leads to the game that is running, and the page loads again by itself when another game is started. It carries the picture, the game's sound and the voice. Every page that is open plays a game of its own, so keep only one open.
 
+**Two inputs in OBS**, so that each has its own volume and music can go next to them: one browser source with `http://127.0.0.1:7410/stream?sound=game` (picture and game sound) and one with `http://127.0.0.1:7410/voice` (only the voice, no picture). Tick "Control audio via OBS" for both. Nothing else makes a sound: no tones for gifts, no wind, no noise between the lines. Dropper has no sound of its own.
+
 `workers/talker.py <data> <voice.gguf> --page` talks over it: it hears what happens (`GET /_moments`), lets Luro write a line, and sends the voice into the page (`POST /_voice`). Gifts wait up to 5 seconds, so that the event and the reaction come together. `--out "CABLE Input"` sends the voice to a virtual cable instead.
 
 ## Ten steps of events

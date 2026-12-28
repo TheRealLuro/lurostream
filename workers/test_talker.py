@@ -188,7 +188,7 @@ def test_a_line_ends_at_its_next_pause_and_never_inside_a_word():
     left = mix.wrap_up()
     assert 0.5 < left < 0.65 and mix.left() == pytest.approx(left, abs=0.02)
     heard = mix.pull(int(left * RATE) + 4800)
-    assert np.abs(heard[-4800:]).max() < 0.02 and np.abs(heard[-4800:]).max() > 0  # the room goes on
+    assert np.abs(heard[-2400:]).max() == 0  # between two lines there is nothing at all, no made-up room noise
 
 
 class World:
@@ -411,7 +411,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0,
+    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0,
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
@@ -474,3 +474,29 @@ def test_a_topic_is_named_and_gets_an_opinion():
 def test_the_list_of_topics_is_read(tmp_path):
     f = tmp_path / "topics.txt"; f.write_text("# a note | not a topic\nis water wet | no, never\nnothing\n | empty\n", encoding="utf-8")
     assert situations.topics(f) == [("is water wet", "no, never")] and situations.topics(tmp_path / "none.txt") == []
+
+
+def test_comments_without_content_are_left_alone():
+    from situations import says_nothing
+    for text in ("yes it is", "Ye it is", "there u go", "i seent it", "no its not", "it was me lol"):
+        assert says_nothing(text), text
+    for text in ("what is this", "you got this", "you are bad", "are you okay", "i love you", "how are you", "gg", "is this real", "why did you do that", "i just got here", "nice pile", "where are you from"):
+        assert not says_nothing(text), text
+
+
+def test_the_name_comes_after_an_answer_and_before_a_shout():
+    from situations import hail
+    assert hail("Yes, it is. Matter of fact, I love it.", ["Moth Man"], True) == "Yes, it is, Moth Man. Matter of fact, I love it."
+    assert hail("My lawyer? I am in a garden.", ["Mia"], True) == "My lawyer, Mia? I am in a garden."
+
+
+def test_every_event_has_lines_and_a_big_gift_that_hurts_gets_a_thank_you():
+    from demos import LINES
+    from limits import allowed
+    from situations import BIG, DID
+    from brain import THANKS
+    for event in DID:
+        assert sum(d["about"] == event and not d.get("big") for d in LINES) == 2, event
+    assert all(allowed(d["said"]) and "{" not in d["said"] for d in LINES)
+    big = [d for d in LINES if d.get("big")]
+    assert len(big) >= 15 and all(THANKS.search(d["said"]) and d["message"].endswith(f"[{BIG}]") for d in big)

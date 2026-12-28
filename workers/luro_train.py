@@ -8,9 +8,9 @@
 # [tool.uv.sources]
 # torch = { index = "pytorch" }
 # ///
-"""Teaches Luro to talk like the owner, from the owner's own answers. It writes a small add-on, Luro itself stays as it is.
+"""Teaches Luro to talk like the owner, from the lines in lines_events.txt and lines_talk.txt and the owner's own answers that are easy to follow. It writes a small add-on, Luro itself stays as it is.
 
-Every practice conversation is a stream made of real answers in a new order, in the shape that brain.py uses. Some answers
+Every practice conversation is a stream made of these in a new order, in the shape that brain.py uses, with other viewers in every round. Some lines
 are kept back, and the add-on of the round that guesses those best is the one that is kept.
 
 Usage: uv run --script workers/luro_train.py <data folder> <Luro's trainable files> <output folder> [--rounds 5] [--all] [--limit 6.5] [--breaks 0.3]
@@ -61,16 +61,19 @@ def main():
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForImageTextToText, AutoTokenizer, BitsAndBytesConfig
 
-    from brain import LIVE
-    from corpus import build, situation
+    from brain import CHAT, LIVE
+    from corpus import situation
+    from demos import LINES, every, own
+    from situations import called
 
     dice = random.Random(a.seed)
     torch.manual_seed(a.seed)
-    answers = build(a.data)
-    kept_back = {json.loads(f.read_text(encoding="utf-8"))["id"] for f in (a.data / "lines").glob("*.json") if json.loads(f.read_text(encoding="utf-8"))["line"]["held_out"]}
-    rest = [x for x in answers if x["id"] not in kept_back]
-    test = [x for x in answers if x["id"] in kept_back] + random.Random(7).sample([x for x in rest if x["kind"] != "chat"], 7)
-    learn = answers if a.all else [x for x in rest if x not in test]
+    names = [called(n) for n in CHAT.read_text(encoding="utf-8").split("[names]")[1].split("[")[0].split("\n") if n.strip() and not n.startswith("#")]
+    mine = lambda: [{**x, "user": dice.choice(names) if dice.random() < 0.5 else "", "speed": "fast"} for x in own(a.data)]
+    back = set(random.Random(7).sample(range(len(LINES)), 24))
+    fresh = lambda: [{**x, "speed": "fast"} for i, x in enumerate(every(lambda: dice.choice(names))) if a.all or i not in back] + mine()
+    rest = fresh()
+    test, learn = [{**LINES[i], "speed": "fast"} for i in sorted(back)], rest
     tok = AutoTokenizer.from_pretrained(a.model)
     big = "model.language_model.embed_tokens_per_layer"  # 5.6 GB that would not fit next to everything else
     model = AutoModelForImageTextToText.from_pretrained(a.model, dtype=torch.bfloat16, device_map={"": 0, big: "cpu", "model.vision_tower": "cpu", "model.audio_tower": "cpu", "model.embed_vision": "cpu", "model.embed_audio": "cpu"},
@@ -108,7 +111,7 @@ def main():
         torch.cuda.synchronize()
         time.sleep((time.time() - since) * a.breaks / max(0.05, 1 - a.breaks))
 
-    shots = random.Random(3).sample([x for x in rest if x not in test], 8)
+    shots = random.Random(3).sample(rest, 8)
 
     def practising(on):
         # model.train() would fetch faster building blocks from the internet. They are not needed, and it is code from strangers.
@@ -138,6 +141,7 @@ def main():
     rate = torch.optim.lr_scheduler.LambdaLR(opt, lambda k: min(1, (k + 1) / 5) * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1, k / steps)))))
     began = time.time()
     for r in range(1, a.rounds + 1):
+        learn = fresh()
         order = dice.sample(learn, len(learn))
         talks = [order[i:i + AT_ONCE] for i in range(0, len(order), AT_ONCE)]
         heard = 0.0

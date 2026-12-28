@@ -553,6 +553,8 @@ def main():
                     mixer.hush()
                     talker.drop()
                 elif m["what"] == "comment":
+                    if situations.says_nothing(m["text"]):  # "yes it is", "there u go": they mean something to their writer only
+                        continue
                     number += 1
                     picker.event(Event(id=str(number), at=time.time(), user=m["user"], text=m["text"], kind=m["kind"]))
                 else:

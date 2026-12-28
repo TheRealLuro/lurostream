@@ -93,13 +93,17 @@ impl HubApp {
             });
             if self.stream.picture.elsewhere {
                 ui.add_space(4.0);
-                ui.label("Add this link as a browser source in OBS, or as a web source in TikTok LIVE Studio. It carries the picture, the game's sound and your voice.");
-                ui.horizontal_wrapped(|ui| {
-                    ui.monospace(STREAM_LINK);
-                    if ui.button("Copy the link").clicked() {
-                        ui.ctx().copy_text(STREAM_LINK.to_owned());
-                    }
-                });
+                ui.label("In OBS, add these two links as two browser sources, and tick \"Control audio via OBS\" for both. Then the game and your voice each have their own volume, and you can add music next to them.");
+                for (name, link) in [("Game", format!("{STREAM_LINK}?sound=game")), ("Voice", STREAM_LINK.replace("/stream", "/voice"))] {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(name);
+                        ui.monospace(&link);
+                        if ui.button("Copy").on_hover_text(format!("Copy the link for: {name}")).clicked() {
+                            ui.ctx().copy_text(link.clone());
+                        }
+                    });
+                }
+                ui.label(theme::small(format!("Only one input possible? {STREAM_LINK} carries everything together.")));
                 ui.label(theme::small(if self.stream.picture.tall { "Size: 1080 wide, 1920 high" } else { "Size: 1920 wide, 1080 high" }));
             }
             if self.stream.talk.as_ref().is_some_and(|t| t.ready) {

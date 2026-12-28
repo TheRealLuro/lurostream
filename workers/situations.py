@@ -81,12 +81,34 @@ def named(text, name):
     return any(w in said for w in words if len(w) > 2 or len(words) == 1) or bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I))
 
 
+# Comments that only mean something to whoever wrote them: "yes it is", "i did that", "there u go". Nobody answers those.
+LITTLE = set("""i me my we us it its it's is isn't isnt was wasn't wasnt are arent aren't am be been do does doesnt doesn't did didnt didn't done not no nope yes yeah yea yep ye u you your ur the a an this that thats that's
+    there here he she him her they them to of for from in on at and or but so too all of one got get gets have has had will would could should just now then again lol lmao haha oh ah hey ok okay well saw see seen seent knew know said
+    im i'm ill i'll id i'd ive i've hes he's shes she's theres there's go goes went xd really like same if as with me some more most time what""".split())
+ASKS = re.compile(r"^(what|who|why|how|when|where|which|are|do|did|can|will|would|is) ", re.I)
+KEEP = {"you got this", "u got this", "you got it", "we got this", "we did it", "you did it", "do it again", "you know it", "go for it", "i just got here", "i like you", "i like it", "what time is it", "here we go"}
+
+
+def says_nothing(text):
+    """Whether a comment has nothing in it that somebody could answer."""
+    words = re.findall(r"[a-z']+", text.lower())
+    if " ".join(words) in KEEP or ASKS.match(text) and ({"you", "u", "ur", "your", "this", "that"} & set(words)):
+        return False
+    return len(words) > 0 and all(w in LITTLE for w in words) and len(words) < 7
+
+
 STAYS = re.compile(r"I\b|(?!Well|Yeah|Nah|No|Oh|Okay|So|But|And|Now|Look|Wait)[A-Z][a-z]+,")  # keeps its capital in the middle of a sentence
 
 
-def hail(text, names):
-    """Puts the names of people a line forgot where a person would say them: "Yo, what is that" becomes "Yo Mia, what is that"."""
+BIG = "You also thank them for the big gift."
+
+
+def hail(text, names, answer=False):
+    """Puts the names of people a line forgot where a person would say them: "Yo, what is that" becomes "Yo Mia, what is that".
+    An `answer` starts with what it says and has the name after it: "Yes, I do." becomes "Yes, I do, Mia."."""
     who = several(names)
+    if answer and (first := re.match(r"[^.!?]+(?=[.!?])", text)) and len(first[0].split()) <= 12:
+        return f"{first[0]}, {who}{text[first.end():]}"
     if first := re.match(r"(yo|bro|dude|hey|no|okay|wow|oh my gosh|what|come on|thank you|thanks|let's go)\b(?:, (?:yo|bro|no)\b)*[,.!]+ ", text, re.I):
         return f"{text[:first.end(1)]} {who}, {text[first.end():][:1].lower() if not STAYS.match(text[first.end():]) else 'I'}{text[first.end() + 1:]}"
     return f"{who}, {text if STAYS.match(text) else text[:1].lower() + text[1:]}"
@@ -173,7 +195,7 @@ def gifts(ms):
     people = several([called(m["user"]) for m in ms])
     told = did(ms[0]) if len(ms) == 1 else both(ms) + ", both at the same time"
     return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", user=people if len(ms) == 1 else "", message=f"{told}.{again}",
-                note="You also thank them for the big gift." if big and hurt else "", moods=HURT if hurt else HELP,
+                note=BIG if big and hurt else "", moods=HURT if hurt else HELP,
                 names=[called(m["user"]) for m in ms], topic=topic(ms), thanks=not hurt or big)
 
 
@@ -231,11 +253,11 @@ def quiet(now, game, memory, dice, opinions=()):
     run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
     share = round(100 * goal["done"] / max(1, goal["all"]))
     ideas = [("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
-             ("goal", f"Tell them what you are after: {'more than ' + str(best) + ' in a row, your best ever' if run < best else 'this is your best run ever'}.", ["hype", "chill"]),
+             ("goal", f"Your best ever is {best} levels in a row, and right now you have {run or 'none'}. Say that you will beat it." if run < best else f"You have {run} levels in a row, your best run ever. Say how far you want to go.", ["hype", "chill"]),
              ("play", f"Show off how good you are at this game. Level {level}, {share} percent done.", ["sarcastic", "laughing", "chill"]),
              ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work. {share} percent is done.", ["chill", "sarcastic"]),
              ("ask", "Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", ["chill", "laughing"])]
-    ideas += [             ("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
+    ideas += [("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
     person = memory.somebody(dice)
     if person:
         ideas += [("person", f"About {called(person[0])}: {person[1]}", TEASE)] * 2
@@ -246,10 +268,10 @@ def quiet(now, game, memory, dice, opinions=()):
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
-    life = any(what == o[0] for o in opinions) or what == "ask"  # talking about life, so the game stays out of it
+    life = any(what == o[0] for o in opinions) or what in ("ask", "how", "goal", "person")  # only the rest is about what happens in the game right now
     return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet",
                 topic=[w[:5] for w in re.findall(r"[a-z]+", what.lower()) if len(w) > 3] if any(what == o[0] for o in opinions) else [],  # it has to say what it is talking about
-                check=f"Nothing much happens, so the streamer chats about something: {what}." if life else f"The streamer is {GAMES[game]} and talks to chat. {note}")
+                check=f"Nothing much happens, so the streamer chats about something: {note if what in ('how', 'goal', 'person') else what}." if life else f"The streamer is {GAMES[game]} and talks to chat. {note}")
 
 
 def spare(now, game):
