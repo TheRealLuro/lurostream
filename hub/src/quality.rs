@@ -1,7 +1,7 @@
 //! Checks a recording for problems that would hurt training. The limits are starting estimates.
 
 pub const MIN_SECONDS: f32 = 1.0;
-pub const MAX_SECONDS: f32 = 28.0;
+pub const MAX_SECONDS: f32 = 25.0;
 const CLIP_LEVEL: f32 = 0.99;
 const QUIET_DB: f32 = -36.0;
 const NOISE_DB: f32 = -50.0;
@@ -48,7 +48,7 @@ pub fn check(samples: &[f32], sample_rate: u32) -> Report {
     if seconds < MIN_SECONDS {
         warnings.push("Very short.".to_owned());
     } else if seconds > MAX_SECONDS {
-        warnings.push("A long one. Good for your lingo, but too long to train the voice with.".to_owned());
+        warnings.push("Longer than 25 seconds. It will be split up.".to_owned());
     }
     Report { seconds, peak_db: db(peak), speech_db, noise_db, warnings }
 }
