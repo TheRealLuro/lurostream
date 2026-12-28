@@ -1,5 +1,6 @@
 """The talker's decisions with a made-up clock, a made-up Luro and a made-up voice. Needs no graphics card."""
 import random
+import re
 import time
 
 import numpy as np
@@ -529,3 +530,12 @@ def test_the_first_tornado_is_not_another_one():
     first, second = (gifts([dict(user="mia", event="Leaf Tornado", kind="hinder", coins=30, count=1, times=n, gift="Rose", does="")]) for n in (1, 2))
     assert Brain.beside(first, "Oh no, another tornado! Mia, my pile!") > Brain.beside(first, "Oh no, a tornado! Mia, my pile!")
     assert Brain.beside(second, "Oh no, another tornado! Mia, my pile!") == Brain.beside(second, "Oh no, a tornado! Mia, my pile!")
+
+
+def test_a_bad_username_is_never_read_out():
+    from corpus import UNSAFE
+    from situations import called
+    bad = next(w for w in re.findall(r"[a-z]{5,}", UNSAFE.pattern) if UNSAFE.search(w))  # not written out here
+    for name in (bad, f"xx_{bad}_99", bad.replace("i", "1").replace("e", "3"), ".".join(bad), bad.upper()):
+        assert called(name) == "Mystery Guest"
+    assert called("jayden_07") == "Jayden" and called("moth.king") == "Moth King" and called("grandma_gains") != "Mystery Guest"

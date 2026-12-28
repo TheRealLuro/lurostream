@@ -63,10 +63,21 @@ FRONT = {"xoxo", "ttv", "itz", "itzz", "its", "xxx", "xx", "x", "im", "iam"}
 TAILS = {"plays", "gaming", "games", "live", "ttv", "official", "wav", "real", "the"}
 
 
+LEET = str.maketrans("013457@$!", "oleastasi")
+
+
+def clean(name):
+    """Whether a name can be said out loud, also when it is written with numbers or signs between the letters."""
+    plain = (name or "").lower()
+    return all(allowed(t) for t in (plain, re.sub(r"[\W_]+", " ", plain), re.sub(r"[\W_\d]+", "", plain), re.sub(r"[\W_]+", "", plain.translate(LEET))))
+
+
 def called(name):
     """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Ren, and "user8273649261" is User Eight Two."""
     if m := re.fullmatch(r"\W*user\W*(\d{3,})\W*", name or "", re.I):  # what TikTok calls people who never picked a name
         return "User " + " ".join(DIGITS[int(d)] for d in m[1][:2])
+    if not clean(name):
+        return "Mystery Guest"
     words = re.findall(r"[^\W\d_]+", name or "")
     while len(words) > 1 and words[0].lower() in FRONT:
         words = words[1:]
@@ -193,7 +204,11 @@ def gifts(ms):
     hurt, big = any(m["kind"] == "hinder" for m in ms), max(m["coins"] * m["count"] for m in ms) >= 99
     again = {2: " It is the second time already.", 3: " It is the third time already."}.get(ms[-1]["times"], " They keep doing it all the time." if ms[-1]["times"] > 3 else "")
     people = several([called(m["user"]) for m in ms])
-    told = did(ms[0]) if len(ms) == 1 else both(ms) + ", both at the same time"
+    good, bad = [m for m in ms if m["kind"] != "hinder"], [m for m in ms if m["kind"] == "hinder"]
+    if good and bad:  # told as one list, the helper got the blame
+        told = f"{called(good[0]['user'])} helped you and {did(good[0])}. At the same moment {called(bad[0]['user'])} messed it up and {did(bad[0])}"
+    else:
+        told = did(ms[0]) if len(ms) == 1 else both(ms) + ", both at the same time"
     return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", user=people if len(ms) == 1 else "", message=f"{told}.{again}",
                 note=BIG if big and hurt else "", moods=HURT if hurt else HELP,
                 names=[called(m["user"]) for m in ms], topic=topic(ms), thanks=not hurt or big)

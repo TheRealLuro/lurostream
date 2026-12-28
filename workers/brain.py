@@ -26,7 +26,7 @@ from corpus import build, situation
 from demos import LINES, own
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, MACHINE, allowed, asks_if_real
-from situations import BIG, EVENTS, called, comments, hail, named
+from situations import BIG, EVENTS, RUSH, called, comments, hail, named
 from spoken import spoken
 from style import Style, flat, once, punch, repeats, words
 from wording_score import copied
@@ -192,6 +192,14 @@ def deaf(way, text):
         return 0
     calls = re.search(r"\b(chat|mods)\b", way, re.I) and not re.search(r"\b(chat|mods?|guys|everyone|everybody|y'all|you all)\b", text, re.I)
     return 2 * bool(calls) + 2 * bool(re.search(r"\b(again and again|over and over|more than once|twice)\b", way) and not repeats(words(text)))
+
+
+def echo(text, before, names=()):
+    """Nearly the same sentence as one of the last lines, in other words: "stop making that grass grow back", "stop making grass grow right behind me"."""
+    own = {w for n in names for w in words(n)}
+    of = lambda t: {w for w in words(t) if len(w) > 3} - own
+    here = of(text)
+    return 4 * max((max(0.0, len(here & of(b)) / max(4, min(len(here), len(of(b)))) - 0.45) for b in before[-4:]), default=0)
 
 
 def fresh(text, before):
@@ -367,8 +375,9 @@ class Brain:
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
         size = way[1:] if way else (3, 16) if s.get("short") else (5, 26)
+        hurry = size[1] <= RUSH
         notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
-                 "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
         near = [] if politics else self.closest(s)
         began = time.time()
@@ -385,7 +394,7 @@ class Brain:
                 demo = copied(once(text), self.shown)
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
-                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud else 0) + 0.7 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
+                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
                          + (5 if hollow(text) else 0) + self.beside(s, text))
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}

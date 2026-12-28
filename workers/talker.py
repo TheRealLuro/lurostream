@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 import situations
+from limits import allowed
 from memory import Memory
 from situations import WEIGHT, called
 
@@ -597,7 +598,7 @@ def main():
                     mixer.hush()
                     talker.drop()
                 elif m["what"] == "comment":
-                    if situations.says_nothing(m["text"]):  # "yes it is", "there u go": they mean something to their writer only
+                    if not allowed(m["text"]) or situations.says_nothing(m["text"]):  # "yes it is", "there u go": they mean something to their writer only
                         continue
                     if judging.qsize() < 24:  # more than a chat of several hundred comments a minute
                         judging.put((time.time(), m))
