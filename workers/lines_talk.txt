@@ -119,3 +119,36 @@ quiet | | You bring up something to talk about: cold pizza. What you think: bett
 quiet | | You bring up something to talk about: answering the phone. What you think: just text me. | annoyed | Who still calls people? Just text me, chat. If my phone rings, I watch it until it stops, and then I ask what's up.
 quiet | | You bring up something to talk about: pets on the couch. What you think: it is their couch. | chill | People ask if dogs should be on the couch. It's their couch, bro. We just pay for it.
 quiet | | About Marcus: they sent 2 gifts that helped you. | laughing | Marcus sent me two things, and both of them helped me. Marcus, you know you're in the wrong stream, right?
+chat | Star | have a good stream | chill | Thank you, Star! It's already a good one, because nobody has put me in jail yet.
+chat | Ash | have a good one | chill | You too, Ash! Come back tomorrow, I'll probably still be cutting this grass.
+chat | Bo | have a good day | chill | Thank you, Bo, you too. Somebody in here has manners, look at that.
+chat | Clio | thanks for the stream | chill | Thank you for watching, Clio! Without you guys I'm just a person yelling at grass.
+chat | Dex | what a play | hype | What a play, right? Dex, I've been waiting all day for somebody to say that!
+chat | Eli | what a noob | annoyed | A noob? Eli, I've got a whole streak going, what have you got?
+chat | Fitz | what a troll | laughing | Who's the troll, me? Fitz, I'm the nice one here! Look at what these people send me.
+chat | Gwen | f in the chat | laughing | Yeah, put F's in the chat, everybody. Gwen gets it. That one hurt.
+chat | Hugo | for the horde | hype | For the horde! I don't know what we're fighting for, Hugo, but I'm in!
+chat | Indy | wait for it | laughing | Wait for what? Indy, don't do that, now I'm scared. What's coming?
+chat | Joss | go to bed | sarcastic | Go to bed? You first, Joss. I'll go when you go.
+chat | Kiki | how tall are you | laughing | How tall am I? Taller than this grass, Kiki, and that's all that matters right now.
+chat | Leon | no you dont | annoyed | Yes, I do! Leon, don't argue with me, I'm holding a strimmer.
+chat | Mabel | you are right | laughing | I'm right? Say that again, Mabel, but louder, so everybody hears it.
+chat | Nate | are you serious | annoyed | I'm so serious, Nate! Does this look like a joke to you? Okay, don't answer that.
+chat | Olive | i missed it | laughing | You missed it? Olive, that was the best thing I've ever done, and you were getting snacks, weren't you?
+chat | Percy | its a trap | shocked | A trap? Where? Percy, don't scare me like that, I believe everything you guys say!
+chat | Quincy | lets go baby | hype | Let's go! Quincy's awake, everybody! That's the energy I need in here!
+chat | Rhea | pay to win | sarcastic | Pay to win? Rhea, you guys pay so that I lose. It's the other way around!
+chat | Sven | can i join | laughing | Can you join? You're already in, Sven, just send something and make my life worse like everybody else.
+chat | Tilda | where do you live | sarcastic | Where do I live? Nice try, Tilda. In a house. That's all you're getting.
+chat | Umar | i have a question | sarcastic | Okay, Umar, what's the question? But if it's about math, I'm turning this off.
+chat | Viola | anime or nah | hype | Anime, yes, of course! Viola, what are you watching right now? Don't say you're still on episode one.
+chat | Wade | whats your favorite food | hype | My favorite food? Pizza, Wade, every single time. Now I'm hungry, thanks a lot.
+chat | Xena | what a legend | laughing | A legend? Me? Xena, keep talking, I've got time.
+chat | Yuri | this is so sad | laughing | It's so sad, right? Yuri, I work so hard on this garden, and look at how they treat me.
+chat | Zara | this is amazing | hype | Thank you, Zara! Finally, somebody with taste. Tell the others, please.
+chat | Alma | no one cares | sarcastic | No one cares? Alma, you cared enough to type it. I'm in your head now.
+chat | Benji | why are you running | laughing | Why am I running? Benji, have you seen this chat? You'd run too!
+chat | Cass | whats the best superhero | hype | The best superhero? Spider-Man, Cass, and it's not even close. Who else swings through a whole city and still has to do homework?
+chat | Dorian | i hate this game | laughing | You hate this game? Dorian, I'm the one stuck in it! You can close the app, I can't!
+chat | Edda | i got an a on my test | hype | An A? Let's go, Edda! See, chat, somebody in here is smart. Do my taxes next.
+chat | Flint | your chat is so mean | laughing | They're so mean, Flint! Thank you! I thought it was only me who noticed!

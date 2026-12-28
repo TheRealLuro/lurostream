@@ -397,6 +397,8 @@ class Brain:
             off += 3
         if bad and not s.get("thanks") and THANKS.search(text):
             off += 3
+        if s.get("form") in ("hurt", "help", "crowd") and re.search(r"\banother\b|\bagain\b", text, re.I) and not re.search(r"\bagain\b|\btime already\b|\ball the time\b|\bone more\b|\banother\b", s["message"]):
+            off += 2.5  # "another tornado", and it was the first one
         return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
 
     def go_on(self, recent, now, near, moods, speeds, most, slot=0):

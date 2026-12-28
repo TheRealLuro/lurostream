@@ -500,3 +500,11 @@ def test_every_event_has_lines_and_a_big_gift_that_hurts_gets_a_thank_you():
     assert all(allowed(d["said"]) and "{" not in d["said"] for d in LINES)
     big = [d for d in LINES if d.get("big")]
     assert len(big) >= 15 and all(THANKS.search(d["said"]) and d["message"].endswith(f"[{BIG}]") for d in big)
+
+
+def test_the_first_tornado_is_not_another_one():
+    from brain import Brain
+    from situations import gifts
+    first, second = (gifts([dict(user="mia", event="Leaf Tornado", kind="hinder", coins=30, count=1, times=n, gift="Rose", does="")]) for n in (1, 2))
+    assert Brain.beside(first, "Oh no, another tornado! Mia, my pile!") > Brain.beside(first, "Oh no, a tornado! Mia, my pile!")
+    assert Brain.beside(second, "Oh no, another tornado! Mia, my pile!") == Brain.beside(second, "Oh no, a tornado! Mia, my pile!")
