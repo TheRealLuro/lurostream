@@ -16,7 +16,7 @@
 With --mine it first copies how the owner played (games/mine.py), and then goes on learning from there by itself.
 
 Saves games/players/<game>.json whenever it plays better than before; the game on screen reads that file."""
-import argparse, json, math, os, subprocess, sys, time
+import argparse, json, math, os, socket, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 import torch
@@ -109,20 +109,33 @@ def save(path, player, about, note):
     os.replace(part, path)
 
 
-def copy_owner(p, X, Y, which, seconds=60, say=print):
-    """Learns to do what the owner did, from the moments they recorded. The last tenth of every stretch is only used to see when to stop."""
-    n = len(X); test = (torch.arange(n, device=X.device) % 600) >= 540
-    if n < 1200: test = torch.arange(n, device=X.device) >= int(n * 0.9)
-    x, y, tx, ty = X[~test], Y[~test], X[test], Y[test]
-    usual = (ty - y.mean(0)).pow(2).mean().item(); off = lambda: (p.move(tx)[:, which] - ty).pow(2).mean().item()
-    opt = torch.optim.AdamW(p.move.parameters(), lr=1e-3, weight_decay=1e-2); first = best = off(); kept = {k: v.clone() for k, v in p.move.state_dict().items()}; end, worse = time.time() + seconds, 0
-    while time.time() < end and worse < 12:
-        for b in torch.randperm(len(x), device=x.device).split(512):
-            loss = (p.move(x[b] + 0.05 * torch.randn_like(x[b]))[:, which] - y[b]).pow(2).mean(); opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(p.move.parameters(), 1.0); opt.step()
-        with torch.no_grad(): now = off()
-        if now < best: best, worse, kept = now, 0, {k: v.clone() for k, v in p.move.state_dict().items()}
-        else: worse += 1
-    p.move.load_state_dict(kept); say(f"copied the owner from {n / 600:.1f} minutes of play: explains {1 - first / usual:.2f} -> {1 - best / usual:.2f} of what they did in moments it had not seen", flush=True)
+def lessons(p, g, s, hints, taught, owner, minutes, stop, dev, say=print):
+    """Learns what the plain driver would do, and what the owner's hands did, before it practises by itself. The games are slow and
+    learning is not, so every moment is gone over many times. At first the driver plays, and later the player does, because
+    only then it learns the way out of its own mistakes."""
+    opt = torch.optim.AdamW(p.move.parameters(), lr=1e-3, weight_decay=1e-3); keep, start, X, Y = 700_000, time.time(), None, None
+    while (part := (time.time() - start) / (minutes * 60)) < 1 and not (stop and stop.exists()):
+        for q in opt.param_groups: q["lr"] = 1e-3 * max(0.1, 1 - part)
+        xs, ys = [], []; own = torch.rand(g.n, 1, device=dev) < 1.6 * part
+        with torch.no_grad():
+            for _ in range(48):
+                p.learn_scale(s); h = s[:, hints]; xs.append(s.clone()); ys.append(h.clone())
+                act = p.move(p.scale(s)); act = act + 0.15 * torch.randn_like(act); told = act.clone(); told[:, taught] = h
+                n, *_ = g.play(torch.where(own, act, told).cpu().numpy()); s = torch.as_tensor(n.copy(), device=dev)
+        X = torch.cat([X, *xs])[-keep:] if X is not None else torch.cat(xs); Y = torch.cat([Y, *ys])[-keep:] if Y is not None else torch.cat(ys)
+        for _ in range(160):
+            b = torch.randint(len(X), (4096,), device=dev); loss = off = (p.move(p.scale(X[b]))[:, taught] - Y[b]).pow(2).mean()
+            if owner: q = torch.randint(len(owner[0]), (1024,), device=dev); loss = loss + 0.1 * (p.move(p.scale(owner[0][q]))[:, owner[2]] - owner[1][q]).pow(2).mean()
+            opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(p.move.parameters(), 1.0); opt.step()
+        say(f"lessons {100 * min(1, part):3.0f}%: {len(X) / 1e6:.2f}M moments, {off.item():.3f} off", flush=True)
+    return s
+
+
+def taken(port):
+    """True while something answers there, which is the case as long as a stream is on."""
+    with socket.socket() as c:
+        c.settimeout(0.3)
+        return c.connect_ex(("127.0.0.1", port)) == 0
 
 
 def main():
@@ -132,8 +145,10 @@ def main():
     a.add_argument("--crowd", default="mixed"); a.add_argument("--serve", help="your own program instead of serve.mjs, such as \"python mygame.py\""); a.add_argument("--score", help="which extra says how good a finished game was, when it is not the game's own SCORE"); a.add_argument("--out"); a.add_argument("--resume", help="carry on from this player")
     a.add_argument("--stop", type=Path, help="finish early and save as soon as this file is there"); a.add_argument("--loose", type=float, default=None); a.add_argument("--entropy", type=float, default=0.002)
     a.add_argument("--hold", type=float, default=0.05, help="how much a game's own driver, if it has one, still counts once the player has learned from it")
-    a.add_argument("--mine", type=Path, help="folder with games the owner played, to learn from"); a.add_argument("--copy", action="store_true", help="begin by copying the owner")
+    a.add_argument("--mine", type=Path, help="folder with games the owner played, to learn from")
     a.add_argument("--like-me", type=float, default=0.1, help="how much playing like the owner still counts afterwards")
+    a.add_argument("--give-way", type=int, help="stand still while something answers on this port, because the voice of a stream needs the graphics card more")
+    a.add_argument("--lessons", type=float, default=None, help="minutes of learning from the game's own driver before practising. A tenth of the time for a new player, 0 for one that goes on")
     o = a.parse_args()
     torch.manual_seed(o.seed); torch.set_num_threads(2)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -162,13 +177,20 @@ def main():
     if owner:
         own_s, own_a, own_i = torch.as_tensor(owner[0], device=dev), torch.as_tensor(owner[1], device=dev), owner[2]
         if not o.resume: p.learn_scale(own_s); p.learn_scale(s)
-        if o.copy: copy_owner(p, p.scale(own_s), own_a, own_i, seconds=min(60, o.minutes * 12))
+    if o.lessons is None: o.lessons = 0 if o.resume else o.minutes / 10
+    if taught and o.lessons:
+        s = lessons(p, g, s, hints, taught, (own_s, own_a, own_i) if owner else None, o.lessons, o.stop, dev)
+        save(path.with_name(path.stem + "-lessons.json"), p, g.about, {}); p.loose.data.fill_(-1.6 if o.loose is None else o.loose)
     T, N, start, said, best, total, done = o.steps, g.n, time.time(), 0, -1e9, 0, []
     start = time.time()
     while (spent := time.time() - start) < o.minutes * 60 and not (o.stop and o.stop.exists()):
+        if o.give_way and taken(o.give_way):
+            print("waiting while the stream is on", flush=True); since = time.time()
+            while taken(o.give_way) and not (o.stop and o.stop.exists()): time.sleep(3)
+            start += time.time() - since; print("goes on", flush=True); continue
         for q in opt.param_groups: q["lr"] = o.rate * max(0.08, 1 - spent / (o.minutes * 60))
-        lead = 0.0 if not taught else o.hold if o.resume else max(o.hold, 1 - spent / (o.minutes * 60 * 0.4))
-        like = 0.0 if not owner else max(o.like_me, 1 - spent / (o.minutes * 60 * 0.5)) if o.copy else o.like_me
+        lead = 0.0 if not taught else o.hold if o.resume else max(o.hold, 0.5 - spent / (o.minutes * 60 * 0.8))
+        like = 0.0 if not owner else o.like_me
         H = torch.zeros(T, N, len(taught), device=dev); S = torch.zeros(T, N, g.S, device=dev); A = torch.zeros(T, N, g.A, device=dev); L = torch.zeros(T, N, device=dev); V = torch.zeros(T + 1, N, device=dev); R = torch.zeros(T, N, device=dev); D = torch.zeros(T, N, device=dev)
         with torch.no_grad():
             p.learn_scale(s)

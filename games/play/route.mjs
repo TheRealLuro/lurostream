@@ -1,10 +1,10 @@
 // Where to walk, laid out the way a person does a garden: one section after the other, in clean lines right next to each other.
-// Strimmer: laps around the edge of a section, closing in, then straight rows up and down what is left in the middle, with the turns on
-// grass that is cut already. Leaf Blower: get behind the leaves, face the shredder, and sweep straight towards it, one lane beside the next.
+// Both are how the owner plays. Strimmer: long straight rows, half the lawn long, one right beside the other. Leaf Blower: circles around a
+// shredder that push the leaves in, and then the shredder is carried to the next patch.
 // The trained player gets the line as senses, and does the walking and turning itself.
 import { Plan } from "./plan.mjs";
 
-export const ROUTE = ["line_ahead", "line_right", "line_next_ahead", "line_next_right", "line_along", "line_across", "line_off", "line_work", "line_far", ...["walk", "side", "run", "turn", "blow"].map((k) => `drive_${k}`)];
+export const ROUTE = ["row_ahead", "row_right", "row_next_ahead", "row_next_right", "row_along", "row_across", "row_off", "row_work", "row_far", ...["walk", "side", "run", "turn", "blow"].map((k) => `drive_${k}`)];
 const GAP = 0.5; // metres between the points of a line
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -18,18 +18,10 @@ function draw(places, work = 1) {
   }
   return out;
 }
-/** Laps around a rectangle of 2a by 2b metres, closing in, and then rows along its long side. `wide` is what one pass clears. */
-export function laps(a, b, wide, reach, bend = 4) {
-  const places = [];
-  let inset = wide / 2;
-  for (; Math.min(a, b) - inset > bend + wide / 2; inset += wide) {
-    const p = a - inset, q = b - inset, corner = (cx, cz, from) => { for (let i = 0; i <= 6; i++) { const t = from + (i / 6) * (Math.PI / 2); places.push([cx + bend * Math.cos(t), cz + bend * Math.sin(t)]); } };
-    corner(p - bend, -(q - bend), -Math.PI / 2); corner(p - bend, q - bend, 0); corner(-(p - bend), q - bend, Math.PI / 2); corner(-(p - bend), -(q - bend), Math.PI);
-  }
-  const line = draw(places), core = b - inset + wide / 2, long = a - inset + wide / 2, n = Math.max(1, Math.ceil((2 * core) / wide)), skip = Math.ceil(n / 2), order = [];
-  // Every other row, so that a turn is a wide half circle and not a spin on the spot.
-  for (let k = 0; k < skip; k++) { order.push(k); if (k + skip < n) order.push(k + skip); }
-  order.forEach((row, k) => { const v = -core + ((row + 0.5) * 2 * core) / n, way = k % 2 ? -1 : 1; line.push(...draw([[way * (-long - reach), v], [way * (long - reach + 0.6), v]])); });
+/** Rows along the long side of a rectangle of 2a by 2b metres, each right beside the last one. `wide` is what one pass clears. */
+export function rows(a, b, wide, reach) {
+  const line = [], n = Math.max(1, Math.ceil((2 * b) / wide));
+  for (let k = 0; k < n; k++) { const v = -b + ((k + 0.5) * 2 * b) / n, way = k % 2 ? -1 : 1; line.push(...draw([[way * (-a - reach), v], [way * (a - reach + 0.6), v]])); }
   return line;
 }
 
@@ -75,9 +67,9 @@ export class Route extends Plan {
     return { x: last.x + last.dx * more, z: last.z + last.dz * more, nx: path[next].x, nz: path[next].z, dx: p.dx, dz: p.dz, off, work: p.work, far: 0 };
   }
   /** The senses above, seen from the player `me`. The last ones are what the plain driver below would do. */
-  sense(out, i, me) {
+  sense(out, i, me, hint) {
     const t = (this.now = this.follow(me.x, me.z)), clip = (v) => Math.max(-2, Math.min(2, v));
-    this.hint = drive(me, this);
+    this.hint = hint ?? drive(me, this);
     if (t) {
       const [a, r] = me.toMe(t.x, t.z), [na, nr] = me.toMe(t.nx, t.nz), s = Math.sin(me.yaw), c = Math.cos(me.yaw), d = Math.hypot(a, r) || 1;
       out[i++] = a / d; out[i++] = r / d; out[i++] = clip(na / 6); out[i++] = clip(nr / 6);
@@ -97,17 +89,18 @@ export class Route extends Plan {
 }
 
 const lawns = new Map(); // the lines are the same for every player on a map
-/** Sections of a lawn, in laps and rows. */
+/** Sections of a lawn, half its length each, in rows. */
 export class Lawn extends Route {
   constructor(name, half, o) {
     super(name, half, o);
     const { wide = 1.2, reach = 2.95 } = o;
+    this.ahead = 6; // looking less far ahead makes it swing from side to side on a long row
     this.reach = reach;
     if (lawns.has(name)) { this.sections = lawns.get(name); return; }
     lawns.set(name, (this.sections = []));
-    for (const [nx, nz] of [[4, 6], [6, 4]]) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    for (const [nx, nz] of [[2, 6], [6, 2]]) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const a = half / nx, b = half / nz, cx = -half + (2 * i + 1) * a, cz = -half + (2 * j + 1) * b, along = a >= b;
-      const line = laps(Math.max(a, b), Math.min(a, b), wide, reach).map((p) => (along ? { ...p, x: cx + p.x, z: cz + p.z } : { x: cx + p.z, z: cz + p.x, dx: p.dz, dz: p.dx, work: p.work }));
+      const line = rows(Math.max(a, b), Math.min(a, b), wide, reach).map((p) => (along ? { ...p, x: cx + p.x, z: cz + p.z } : { x: cx + p.z, z: cz + p.x, dx: p.dz, dz: p.dx, work: p.work }));
       this.sections.push({ cx, cz, line });
     }
   }
@@ -151,40 +144,110 @@ export class Lawn extends Route {
   }
 }
 
-/** Lanes that end at a shredder. */
-export class Sweep extends Route {
-  constructor(name, half, o) { super(name, half, o); this.mills = o.mills; this.wide = o.wide ?? 3.2; this.last = null; this.square = true; this.ahead = 3; }
-  reset() { super.reset(); this.last = null; }
-  choose(x, z) {
-    if (this.i < this.path.length) return;
-    this.spread(this.stand(x, z), this.trip);
-    let best = null, top = 0;
-    for (const m of this.mills()) for (let k = 0; k < 32; k++) {
-      const t = (k / 32) * 2 * Math.PI, ox = Math.cos(t), oz = Math.sin(t);
+export const HERD = ROUTE.map((n) => n.replace(/^row_/, "ring_"));
+const REACH = 8, THICK = 12, BEHIND = 0.8, BLOCK = 2, NEAR = 3.1, turnTo = (me, x, z) => -wrap(Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw);
+/**
+ * Leaf Blower the way the owner plays it: go round a shredder close by, face it, and push the leaves in from outside. When most of them
+ * are gone, pick the shredder up, carry it into the next thick patch, and go round it there. Everything within 3 m of it gets pulled in and
+ * the blower reaches 8 m, so close circles shred about three times as much as long lanes do.
+ */
+export class Herd extends Route {
+  /** `tap` is the game, and `thick` says how many leaves lie on a square metre at a place. */
+  constructor(name, half, o) { super(name, half, o); this.tap = o.tap; this.thick = o.thick; this.backing = true; this.blocks = new Float32Array(Math.ceil((2 * half) / BLOCK) ** 2); }
+  reset() { super.reset(); this.mode = "pick"; this.mill = this.site = null; this.dir = 1; this.press = false; this.spot = this.poor = null; this.in = this.stuck = this.held = this.tick = this.idle = 0; this.least = 1e9; }
+  /** How far out from the shredder there are still leaves, in one direction. */
+  edge(t) {
+    const { x, z } = this.mill.group.position, c = Math.cos(t), s = Math.sin(t);
+    for (let r = REACH; r >= 3; r -= 0.75) if (this.thick(x + c * r, z + s * r) > THICK) return r;
+    return 0;
+  }
+  /** Which shredder to use next, and where to put it: whatever clears the most leaves for the time it takes. */
+  pick(me) {
+    const { count } = this.tap.field, side = this.tap.SIDE, n = Math.ceil((2 * this.half) / BLOCK), each = Math.round(BLOCK / this.tap.CELL), b = this.blocks.fill(0), wide = Math.ceil(REACH / BLOCK);
+    for (let j = 0; j < side; j++) { const row = Math.floor(j / each) * n; for (let i = 0; i < side; i++) b[row + Math.floor(i / each)] += count[j * side + i]; }
+    const around = (x, z) => {
+      const cx = Math.floor((x + this.half) / BLOCK), cz = Math.floor((z + this.half) / BLOCK);
       let sum = 0;
-      for (let r = 2.5; r <= 20; r += 1) {
-        const px = m.x + ox * r, pz = m.z + oz * r;
-        if (!this.free_(px, pz) && r > 3.5) break;
-        for (const s of [-1.3, 0, 1.3]) sum += this.left(px - oz * s, pz + ox * s);
-        if (r < 6) continue;
-        const sx = m.x + ox * (r + 1.5), sz = m.z + oz * (r + 1.5);
-        if (!this.free_(sx, sz)) continue;
-        const trip = this.trip[this.stand(sx, sz)]; if (trip > 1e5) continue;
-        // The lane beside the last one comes first, so that it works its way around the shredder.
-        const beside = this.last && this.last.m === m.id ? Math.abs(wrap(t - this.last.t)) * r : 99, v = (sum / (r + trip + 6)) * (beside < 5 && beside > 1 ? 1.8 : 1);
-        if (v > top) { top = v; best = { m, t, r: r + 1.5, ox, oz }; }
+      for (let q = -wide; q <= wide; q++) for (let a = -wide; a <= wide; a++) if (a * a + q * q <= wide * wide && cx + a >= 0 && cz + q >= 0 && cx + a < n && cz + q < n) sum += b[(cz + q) * n + cx + a];
+      return sum;
+    };
+    const roomy = (x, z) => this.free_(x, z) && this.free_(x + 2, z) && this.free_(x - 2, z) && this.free_(x, z + 2) && this.free_(x, z - 2), sites = [], edge = this.half - 12;
+    for (let x = -edge; x <= edge; x += 4) for (let z = -edge; z <= edge; z += 4) if (roomy(x, z)) sites.push([x, z, around(x, z)]);
+    this.spread(this.stand(me.x, me.z), this.trip);
+    let top = 0; this.mill = this.site = null;
+    for (const m of this.tap.shredders) {
+      if (m.away) continue;
+      const { x, z } = m.group.position, trip = this.trip[this.stand(x, z)];
+      if (trip > 1e5) continue;
+      const sum = this.poor && this.tick < this.poor.until && Math.hypot(x - this.poor.x, z - this.poor.z) < 3 ? 0 : around(x, z), v = sum / (trip / 6 + 4 + (m.jammed ? 3 : 0) + sum / 900);
+      if (v > top) { top = v; this.mill = m; this.site = null; }
+      if (m.jammed || trip > 40 || this.tap.events.mods.jail) continue;
+      for (const [sx, sz, leaves] of sites) {
+        const far = Math.hypot(sx - x, sz - z);
+        if (far < 6 || far > 34) continue;
+        const w = leaves / (trip / 6 + far / 4.5 + 5 + leaves / 900);
+        if (w > top * 1.02) { top = w; this.mill = m; this.site = [sx, sz]; }
       }
     }
-    this.path = []; this.i = 0; this.goal = null; this.begun = false;
-    if (!best || top < 0.02) return;
-    const { m, t, r, ox, oz } = best;
-    this.last = { m: m.id, t };
-    // It comes round in a half circle onto the lane, from the side it is on, if there is room for that.
-    const sx = m.x + ox * r, sz = m.z + oz * r, ROUND = 2.8, turns = [1, -1].map((side) => {
-      const cx = sx - oz * side * ROUND, cz = sz + ox * side * ROUND;
-      return Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8); return [cx + oz * side * ROUND * Math.cos(a) + ox * ROUND * Math.sin(a), cz - ox * side * ROUND * Math.cos(a) + oz * ROUND * Math.sin(a)]; });
-    }).filter((arc) => arc.every(([px, pz]) => this.free_(px, pz))).sort((p, q) => this.trip[this.stand(...p[0])] - this.trip[this.stand(...q[0])]);
-    this.path = [...(turns.length ? draw(turns[0], 0) : []), ...draw([[sx, sz], [m.x + ox * 2.6, m.z + oz * 2.6]])];
+    this.mode = !this.mill ? "pick" : this.site ? "fetch" : "round"; this.begin();
+  }
+  begin() { this.spot = null; this.in = this.stuck = this.held = this.idle = 0; this.least = 1e9; }
+  /** What the owner would do now: where to be, which way to look, and what the hands do. */
+  think(me) {
+    const { tap } = this, mine = tap.carrying;
+    this.tick++;
+    if (this.mill && (this.mill.away || !tap.shredders.includes(this.mill))) this.mode = "pick";
+    if (this.mode === "fetch" && mine) { this.mode = "carry"; this.held = 0; }
+    if (this.mode === "carry" && !mine) { this.mode = this.mill.jammed || Math.hypot(this.mill.group.position.x - this.site[0], this.mill.group.position.z - this.site[1]) > 8 ? "pick" : "round"; this.begin(); }
+    if (this.mode === "fetch" && (this.mill.jammed || tap.events.mods.jail)) this.mode = "pick";
+    if (this.mode === "pick" && !mine && this.tick % 3 === 0) this.pick(me);
+    this.press = false;
+    if (!this.mill || this.mode === "pick") { this.press = !!mine; return this.stay(me); }
+    const { x, z } = this.mill.group.position, far = Math.hypot(me.x - x, me.z - z);
+    if (this.mode === "fetch") { this.press = far < NEAR; return this.go(me, x, z); }
+    if (this.mode === "carry") { this.press = Math.hypot(me.x - this.site[0], me.z - this.site[1]) < 2.6 || ++this.held > 120; return this.go(me, ...this.site); }
+    if (this.mill.jammed) return far < NEAR - 0.4 ? this.stay(me) : this.go(me, x, z); // the hand clears it as soon as it is close enough
+    const t = Math.atan2(me.z - z, me.x - x);
+    if (this.tick % 4 === 0) {
+      let left = 0; for (let i = 0; i < 24; i++) { const e = this.edge((i / 24) * 2 * Math.PI); left += e > 4 ? e * e : 0; }
+      if (left < this.least * 0.9) { this.least = left; this.idle = 0; } else this.idle++;
+      // Most of it is in, or it stopped getting less, as when something is in the way of the last ones.
+      if (left / 24 < 0.32 * REACH * REACH || this.idle > 30) { this.poor = this.idle > 30 ? { x, z, until: this.tick + 400 } : null; this.mode = "pick"; return this.stay(me); }
+    }
+    if (far > REACH + 6) return this.go(me, x, z);
+    let out = 0; for (let i = 0; i <= 3; i++) out = Math.max(out, this.edge(t + (this.dir * 1.75 * i) / Math.max(4, far)));
+    const want = out ? out + BEHIND : Math.max(5, far), off = want - far, on = (step, r) => [x + Math.cos(t + (this.dir * step) / Math.max(4, far)) * r, z + Math.sin(t + (this.dir * step) / Math.max(4, far)) * r];
+    // Far inside the ring it turns round and walks out, all the way, before it faces the shredder again.
+    if (this.spot && Math.hypot(this.spot[0] - me.x, this.spot[1] - me.z) < 1.2) this.spot = null;
+    if (!this.spot && off > 3.2) { const spot = on(3, want); if (this.free_(...spot)) { this.spot = spot; this.held = 0; } }
+    if (this.spot && ++this.held < 50) return this.go(me, ...this.spot);
+    this.spot = null;
+    const next = on(1.5, far);
+    if (!this.free_(...next) || Math.max(Math.abs(next[0]), Math.abs(next[1])) > this.half - 1.5) { if (++this.stuck > 6) { this.dir = -this.dir; this.stuck = 0; } } else this.stuck = 0;
+    const err = turnTo(me, x, z), flip = tap.events.mods.reverse ? -1 : 1, { KeyW, KeyS } = me.keys, side = Math.sign(me.toMe(...next)[1]) || 1, in_ = (this.in = Math.abs(err) > 0.9 ? 0 : off < -1.4 || (this.in > 0 && off < -0.3) ? 1 : off > 1.4 || (this.in < 0 && off > 0.3) ? -1 : 0);
+    const walk = in_ ? in_ * flip : KeyS.down ? 0 : -0.72; // neither forward nor back: one of the two keys may still have to come up
+    this.now = { x: next[0], z: next[1], nx: x, nz: z, dx: (x - me.x) / (far || 1), dz: (z - me.z) / (far || 1), off: off * 0.4, work: 1, far: 0 };
+    this.hint = [KeyW.down && !in_ ? -0.72 : walk, side * flip, -1, Math.max(-1, Math.min(1, err * 2)) * flip, Math.abs(err) < 0.6 ? 1 : -1];
+  }
+  rest_(me) { const { KeyD, KeyA } = me.keys; return KeyD.down ? -0.2 : KeyA.down ? 0.2 : 0; }
+  stay(me) { this.now = null; this.hint = [me.keys.KeyS.down ? 0 : -0.75, this.rest_(me), -1, 0, -1]; }
+  /** Walks somewhere, around whatever is in the way, facing where it goes. */
+  go(me, x, z) {
+    this.head(x, z);
+    const [wx, wz, straight] = this.way(me.x, me.z), err = turnTo(me, wx, wz), flip = this.tap.events.mods.reverse ? -1 : 1, d = Math.hypot(wx - me.x, wz - me.z) || 1, turning = Math.abs(err) >= 1;
+    this.now = { x: wx, z: wz, nx: x, nz: z, dx: (wx - me.x) / d, dz: (wz - me.z) / d, off: 0, work: 0, far: d + (straight ? 0 : this.away[this.stand(wx, wz)]) };
+    this.hint = [turning ? (flip > 0 ? -0.75 : 0) : flip, this.rest_(me), Math.abs(err) < 0.4 ? 1 : -1, Math.max(-1, Math.min(1, err * 1.6 + me.speed.turn * 0.1)) * flip, -1];
+  }
+  follow() { return this.now; }
+  sense(out, i, me) { this.think(me); return super.sense(out, i, me, this.hint); }
+  mark() { return { goal: this.goal, far: this.now?.far ?? 0, mode: this.mode, mill: this.mill }; }
+  since(was, me) {
+    const m = this.mill?.group.position, t = this.now;
+    if (!t || !m) return { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
+    const d = Math.hypot(me.x - m.x, me.z - m.z) || 1, facing = (-Math.sin(me.yaw) * (m.x - me.x) - Math.cos(me.yaw) * (m.z - me.z)) / d;
+    if (t.work) return { line: Math.max(0, Math.min(0.5, (this.dir * ((m.z - me.z) * me.speed.x - (m.x - me.x) * me.speed.z)) / d * 0.1)), closer: 0, off: t.off, work: 1, facing };
+    const goal = this.goal, now = goal ? Math.hypot(goal[0] - me.x, goal[1] - me.z) : 0, open = this.open(me.x, me.z, ...(goal ?? [me.x, me.z])), far = open ? now : Math.max(now, this.away[this.stand(me.x, me.z)]);
+    return { line: 0, closer: was.goal === goal && was.far > 0 ? Math.max(-0.8, Math.min(0.8, was.far - far)) : 0, off: 0, work: 0, facing: 1 };
   }
 }
 

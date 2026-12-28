@@ -154,7 +154,7 @@ impl HubApp {
                 ui.add(egui::ProgressBar::new((played / ENOUGH).min(1.0)).desired_height(8.0).fill(theme::ACCENT));
                 ui.label(if played >= ENOUGH { format!("{played:.1} minutes recorded. That is enough. More still helps.") } else { format!("{played:.1} of {ENOUGH:.0} minutes recorded.") });
                 let next = if played - learned >= games::NEW_PLAY {
-                    "Its next round of training copies how you play."
+                    "Its next round of training learns from how you play."
                 } else if learned > 0.0 {
                     "Your player has learned from this."
                 } else {

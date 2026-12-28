@@ -773,7 +773,7 @@ fn the_owner_can_play_and_sees_how_much_is_recorded() {
     click(&mut h, "You play");
     assert!(h.query_by_label("4.0 of 10 minutes recorded.").is_some());
     assert!(h.query_by_label("0.0 of 10 minutes recorded.").is_some());
-    assert!(h.query_by_label("Its next round of training copies how you play.").is_some());
+    assert!(h.query_by_label("Its next round of training learns from how you play.").is_some());
     assert!(h.query_by_label("It starts to learn from you after 3 minutes.").is_some());
     assert!(h.query_by_label("Play Strimmer").is_some() && h.query_by_label("Play Leaf Blower").is_some() && h.query_by_label("Play Dropper").is_none());
     shot(&mut h, "you-play");

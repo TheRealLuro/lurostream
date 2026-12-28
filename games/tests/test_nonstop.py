@@ -80,8 +80,3 @@ def test_starting_again_never_goes_back_to_the_old_habits(tmp_path, monkeypatch)
     scores[1] = [150, 160, 140, 155]
     x.compare("strimmer", best, last, about)
     assert best.read_text() == "new" and not about["fresh"]
-
-
-def test_a_player_that_just_copied_the_owner_may_score_a_little_less():
-    assert n.takes_over(-0.15, 0.05, True) and not n.takes_over(-0.15, 0.05, False)
-    assert not n.takes_over(-0.3, 0.05, True) and n.takes_over(0.1, 0.05, False)

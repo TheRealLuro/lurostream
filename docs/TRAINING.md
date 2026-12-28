@@ -109,7 +109,7 @@ player to do worse in the real game, and measure how much. Do not use this with 
 | `--resume` | | Goes on from a saved player. Its `SENSES` have to be the same |
 | `--score` | your `SCORE` | |
 | `--mine` | | A folder with games a person played, to learn from: see `games/README.md` |
-| `--copy` | off | Begins by copying those games. Takes up to a minute |
+| `--lessons` | a tenth of `--minutes` for a new player, 0 for one that goes on | Minutes of learning from the game's own driver (`drive_` senses) before it practises. For games without one it does nothing |
 | `--like-me` | 0.1 | How much playing like that person still counts afterwards |
 
 It prints a line now and then. `reward` should rise, your score should rise with it, and `loose` should slowly fall.

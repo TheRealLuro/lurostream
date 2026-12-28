@@ -83,7 +83,7 @@ export class Walk {
     const earned = this.points.after(this, before), hand = me.mouse, still = Math.hypot(me.speed.x, me.speed.z) < 0.5 ? 1 : 0;
     const { line, closer, off, work, facing } = road ? road.since(was, me) : { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
     this.clock += DECISION;
-    const behind = Math.max(0, Math.sin(me.yaw) * me.speed.x + Math.cos(me.yaw) * me.speed.z), lost = earned.reward < 0.1 * good && line + closer < 0.05 ? 1 : 0, busy = work && me.keys.Space.down ? 1 : 0;
+    const behind = road?.backing ? 0 : Math.max(0, Math.sin(me.yaw) * me.speed.x + Math.cos(me.yaw) * me.speed.z), lost = earned.reward < 0.1 * good && line + closer < 0.05 ? 1 : 0, busy = work && me.keys.Space.down ? 1 : 0;
     const fuss = COST.back * Math.min(1, behind / 3) + COST.lost * lost + COST.turning * (hand.at[0] - asked) ** 2 + COST.jerk * Math.min(1, (hand.speed[0] / 3) ** 2) + COST.key * (me.fuss.keys - keys) + COST.swing * (me.fuss.swings - swings)
       + COST.off * Math.min(1, (off / 0.8) ** 2) + COST.away * (busy && facing < 0.7 ? 1 : 0);
     const reward = earned.reward + (LINE * line + CLOSER * closer - fuss) * good;

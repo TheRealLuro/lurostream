@@ -92,10 +92,15 @@ strimmer from side to side cuts more grass a minute than a clean line, so the le
 
 Nothing is written while the game is paused. The files stay in that folder on this PC and out of git.
 
-`nonstop.py` uses them by itself. After 3 new minutes the next round starts by copying them (`mine.py`, `train.py --mine --copy`), goes on
-practising from there, and playing like you keeps counting a little. Ten to fifteen minutes a game is a good amount. The log says how much
-of your play it could explain, tested on moments it had not seen. If you play with other senses than before, old recordings still work:
-what they do not have counts as 0.
+They are used in two ways:
+
+- **What you do** became the plan the players follow (`play/route.mjs`): long rows side by side in Strimmer, and in Leaf Blower circles
+  around a shredder that is then carried to the next patch. A new player gets this plan as lessons first (`train.py --lessons`).
+- **How your hands do it** is mixed into every round of practice (`mine.py`, `train.py --mine --like-me`), and more so while it is new.
+
+Copying recordings move by move and going on from there was tried first and played far worse: half an hour of play does not show the way
+out of every mess. Recordings from before the plan still work. `mine.py` sees from what you did next whether you were going round a
+shredder, fetching or carrying one, or mowing a row, and leaves out the rest.
 
 ## The picture for viewers, and talking over it
 

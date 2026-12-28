@@ -15,14 +15,14 @@ function distances(w) {
   maps.set(key, (w.far = new Float32Array(tap.SIDE * tap.SIDE)));
   for (let j = 0, i = 0; j < tap.SIDE; j++) for (let k = 0; k < tap.SIDE; k++, i++) {
     const x = (k + 0.5) * tap.CELL - tap.HALF, z = (j + 0.5) * tap.CELL - tap.HALF;
-    let best = 30;
+    let best = 8;
     for (const [sx, sz] of on) best = Math.min(best, Math.hypot(x - sx, z - sz));
-    w.far[i] = best + 3;
+    w.far[i] = 6 + 0.75 * best; // most of it is for the shredding itself
   }
   return w.far;
 }
 /**
- * Counts what the player's own blower does: leaves times the metres they came closer to a shredder. What viewers dump, what the
+ * Counts what the player's own blower does: the leaves it shreds, and on the last 8 metres how much closer they came to a shredder. What viewers dump, what the
  * wind moves and what other machines clear is not the player's doing, so it does not count either way.
  */
 function credit(w) {
@@ -39,7 +39,7 @@ function credit(w) {
 const points = {
   before(w) { distances(w); return { moved: w.moved, removed: w.tap.field.removed }; },
   after(w, was) {
-    const reward = Math.max(-1.5, Math.min(1.5, (w.moved - was.moved) / 2500));
+    const reward = Math.max(-1.5, Math.min(1.5, (w.moved - was.moved) / 1500));
     return { count: Math.max(0, w.tap.field.removed - was.removed), own: reward * 100, reward };
   },
 };

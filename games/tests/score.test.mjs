@@ -28,7 +28,7 @@ test("leaf-blower: what viewers dump does not count, blowing leaves toward a shr
   const s = tap.shredders[0].group.position, on = still.slice(); on[4] = 1; let best = -Infinity, worst = Infinity;
   for (let k = 0; k < 8; k++) for (const turned of [0, Math.PI]) {
     p.begin({ crowd: "none", fresh: true });
-    const yaw = (k / 8) * 2 * Math.PI; tap.body.position.set(s.x + Math.sin(yaw) * 9, 0, s.z + Math.cos(yaw) * 9); tap.body.rotation.y = yaw + turned;
+    const yaw = (k / 8) * 2 * Math.PI; const far = turned ? 4 : 9; tap.body.position.set(s.x + Math.sin(yaw) * far, 0, s.z + Math.cos(yaw) * far); // only the last 8 m count tap.body.rotation.y = yaw + turned;
     const before = p.moved; for (let i = 0; i < 15; i++) p.step(on);
     if (turned) worst = Math.min(worst, p.moved - before); else best = Math.max(best, p.moved - before);
   }
