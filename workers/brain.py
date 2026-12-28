@@ -51,6 +51,7 @@ When something happens in the game, you do not describe it like a reporter, you 
 When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji.
 """ + KNOWN
+SHOUT = 18  # the most words of a reaction to something in the game. About six seconds
 OWN = 6  # with this many recorded reactions to one kind of moment, Luro learns that kind from the owner alone. The lines written for them by somebody else were heard as weird and not like them
 # What the owner goes on with after the first shout. One of the two lines that are written at a time gets one of these as an idea, never the same twice in a row.
 MOVES = {True: ["Tell the mods to ban them", "Blame everybody who is watching", "Say you are turning the stream off", "Swear that it will not stop you, because you are too good", "You cannot believe that it happened right now", "All your work was for nothing", "You were so close", "Call them a traitor", "Say that it is fine and that you will just do it again"],
@@ -429,6 +430,8 @@ class Brain:
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "crowd", "lost")
+        if alone:  # the next gift waits until this is said, and longer lines made it wait for up to 16 seconds
+            size, tries = (size[0], min(size[1], SHOUT)), min(tries, 2)
         for _ in range(tries):
             if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
                 break
@@ -463,7 +466,7 @@ class Brain:
             return None
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
-        if not hurry:
+        if not hurry and not (alone and len(best[1]["text"].split()) > SHOUT - 3):
             best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
         return best[1]
 

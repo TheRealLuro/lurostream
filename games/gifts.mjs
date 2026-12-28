@@ -40,7 +40,7 @@ export function eventFor(game, coins, changes = {}, random = Math.random, gift =
   return [...owners(price, row, mine)].find(([, g]) => g.toLowerCase() === name)?.[0] ?? row[Math.floor(random() * row.length)];
 }
 /** The list for the streamer: which gift does what in a game, with what each event does. */
-export const giftList = (game, changes = {}, mine = {}) => rowsOf(game, changes).flatMap(([coins, events]) => { const by = owners(coins, events, mine); return events.map((event) => ({ coins, gift: by.get(event) ?? null, event, kind: PRICES.events[game][event].kind })); });
+export const giftList = (game, changes = {}, mine = {}) => rowsOf(game, changes).flatMap(([coins, events]) => { const by = owners(coins, events, mine); return events.map((event) => ({ coins: Object.values(mine).includes(event) ? coinsOf({ giftName: by.get(event) }) : coins, gift: by.get(event) ?? null, event, kind: PRICES.events[game][event].kind })); });
 /** Remembers what was delivered, because the app sends again when it gets no answer in time. */
 export class Once {
   seen = new Set();

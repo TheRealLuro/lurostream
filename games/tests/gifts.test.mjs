@@ -66,6 +66,8 @@ test("the streamer's own choice of a gift comes first, and the other gifts share
   for (let i = 0; i < 20; i++) { assert.equal(eventFor("leaf-blower", 30, {}, Math.random, "doughnut", mine), "Spin Screen"); assert.equal(eventFor("leaf-blower", 30, {}, Math.random, "Satellite", mine), "Jam Shredders"); assert.equal(eventFor("strimmer", 30, {}, Math.random, "Doughnut", mine), "Spin Screen"); }
   const list = giftList("leaf-blower", {}, mine).filter((x) => x.coins === 30), gifts = list.map((x) => x.gift).filter(Boolean);
   assert.equal(list.find((x) => x.event === "Spin Screen").gift, "Doughnut"); assert.equal(new Set(gifts).size, gifts.length); assert.ok(list.find((x) => x.event === "Leaf Vacuum").gift);
+  const drop = { Overreact: "Speed Up", "Chirpy Kisses": "Restart Level", "Cosmic DJ": "Reset Timer" }; // the event may usually cost something else
+  for (const [g, e] of Object.entries(drop)) { assert.equal(eventFor("dropper", coinsOf({ giftName: g }), {}, Math.random, g, drop), e); const x = giftList("dropper", {}, drop).find((y) => y.event === e); assert.deepEqual([x.gift, x.coins], [g, coinsOf({ giftName: g })]); }
   assert.notEqual(eventFor("leaf-blower", 30, { "Spin Screen": 0 }, () => 0, "Doughnut", mine), "Spin Screen"); // switched off stays off
   assert.equal(eventFor("leaf-blower", 1, {}, Math.random, "Rose", mine), "Remove Leaves");
 });

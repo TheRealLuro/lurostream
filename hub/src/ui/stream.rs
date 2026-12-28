@@ -23,12 +23,15 @@ pub struct StreamState {
     said: Vec<Said>,
     comment: String,
     trouble: String,
+    music: Option<crate::music::Music>,
+    /// What can be picked for music. None until somebody looked.
+    apps: Option<Vec<crate::music::App>>,
 }
 
 impl Default for StreamState {
     fn default() -> Self {
         // A typical live. Without any viewers there would be little to talk about.
-        Self { talk: None, game: 0, real: false, tiktok: None, looked: None, crowd: 1, picture: Picture { tall: true, buttons: false, elsewhere: false }, mic: false, no_comments: false, said: Vec::new(), comment: String::new(), trouble: String::new() }
+        Self { talk: None, game: 0, real: false, tiktok: None, looked: None, crowd: 1, picture: Picture { tall: true, buttons: false, elsewhere: false }, mic: false, no_comments: false, said: Vec::new(), comment: String::new(), trouble: String::new(), music: None, apps: None }
     }
 }
 
@@ -144,6 +147,11 @@ impl HubApp {
                 ui.label(RichText::new(&self.stream.trouble).color(theme::WARN));
             }
         });
+        ui.add_space(8.0);
+        theme::card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            self.music_section(ui);
+        });
         if quick {
             self.stream.picture = Picture { tall: true, buttons: false, elsewhere: true };
             self.stream.mic = false; // one link carries everything
@@ -182,7 +190,7 @@ impl HubApp {
             copy(ui, "TikTok LIVE Studio", TIKTOK_LINK);
         });
         ui.label(format!("3. Turn on Custom resolution: {size}. Then pull its edges until it covers the whole picture."));
-        ui.label("4. Mute the microphone there, or viewers hear your room too.");
+        ui.label("4. Mute the microphone there, or viewers hear your room too. For music, pick CABLE Output as the microphone instead.");
         ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
         ui.label(theme::small("Picture empty? LIVE Studio was open before the stream. Remove the link there and add it again."));
         ui.horizontal_wrapped(|ui| {
@@ -202,6 +210,84 @@ impl HubApp {
             }
             ui.label(theme::small(format!("Size: {size}")));
         });
+    }
+
+    /// Music from one program, like Spotify, on the cable's microphone. The owner sets how loud it is.
+    fn music_section(&mut self, ui: &mut Ui) {
+        ui.label(theme::bold("Music"));
+        if !self.has_cable() {
+            ui.label("Music needs the free VB-CABLE. You can set it up on the left, under Microphone for OBS.");
+            return;
+        }
+        ui.label(theme::muted("Pick the program that plays your music. Only that program goes to the stream, and you still hear it yourself."));
+        if self.stream.apps.is_none() {
+            let found = crate::music::apps();
+            self.stream.apps = Some(self.check(found).unwrap_or_default());
+        }
+        let (mut save, mut again) = (false, false);
+        ui.horizontal_wrapped(|ui| {
+            let name = if self.settings.music.is_empty() { "Pick a program" } else { &self.settings.music };
+            egui::ComboBox::from_id_salt("music").width(200.0).selected_text(name.to_owned()).show_ui(ui, |ui| {
+                for a in self.stream.apps.iter().flatten() {
+                    let shown = if a.playing { format!("{} (playing)", a.name) } else { a.name.clone() };
+                    save |= ui.selectable_value(&mut self.settings.music, a.name.clone(), shown).changed();
+                }
+            });
+            again = ui.button("Look again").on_hover_text("Open your music and press play first. Then it is in the list.").clicked();
+            let label = ui.label("Volume");
+            let mut percent = self.settings.music_volume * 100.0;
+            let slider = ui.add(egui::Slider::new(&mut percent, 0.0..=100.0).suffix("%").fixed_decimals(0)).labelled_by(label.id);
+            if slider.changed() {
+                self.settings.music_volume = percent / 100.0;
+                if let Some(m) = &self.stream.music {
+                    m.set_volume(self.settings.music_volume);
+                }
+            }
+            save |= slider.drag_stopped() || slider.lost_focus();
+        });
+        if again {
+            self.stream.apps = None;
+        }
+        if save {
+            self.save_settings();
+            if self.stream.music.is_some() {
+                self.play_music(); // another program was picked while it plays
+            }
+        }
+        match self.stream.music.as_ref().map(|m| (m.why(), m.level())) {
+            None => {
+                if ui.add_enabled(!self.settings.music.is_empty(), egui::Button::new("Send music to the stream").min_size(vec2(190.0, 34.0))).on_disabled_hover_text("Pick a program first.").clicked() {
+                    self.play_music();
+                }
+            }
+            Some((why, level)) => {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(egui::Button::new("Stop the music").min_size(vec2(0.0, 34.0))).clicked() {
+                        self.stream.music = None;
+                    }
+                    if why.is_empty() {
+                        ui.add(egui::ProgressBar::new(level.clamp(0.0, 1.0).sqrt()).desired_width(160.0).fill(theme::ACCENT));
+                        ui.label(if level > 0.0005 { "Going to the stream" } else { "Connected, but it is silent. Press play there" });
+                    } else {
+                        ui.spinner();
+                        ui.label(RichText::new(why).color(theme::WARN));
+                    }
+                });
+                ui.ctx().request_repaint_after(Duration::from_millis(80));
+            }
+        }
+        ui.label("In TikTok LIVE Studio, pick CABLE Output as the microphone, unmute it, and turn its noise reduction off, or it eats the music.");
+        ui.label(theme::small("Music in a browser tab works too, but then everything that browser plays is heard. TikTok can mute or end a live for music you have no rights to."));
+    }
+
+    fn play_music(&mut self) {
+        self.stream.music = None; // the old one lets go of the cable first
+        let cable = crate::audio::speakers();
+        let cable = self.check(cable).and_then(|all| all.into_iter().find(crate::audio::Speaker::is_cable));
+        match cable {
+            Some(to) => self.stream.music = Some(crate::music::Music::start(&self.settings.music, &to, self.settings.music_volume)),
+            None => self.say("VB-CABLE is not connected."),
+        }
     }
 
     pub(super) fn start_stream(&mut self) {
