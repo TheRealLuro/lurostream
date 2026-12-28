@@ -4,7 +4,8 @@ const GAME = 2.2, UNDER = 1; // how loud the game is, and how loud under the voi
 
 /** Plays the voice as it comes in: 16 bit, 24000 a second. A little is kept in hand, so a hiccup of the PC is not heard. */
 async function speech(page, ctx) {
-  const RATE = 24000, HAND = 0.14, up = new GainNode(ctx, { gain: 2.1 }), even = new DynamicsCompressorNode(ctx, { threshold: -20, ratio: 3, attack: 0.004, release: 0.16, knee: 8 });
+  const RATE = 24000, up = new GainNode(ctx, { gain: 2.1 }), even = new DynamicsCompressorNode(ctx, { threshold: -20, ratio: 3, attack: 0.004, release: 0.16, knee: 8 });
+  let hand = 0.25; // seconds in hand. Every hiccup makes it longer, because a gap inside a word sounds like mumbling
   up.connect(even); page.sound.straight(even, ctx);
   for (;; await new Promise((r) => setTimeout(r, 700))) try {
     const from = (await fetch("/_voice")).body.getReader(); let odd = new Uint8Array(0), next = 0;
@@ -12,7 +13,7 @@ async function speech(page, ctx) {
       const { value, done } = await from.read(); if (done) break;
       const raw = new Uint8Array(odd.length + value.length); raw.set(odd); raw.set(value, odd.length); const n = raw.length >> 1; odd = raw.slice(n * 2); if (!n) continue;
       const whole = new Int16Array(raw.buffer, 0, n), part = new Float32Array(n); let loud = 0; for (let i = 0; i < n; i++) { part[i] = whole[i] / 32768; loud = Math.max(loud, Math.abs(part[i])); }
-      if (next < ctx.currentTime + 0.01) next = ctx.currentTime + HAND; else if (next > ctx.currentTime + 0.45 && loud < 0.012) continue; // catch up, but only where nobody talks
+      if (next < ctx.currentTime + 0.01) { if (next) hand = Math.min(0.9, hand * 1.5); next = ctx.currentTime + hand; } else if (next > ctx.currentTime + hand + 0.3 && loud < 0.012) continue; // catch up, but only where nobody talks
       const b = new AudioBuffer({ length: n, sampleRate: RATE }); b.copyToChannel(part, 0); const s = new AudioBufferSourceNode(ctx, { buffer: b }); s.connect(up); s.start(next); next += n / RATE;
     }
   } catch { /* the talker is not there yet */ }

@@ -8,10 +8,11 @@ import pytest
 import talker
 from brain import fresh
 from limits import allowed, asks_if_real
+import situations
 from memory import Memory
 from situations import WEIGHT, called, moment
 from style import Style, habits, repeats
-from talker import RATE, Director, Mixer, Talker
+from talker import RATE, Director, Line, Mixer, Talker
 
 GOAL = {"done": 5, "all": 10, "left": 30}
 
@@ -28,9 +29,42 @@ def director():
 
 def test_gifts_that_come_together_get_one_reaction():
     d = director()
-    d.hear(gift(1), 0), d.hear(gift(2, "jayden_07", "Blur", coins=1), 0.1), d.hear(gift(3, "mia.plays", "Push", times=2), 0.2)
+    d.hear(gift(1), 0), d.hear(gift(2, "jayden_07", "Blur", coins=1), 0.1)
     t = d.choose(0.3, calm=False)
-    assert [m["id"] for m in t["moments"]] == [1, 3, 2] and "Mia" in t["message"] and "Jayden" in t["message"] and not d.waiting
+    assert [m["id"] for m in t["moments"]] == [1, 2] and "Mia" in t["message"] and "Jayden" in t["message"] and t["form"] == "hurt" and not d.waiting
+
+
+def test_a_crowd_of_events_gets_one_huge_reaction():
+    d = director()
+    for k in range(7):
+        d.hear(gift(k, ["mia", "jayden", "zuzu", "bento", "toast", "nolan", "ren"][k], ["Push", "Blur", "Speed Up"][k % 3], "help" if k == 6 else "hinder"), 0)
+    t = d.choose(0.3, calm=False)
+    assert len(t["moments"]) == 7 and not d.waiting and "7 events" in t["message"] and "more" in t["message"] and t["form"] == "crowd"
+    assert t["loud"] == max(situations.LOUD.values()) > 1.2 > 1 > situations.LOUD["chat"] and set(t["moods"]) <= {"shocked", "annoyed", "laughing"}
+
+
+def test_every_comment_gets_an_answer_even_between_gifts():
+    d = director()
+    say = lambda k: {"what": "chat", "user": f"fan{k}", "text": f"question {k}", "at": 0, "weight": WEIGHT["chat"][0], "id": None}
+    d.waiting = [say(0), say(1), say(2)]
+    t = d.choose(1, calm=False)
+    assert len(t["moments"]) == 3 and t["every"] and all(f"question {k}" in t["message"] for k in range(3)) and not d.waiting
+    # Small gifts without end: a comment gets its turn all the same.
+    d.waiting, told = [say(9)], []
+    for k in range(40):
+        d.hear(gift(k, coins=1), k * 2)
+        told.append(d.choose(k * 2, calm=False)["moments"][0]["what"])
+    assert told[0] == "gift" and "chat" in told
+
+
+def test_lines_are_built_in_different_ways():
+    d = director()
+    for family, ways in situations.FORMS.items():
+        got = [d.form(family)[0] for _ in range(40)]
+        assert set(got) == {w[0] for w in ways} and (len(ways) < 4 or all(got[i] not in got[max(0, i - 2):i] for i in range(40))), family
+        assert all(least < most for _, least, most in ways)
+    before = ["My favorite subject is definitely math. Because, well, math is just cool.", "My comfort show is probably The Office. Because, well, it is familiar."]
+    assert Style.alike("My favorite food is definitely pizza. Because, well, it is pizza.", before) > 3 > 0.5 > Style.alike("Pizza. Next question.", before)
 
 
 def test_what_matters_most_comes_first_and_old_news_is_dropped():
@@ -87,7 +121,8 @@ def test_the_owners_slang_and_nobody_elses():
     assert repeats(["bro", "bro", "no"]) and repeats("take it back take it back".split()) and not repeats("bro no bro".split())
     assert habits(["Bro, bro! Are we serious?", "Nice."])["asks"] == 0.5
     b = Style([{"said": "Bro, bro! No way. Are we serious? Who did that? Come on, come on!", "kind": "bad moment"}] * 4)
-    assert b.far("Yo, yo, yo! Who sent that to me? Mia, are we serious? I am still here.") < 1 < b.far("That is really crazy because I was about to finish the whole level right there.")
+    size = (7, 24)
+    assert b.far("Yo, yo, yo! Who sent that to me? Mia, are we serious? I am still here.", size) < 1 < b.far("That is really crazy because I was about to finish the whole level right there.", size)
     assert b.size(busy=True)[2] < b.size()[2] and "twice" in b.size()[0]
     assert b.chopped("Yep, yep, bro, man, yo, chat, gonna be really good.") and b.chopped("Goat. Goat. Me me. I did it, guys.")
     assert not b.chopped("Bro, are we serious right now? How do we run out of time right there? This is stupid, bro.")
@@ -169,8 +204,8 @@ class World:
             self.t.step(self.now)
             self.loud.append(np.abs(self.mix.pull(RATE // 100)).max() > 0.05)
 
-    def gaps(self, least=0.17):
-        on, out, n = "".join("1" if v else "0" for v in self.loud).strip("0"), [], 0
+    def gaps(self, least=0.17, since=0.0):
+        on, out, n = "".join("1" if v else "0" for v in self.loud[int(since * 100):]).strip("0"), [], 0
         for c in on:
             if c == "1":
                 out += [n / 100] if n else []
@@ -185,6 +220,20 @@ def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
     w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(20)])
     gaps = w.gaps()
     assert len(gaps) >= 8 and max(gaps) < 0.65 and min(gaps) > 0.1, gaps
+
+
+def test_an_event_is_louder_than_a_comment_however_softly_the_voice_said_it():
+    out = {"text": "a b c", "mood": "hype", "speed": "fast"}
+    t = np.arange(RATE) / RATE
+    def spoken(form, soft):
+        line = Line({"moments": []}, out, situations.LOUD[form])
+        line.pieces.put((soft * np.sin(2 * np.pi * 200 * t)).astype(np.float32))
+        line.take(), line.level()
+        line.pieces.put((soft * np.sin(2 * np.pi * 200 * t)).astype(np.float32))
+        line.take()
+        assert np.abs(line.sound[:RATE]).max() == pytest.approx(np.abs(line.sound[RATE:]).max(), rel=0.01)  # no jump inside the line
+        return np.abs(line.sound).max()
+    assert spoken("hurt", 0.05) > 1.25 * spoken("chat", 0.2)
 
 
 def test_the_event_and_the_voice_come_together(monkeypatch):
@@ -203,7 +252,7 @@ def test_a_lost_streak_is_shouted_at_once_and_explained_right_after(monkeypatch,
     after = [(round(t - at, 2), m["said"]["about"]) for t, m in w.said if t >= at]
     assert after[0][1] in ("a shout", "streak over") and after[0][0] < 1.6, after
     told = next(t for t, about in after if about == "streak over")
-    assert told < 3.4 and max(w.gaps(), default=0) < 4.5, (after, w.gaps())
+    assert told < 3.4 and max(w.gaps(since=at)[:2], default=0) < 1.6, (after, w.gaps(since=at))
 
 
 def test_there_is_a_shout_ready_even_on_a_busy_stream(monkeypatch):
@@ -212,8 +261,9 @@ def test_there_is_a_shout_ready_even_on_a_busy_stream(monkeypatch):
     assert w.t.spare and w.t.spare.whole
 
 
-def test_quiet_streams_are_kept_alive(monkeypatch):
+def test_it_can_be_silent_and_comes_back_by_itself(monkeypatch):
     w = World(monkeypatch)
-    w.run(60, [(0.1, gift(1, coins=1))])
-    gaps = w.gaps()
-    assert sum(w.loud) / len(w.loud) > 0.5 and max(gaps) < 4.5, gaps
+    w.run(150, [(0.1, gift(1, coins=1))])
+    gaps = w.gaps(least=0.7)
+    assert len(gaps) >= 5 and 3 < sum(gaps) / len(gaps) < 13 and max(gaps) < 15, gaps
+    assert 0.15 < sum(w.loud) / len(w.loud) < 0.6

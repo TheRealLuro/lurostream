@@ -78,3 +78,19 @@ test("the talker hears the game, and the game hears the talker", async () => {
     await page.close();
   } finally { server.close(); server.closeAllConnections(); }
 });
+
+test("a talker that was there before the page still hears the gifts", async () => {
+  const { open } = await import("../lib/film.mjs"), heard = []; let feed;
+  const film = await open("strimmer", "crowd=none&stream=tall&seed=3", { width: 540, height: 960, before: async (base) => {
+    feed = (await fetch(`${base}/_moments`)).body.getReader();
+    (async () => { const d = new TextDecoder(); for (;;) { const { value, done } = await feed.read(); if (done) return; heard.push(d.decode(value)); } })().catch(() => {});
+    film0.base = base;
+  } });
+  try {
+    await fetch(`${film0.base}/gift?giftName=Fog%20Bank&username=mia.plays`);
+    for (let i = 0; i < 100 && !heard.join("").includes('"what":"gift"'); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.match(heard.join(""), /"what":"gift"[^\n]*"user":"mia\.plays"[^\n]*"event":"Fog Bank"/);
+    assert.deepEqual(film.problems, []);
+  } finally { await feed.cancel().catch(() => {}); await film.close(); }
+});
+const film0 = {};

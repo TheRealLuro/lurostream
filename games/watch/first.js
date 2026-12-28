@@ -35,6 +35,7 @@
   page.live = (e) => { for (const f of hear) f(e); };
   if (!steady) new EventSource("/_live").onmessage = (m) => {
     const g = JSON.parse(m.data);
+    if (g.type === "talk" && !page.arrive) return void (page.early = g); // the talker was there before the game was loaded
     if (g.type !== "hello") return (page.arrive ?? page.live)(g);
     // Another game was started at the same address. A stream program keeps its page open, so the page changes by itself.
     if (page.boot && page.boot !== g.boot && ask.has("stream")) location.replace("/stream");

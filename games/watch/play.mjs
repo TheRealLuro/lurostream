@@ -55,6 +55,7 @@ const streak = over ? nothing : levels ? badge(levels, `our-best-streak-${game}`
 if (levels) { const send = page.live; page.live = (g) => { levels.note(g); if (mine) gifts.push({ event: g.giftName, by: g.username }); send(g); }; }
 page.levels = levels;
 const link = (page.link = talk(page, game, me, levels, (m) => { over?.happened(m); app?.gift(m); }, (c) => over?.voice(c.seconds), over?.moment));
+if (page.early) page.arrive(page.early); // the talker was there before the game was loaded
 page.before = (t) => {
   // The owner is reading the menu or has paused: the clock, the viewers and the notebook wait too.
   if (mine && !(page.tap.playing && document.pointerLockElement)) { last = t; return; }

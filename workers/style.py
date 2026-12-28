@@ -75,9 +75,18 @@ class Style:
         scraps = sum(len(p) < 3 for p in parts) / max(1, len(parts))
         return (3 if len(ws) > 6 and filler > 0.4 else 0) + (2 if len(parts) > 2 and scraps > 0.5 else 0)
 
-    def far(self, text, short=False, busy=False):
-        """How far the shape of a line is from the owner's: too short, too long, too stiff or too chopped."""
-        _, least, most = self.size(short, busy)
+    @staticmethod
+    def alike(text, before):
+        """How much a line is put together like the last ones: the same way in, or the same pairs of words, like "because, well"."""
+        ws = words(text)
+        pairs = lambda some: set(zip(some, some[1:]))
+        old = [words(b) for b in before[-6:]]
+        same = len(pairs(ws) & set().union(*map(pairs, old))) if old else 0
+        return max(0, same - 1) * 0.7 + (2 if ws and any(b and b[0] == ws[0] for b in old[-3:]) else 0)
+
+    def far(self, text, size, short=False):
+        """How far the shape of a line is from what it should be: too short, too long, too stiff or too chopped."""
+        least, most = size
         now, out = habits([text]), 0
         out += max(0, least - now["words"]) / 2 + max(0, now["words"] - most)
         if not short and self.habits["words"]:

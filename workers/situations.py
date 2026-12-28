@@ -10,7 +10,26 @@ HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "la
 WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["chill", "laughing", "sarcastic", "hype"]
 # How much each moment matters, and for how many seconds it is still worth a word.
 WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash": (55, 6), "close": (45, 5), "gift": (40, 20), "survived": (30, 6),
-          "chat": (25, 40), "level": (20, 5), "quiet": (0, 8)}
+          "chat": (25, 100), "level": (20, 5), "quiet": (0, 8)}
+
+# How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
+# answers that are all built alike are what gives a robot away.
+FORMS = {
+    "hurt": [("Shout what it does to you this second, then go after them by name.", 7, 24), ("Beg them to take it back, then threaten them as a joke.", 8, 24), ("Act like it does nothing to you while you are clearly losing it.", 7, 24),
+             ("Accuse them of planning this all day.", 7, 22), ("Talk to yourself to stay calm, and fail.", 7, 22), ("Ask the rest of chat if they just saw that, and get them on your side.", 7, 24),
+             ("One outraged question, then a short threat.", 5, 16), ("Swear that you will remember this, and what happens to them once it is over.", 8, 26)],
+    "help": [("Scream for joy, their name first.", 4, 15), ("Call them the best person in this chat, and say why.", 7, 24), ("Rub it in to everybody who tried to stop you.", 7, 24), ("Thank them like they just saved your life.", 7, 24),
+             ("Say what you can do now that you could not do a second ago.", 7, 22), ("Promise them something silly for it.", 7, 24)],
+    "lost": [("Pure disbelief first, then who did it.", 6, 24), ("Blame everything except yourself.", 8, 28), ("Go quiet for a moment, say how good that run was, then swear revenge.", 9, 30), ("Threaten to turn the stream off, and do not mean it.", 7, 26)],
+    "crowd": [("Total chaos. Yell how much is happening at once, then laugh about how unfair it is.", 10, 32), ("Ask all of them at once what you ever did to them.", 9, 28), ("Rattle off everything that is happening in one breath, and give up at the end.", 12, 34),
+              ("Declare war on the whole chat.", 8, 28), ("Beg everybody to stop for five seconds.", 8, 26)],
+    "won": [("Brag about it, as loud as you can.", 5, 20), ("Act bored, because it was so easy.", 5, 20), ("Ask chat if that is really all they have.", 6, 22), ("Dare the next person to try.", 6, 22), ("Laugh at whoever thought this would stop you.", 6, 22), ("Talk about yourself like a sports commentator.", 8, 26)],
+    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 7, 26), ("Turn it around on them.", 4, 18), ("Tell the tiny story behind your answer.", 16, 42), ("Think out loud and change your mind halfway.", 10, 32),
+             ("Make fun of them for asking, then answer anyway.", 7, 26), ("Brag about it like it is a world record.", 7, 24), ("Answer it, then drag it into the game you are playing.", 9, 30), ("Answer it straight, like to a friend.", 6, 28)],
+    "chats": [("Quick fire. A few words for each of them, with their names.", 8, 34), ("Answer each of them, and play them off against each other.", 12, 38)],
+    "quiet": [("Two or three sentences, easy and relaxed.", 8, 34), ("One sentence, half to yourself.", 4, 16), ("Start in the middle of a thought.", 8, 30)],
+}
+LOUD = {"lost": 1.35, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
 TAILS = {"plays", "gaming", "games", "live", "ttv", "official", "wav", "real", "the"}
@@ -34,41 +53,61 @@ def score(m):
 
 
 def gifts(ms):
-    """One reaction to everything that arrives at once."""
+    """One reaction to what arrives at once. From three on it is a crowd, and a crowd is one big mess, not a list."""
+    if len(ms) > 2:
+        return crowd(ms)
     told = []
     for m in ms[:4]:
         again = f", for the {['', '', 'second', 'third', 'fourth', 'fifth'][m['times']] if m['times'] < 6 else 'hundredth'} time" if m["times"] > 1 else ""
         told.append(f"{called(m['user'])} sent {m['gift']}{again} and {'helped you' if m['kind'] == 'help' else 'got you'} with {m['event']}: {m['does'][0].lower()}{m['does'][1:]}")
     hurt = any(m["kind"] == "hinder" for m in ms)
     people = several([called(m["user"]) for m in ms])
-    plan = f"Talk straight to {people}, by name. " + ("Shocked, or cocky because it is not enough." if hurt else "Happy, with a thank you.")
+    plan = f"This hits you right now. Talk straight to {people}, by name."
     if hurt and max(m["coins"] * m["count"] for m in ms) >= 99:
         plan += " It was a big gift, so there is a thank you in it."
-    return dict(kind="bad moment" if hurt else "good moment", message=" ".join(told), note=f"{score(ms[-1])} {plan}", moods=HURT if hurt else HELP,
+    return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", message=" ".join(told), note=f"{score(ms[-1])} {plan}", moods=HURT if hurt else HELP,
                 names=[called(m["user"]) for m in ms], thanks=not hurt or max(m["coins"] * m["count"] for m in ms) >= 99)
+
+
+def crowd(ms):
+    bad, good = [m for m in ms if m["kind"] == "hinder"], [m for m in ms if m["kind"] == "help"]
+    names = list(dict.fromkeys(called(m["user"]) for m in sorted(ms, key=lambda m: -m["coins"] * m["count"])))
+    who = several(names) if len(names) < 4 else f"{', '.join(names[:2])} and {len(names) - 2} more"
+    events = lambda some: several([m["event"] for m in some][:5])
+    told = f"{len(ms)} events hit you at the same time, from {who}." + (f" Against you: {events(bad)}." if bad else "") + (f" For you: {events(good)}." if good else "")
+    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one. Name one or two of them at most.",
+                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, thanks=False)
+
+
+def comments(ms):
+    """What viewers wrote. Several that wait together get one answer that takes them all."""
+    if len(ms) == 1:
+        return dict(kind="chat", form="chat", user=ms[0]["user"], message=ms[0]["text"], note="Answer exactly this, so that people who missed the comment still get it.", names=[])
+    told = " ".join(f'{called(m["user"])}: "{m["text"]}"' for m in ms)
+    return dict(kind="chat", form="chats", user="", message=told, note="These came in together. Everybody gets an answer, by name.", names=[called(m["user"]) for m in ms], every=True)
 
 
 def moment(m):
     what, by = m["what"], m.get("by")
     who = f" {called(by['user'])} did it with {by['event']}." if by else ""
     if what == "streak over":
-        return dict(kind="bad moment", message=f"Your streak just ended at {m['levels']} in a row.{who}", moods=LOST,
+        return dict(kind="bad moment", message=f"Your streak just ended at {m['levels']} in a row.{who}", moods=LOST, form="lost",
                     note=(f"Talk straight to {called(by['user'])}, half angry and half joking." if by else "It was not your fault, of course.") + " This is not over.")
     if what == "crash":
-        return dict(kind="bad moment", message=f"You just crashed.{who}", moods=LOST, note=f"{score(m)} Quick and dramatic.")
+        return dict(kind="bad moment", message=f"You just crashed.{who}", moods=LOST, form="lost", note=f"{score(m)} Quick and dramatic.")
     if what == "record":
-        return dict(kind="good moment", message=f"New record: {m['streak']} levels in a row!", moods=WON, note="Loud and cocky. Nobody in chat can beat you.")
+        return dict(kind="good moment", message=f"New record: {m['streak']} levels in a row!", moods=WON, form="won", note="Loud and cocky. Nobody in chat can beat you.")
     if what == "level":
         hard = f" with {several(m['despite'])} on" if m.get("despite") else " with seconds to spare" if m.get("close") else ""
-        return dict(kind="good moment", message=f"You cleared the level{hard}. That is {m['streak']} in a row.", moods=WON, note="Cocky. Chat still has not stopped you.")
+        return dict(kind="good moment", message=f"You cleared the level{hard}. That is {m['streak']} in a row.", moods=WON, form="won", note="Cocky. Chat still has not stopped you.")
     if what == "survived":
-        return dict(kind="good moment", message=f"{called(m['user'])} tried to stop you with {m['event']}. It just ran out, and it did nothing.", moods=TEASE, names=[called(m["user"])],
+        return dict(kind="good moment", message=f"{called(m['user'])} tried to stop you with {m['event']}. It just ran out, and it did nothing.", moods=TEASE, form="won", names=[called(m["user"])],
                     note=f"{score(m)} Talk straight to {called(m['user'])} and laugh about it. Cocky.")
     if what == "pile":
         return dict(kind="bad moment", message=f"{len(m['events'])} things are going wrong at once: {several(m['events'])}. {several([called(u) for u in m['users'][:3]]) if m['users'] else 'Chat'} did this.",
-                    moods=LOST + ["laughing"], note="Overwhelmed, but funny.")
+                    moods=LOST + ["laughing"], form="crowd", note="Overwhelmed, but funny.")
     if what == "close":
-        return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], note="Sweating. Short and fast.")
+        return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], busy=True, note="Sweating. Short and fast.")
     raise KeyError(what)
 
 
@@ -89,7 +128,7 @@ def quiet(now, game, memory, dice):
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
-    return dict(kind="quiet", message=f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True)
+    return dict(kind="quiet", message=f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet")
 
 
 def spare(now, game):

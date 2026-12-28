@@ -381,9 +381,13 @@ fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
     use egui::accesskit::Role;
     h.get_by_role_and_label(Role::ComboBox, "Voice");
     h.get_by_value("My voice 1");
+    h.get_by_label("Talk faster").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Talk faster").click();
     h.run_steps(2);
     assert!(std::fs::read_to_string(dir.path().join("data/settings.json")).unwrap().contains("\"fast_voice\": true"));
+    h.get_by_label("Talk faster").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Talk faster").click();
     h.run_steps(2);
     shot(&mut h, "live-trained");

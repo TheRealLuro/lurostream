@@ -13,7 +13,8 @@
 Every practice conversation is a stream made of real answers in a new order, in the shape that brain.py uses. Some answers
 are kept back, and the add-on of the round that guesses those best is the one that is kept.
 
-Usage: uv run --script workers/luro_train.py <data folder> <Luro's trainable files> <output folder> [--rounds 5] [--all]
+Usage: uv run --script workers/luro_train.py <data folder> <Luro's trainable files> <output folder> [--rounds 5] [--all] [--limit 6.5] [--breaks 0.3]
+--limit is the most graphics memory in GB. --breaks is the share of the time it rests, so that the PC stays usable.
 """
 import argparse
 import json
@@ -24,7 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-AT_ONCE, TOGETHER, RANK, SPEED = 9, 2, 16, 1.5e-4  # answers in a conversation, conversations per step, size of the add-on, learning rate
+AT_ONCE, TOGETHER, RANK, SPEED = 5, 3, 16, 1.5e-4  # answers in a conversation, conversations per step, size of the add-on, learning rate
 
 
 def pieces(tok, rules, answers, situation):
@@ -51,9 +52,11 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("data", type=Path), p.add_argument("model", type=Path), p.add_argument("out", type=Path)
     p.add_argument("--rounds", type=int, default=5), p.add_argument("--all", action="store_true"), p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--limit", type=float, default=6.5), p.add_argument("--breaks", type=float, default=0.0)
     a = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     import torch
+    import torch.utils.checkpoint
     from accelerate.hooks import remove_hook_from_module
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForImageTextToText, AutoTokenizer, BitsAndBytesConfig
@@ -63,6 +66,7 @@ def main():
 
     dice = random.Random(a.seed)
     torch.manual_seed(a.seed)
+    torch.cuda.set_per_process_memory_fraction(min(1.0, a.limit * 1e9 / torch.cuda.get_device_properties(0).total_memory))
     answers = build(a.data)
     kept_back = {json.loads(f.read_text(encoding="utf-8"))["id"] for f in (a.data / "lines").glob("*.json") if json.loads(f.read_text(encoding="utf-8"))["line"]["held_out"]}
     rest = [x for x in answers if x["id"] not in kept_back]
@@ -90,24 +94,40 @@ def main():
         ids = torch.tensor([ids], device="cuda")
         at = torch.tensor(yes, device="cuda")[1:].nonzero()[:, 0]
         hidden = model.base_model.model.model(input_ids=ids, attention_mask=torch.ones_like(ids)).last_hidden_state[0, at]
-        logits = model.base_model.model.lm_head(hidden).float()
         cap = getattr(model.config.get_text_config(), "final_logit_softcapping", None)
-        logits = torch.tanh(logits / cap) * cap if cap else logits
-        return torch.nn.functional.cross_entropy(logits, ids[0, 1:][at]), len(at)
+
+        def part(hidden, want):  # every word is a choice out of 262144, so only a few at a time fit
+            logits = model.base_model.model.lm_head(hidden).float()
+            logits = torch.tanh(logits / cap) * cap if cap else logits
+            return torch.nn.functional.cross_entropy(logits, want, reduction="sum")
+
+        pairs = zip(hidden.split(48), ids[0, 1:][at].split(48))
+        return sum(torch.utils.checkpoint.checkpoint(part, h, w, use_reentrant=False) for h, w in pairs) / len(at), len(at)
+
+    def rest(since):
+        torch.cuda.synchronize()
+        time.sleep((time.time() - since) * a.breaks / max(0.05, 1 - a.breaks))
 
     shots = random.Random(3).sample([x for x in rest if x not in test], 8)
+
+    def practising(on):
+        # model.train() would fetch faster building blocks from the internet. They are not needed, and it is code from strangers.
+        for part in model.modules():
+            part.training = on
 
     @torch.no_grad()
     def exam():
         """How surprised Luro is by the owner's real answers to things it never saw, after eight examples."""
-        model.eval()
+        practising(False)
         total = n = 0
         for x in test:
             before, _ = pieces(tok, LIVE, shots, situation)
             ids, yes = pieces(tok, LIVE, [*shots, x], situation)
+            t = time.time()
             one, k = loss(ids, [False] * len(before) + yes[len(before):])
+            rest(t)
             total, n = total + one.item() * k, n + k
-        model.train()
+        practising(True)
         return total / n
 
     best = exam()
@@ -123,11 +143,15 @@ def main():
         heard = 0.0
         for i in range(0, len(talks), TOGETHER):
             for talk in talks[i:i + TOGETHER]:
+                t = time.time()
                 one, _ = loss(*pieces(tok, LIVE, talk, situation))
                 (one / TOGETHER).backward()
+                rest(t)
                 heard += one.item() / len(talks)
             torch.nn.utils.clip_grad_norm_(ours, 1.0)
             opt.step(), rate.step(), opt.zero_grad()
+            if i == 0 and r == 1:
+                print(json.dumps({"a step takes": round(time.time() - began, 1), "memory": round(torch.cuda.max_memory_allocated() / 1e9, 1)}), flush=True)
         now = exam()
         print(json.dumps({"round": r, "practice": round(heard, 3), "surprise": round(now, 3), "seconds": round(time.time() - began), "memory": round(torch.cuda.max_memory_allocated() / 1e9, 1)}), flush=True)
         if now < best or a.all:

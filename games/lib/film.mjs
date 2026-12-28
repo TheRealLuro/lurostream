@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { serve, CHROME } from "../watch.mjs";
 
-export async function open(game, query, { player, mine, width = 1280, height = 720 } = {}) {
+export async function open(game, query, { player, mine, width = 1280, height = 720, before } = {}) {
   const server = await serve(game, { port: 0, ...(player ? { player } : {}), ...(mine ? { mine } : {}) });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "film-"));
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, `--window-size=${width},${height}`, "--hide-scrollbars", "--mute-audio", "--no-first-run", "--use-angle=d3d11", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -32,7 +32,9 @@ export async function open(game, query, { player, mine, width = 1280, height = 7
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.slice(0, 400) ?? r.exceptionDetails.text);
     return r.result.value;
   };
-  await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/?steady&${query}` });
+  // With `before` the page runs on the real clock and is connected to the server, and `before` gets the address first.
+  await before?.(`http://127.0.0.1:${server.address().port}`);
+  await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/?${before ? "" : "steady&"}${query}` });
   for (let i = 0; ; i++) {
     if (await run("!!window.__harness?.ready").catch(() => false)) break;
     if (i > 150) throw new Error("the game did not start: " + problems.join(" | "));
