@@ -35,6 +35,17 @@ def test_gifts_that_come_together_get_one_reaction():
     assert [m["id"] for m in t["moments"]] == [1, 2] and "Mia" in t["user"] + t["message"] and "Jayden" not in t["message"] and t["form"] == "hurt" and not d.waiting
 
 
+def test_a_huge_gift_is_screamed_at_whatever_it_does():
+    d = director()
+    d.hear(gift(1), 0), d.choose(0.3, calm=False)
+    d.hear(gift(2, "zuzu", "Restart Game", coins=1000, gift="Galaxy"), 1), d.hear(gift(3, "bento", coins=200), 1)
+    t = d.choose(1.3, calm=False)
+    assert t["form"] == "huge" and t["user"] == "Zuzu" and t["message"] == "a Galaxy, 1000 coins" and t["loud"] == max(situations.LOUD.values()) and t["weight"] > WEIGHT["streak over"][0]
+    assert sorted(m["id"] for m in t["moments"]) == [2, 3]
+    assert situations.gifts([gift(4, coins=1, count=1500, gift="Rose")])["form"] == "huge"  # many small ones in one go count as well
+    assert "Desert" not in situations.gifts([gift(5, coins=1000, gift="Desert Tom")])["message"] and situations.gifts([gift(6, coins=999)])["form"] == "hurt"
+
+
 def test_not_every_small_gift_gets_a_reaction():
     d = director()
     d.hear(gift(1), 0)
@@ -56,7 +67,7 @@ def test_a_crowd_of_events_gets_one_huge_reaction():
     assert sorted(m["id"] for m in d.passed) == list(range(7))  # none of them waits for a reaction of its own
     d.hear({"what": "pile", "events": ["A"] * 4, "users": ["mia"]}, 3)  # and it does not shout again right away
     assert not d.waiting
-    assert t["loud"] == max(situations.LOUD.values()) > 1.2 > 1 > situations.LOUD["chat"] and set(t["moods"]) <= {"shocked", "annoyed", "laughing"}
+    assert t["loud"] == situations.LOUD["mess"] > 1.2 > 1 > situations.LOUD["chat"] and set(t["moods"]) <= {"shocked", "annoyed", "laughing"}
 
 
 def test_picked_comments_are_answered_one_by_one_even_between_gifts():
@@ -90,7 +101,7 @@ def test_a_comment_gets_its_turn_after_two_gifts_however_big_the_next_one_is():
 
 
 def test_lines_are_short_and_shorter_still_while_somebody_waits():
-    for family in ("hurt", "help", "lost", "mess", "won", "close"):
+    for family in ("hurt", "help", "lost", "mess", "huge", "won", "close"):
         assert all(most <= 26 for _, _, most in situations.FORMS[family]), family
     d = director()
     d.hear(gift(1), 0)

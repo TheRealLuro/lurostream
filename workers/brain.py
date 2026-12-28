@@ -52,6 +52,7 @@ When it is a comment, say it back first, so everybody knows what you are answeri
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji.
 """ + KNOWN
 BURST = 9  # the most words of a shout when it is all too much
+SCREAM = 16  # and of the scream for a huge gift
 SHOUT = 18  # the most words of a reaction to something in the game. About six seconds
 OWN = 6  # with this many recorded reactions to one kind of moment, Luro learns that kind from the owner alone. The lines written for them by somebody else were heard as weird and not like them
 # What the owner goes on with after the first shout. One of the two lines that are written at a time gets one of these as an idea, never the same twice in a row.
@@ -418,7 +419,7 @@ class Brain:
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
         what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
-        if s.get("form") == "mess":
+        if s.get("form") in ("mess", "huge"):
             return self.outburst(s, recent)
         politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
@@ -474,22 +475,31 @@ class Brain:
         return best[1]
 
     def outburst(self, s, recent=()):
-        """A short shout at everybody, when so much happens that nobody could say what. It names nothing and nobody."""
-        mine = [a for a in self.own if a["kind"] == "too much"]
-        scene = situation("bad moment", "", s["message"] + ". It is way too much")
-        now = scene + f"\n[One or two short shouts at the whole chat, {BURST} words or less. {s['way'][0]} Say no names, and not what happened.]"
-        near = [(situation("bad moment", "", a["message"].rstrip(".") + ". It is way too much"), a["mood"], a["said"]) for a in (mine[int(i)] for i in self.dice.permutation(len(mine))[:7])]
-        before, who, best = [r["text"] for r in recent], [called(u) for u in s.get("users", ())], None
-        for out in self.both.map(lambda slot: self.go_on((), now, near, s["moods"], ("fast",), BURST, slot, WARMTH), (0, 1)):
-            text = ended(out["text"]) if out else ""
-            if not text or out["cut"] or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
-                continue
-            n = len(text.split())
-            wrong = 2 * max(0, n - BURST) + 3 * sum(w in text for w in who) + (3 if CLEVER.search(text) else 0) + (1.5 if once(text) in [once(a["said"]) for a in mine] else 0) + 1.5 * max([0, *(copied(once(text), [once(b)]) - 2 for b in self.bursts[-6:])]) + 0.5 * max([0, *(copied(once(text), [once(b)]) - 3 for b in before)])
-            if best is None or wrong < best[0]:
-                best = wrong, {**out, "text": text, "copied": 0, "again": 0, "now": scene, "sense": 5.0}
+        """Shouts that need no thought: a short one at everybody when so much happens that nobody could say what, and a scream for whoever sent a huge gift."""
+        huge, mine = s["form"] == "huge", [a for a in self.own if a["kind"] == s["kind"]]
+        most, who, others = (SCREAM if huge else BURST), s.get("names") or [], [called(u) for u in s.get("users", ())]
+        told = lambda user, message: situation("gift", user, f"just sent you {message.rstrip('.')}!") if huge else situation("bad moment", "", message.rstrip(".") + ". It is way too much")
+        scene = told(s.get("user", ""), s["message"])
+        now = scene + (f"\n[You go crazy. Two to four short screams, {most} words or less, with their name in it once. {s['way'][0]} Say nothing about the game.]" if huge else
+                       f"\n[One or two short shouts at the whole chat, {most} words or less. {s['way'][0]} Say no names, and not what happened.]")
+        near = [(told(called(a["user"]) if a["user"] else "", a["message"]), a["mood"], a["said"]) for a in (mine[int(i)] for i in self.dice.permutation(len(mine))[:7])]
+        before, best, own_ones = [r["text"] for r in recent], None, [once(a["said"]) for a in mine]
+        for _ in (0, 1):
+            for out in self.both.map(lambda slot: self.go_on((), now, near, s["moods"], ("fast",), most, slot, WARMTH), (0, 1)):
+                text = ended(out["text"]) if out else ""
+                if not text or out["cut"] or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
+                    continue
+                n, low = len(text.split()), text.lower()
+                wrong = (2 * max(0, n - most) + 3 * sum(w.lower() in low for w in others) + 2 * sum(abs(low.count(w.lower()) - 1) for w in who) + (3 if CLEVER.search(text) else 0) + (1.5 if once(text) in own_ones else 0)
+                         + 1.5 * max([0, *(copied(once(text), [once(b)]) - (4 if huge else 2) for b in self.bursts[-6:])]) + 0.5 * max([0, *(copied(once(text), [once(b)]) - 3 for b in before)]) + (3 if huge and n < 6 else 0) + (1.5 if huge and not re.search(r"[A-Z]{3}", text) else 0))
+                if best is None or wrong < best[0]:
+                    best = wrong, {**out, "text": text, "copied": 0, "again": 0, "now": scene, "sense": 5.0}
+            if best and best[0] < 2.5:
+                break
         if not best or best[0] > 6:
             return None
+        if who and who[0].lower() not in best[1]["text"].lower():  # whoever sends that much hears their name
+            best[1]["text"] = f"{who[0].upper()}! {best[1]['text']}"
         self.bursts.append(best[1]["text"])
         return best[1]
 

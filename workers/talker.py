@@ -97,7 +97,7 @@ class Director:
             self.levels += 1
             if not (m.get("close") or m.get("despite") or self.levels % 4 == 1):
                 return
-        weight = WEIGHT[what][0] + (12 * min(3, np.log10(max(1, m["coins"] * m["count"]))) if what == "gift" else 0) + (min(20, m["levels"]) if what == "streak over" else 0)
+        weight = WEIGHT[what][0] + (12 * min(3, np.log10(max(1, m["coins"] * m["count"]))) if what == "gift" else 0) + (60 if what == "gift" and situations.worth(m) >= situations.HUGE else 0) + (min(20, m["levels"]) if what == "streak over" else 0)
         self.waiting.append({**m, "at": at, "weight": weight})
 
     def mess(self, at, count, users):
@@ -461,6 +461,12 @@ class Talker:
         if fresh and speaking and self.current and left > 1.4 and self.current.topic["weight"] < self.next.topic["weight"]:
             if (ends := mixer.wrap_up(most=1.1, polite=True)) is not None:
                 left, self.current, self.calm_at = ends, None, now
+        # A huge gift: whatever is being said ends at its next pause, and the scream is written meanwhile.
+        if top and top["what"] == "gift" and situations.worth(top) >= situations.HUGE and not top.get("shouted"):
+            top["shouted"] = True
+            if speaking and self.current and left > 1.4:
+                left, self.current, self.calm_at = mixer.wrap_up(), None, now
+            self.drop()
         ahead = max(AHEAD, 1.3 * self.takes + 0.6)
         shout = self.next is not None and self.next.topic.get("short")
         waiting = self.thinking if shout else self.next or self.thinking

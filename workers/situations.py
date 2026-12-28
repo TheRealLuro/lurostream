@@ -13,6 +13,7 @@ GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "s
 HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "laughing", "shocked"], ["shocked", "annoyed"]
 WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["chill", "laughing", "sarcastic", "hype"]
 # How much each moment matters, and for how many seconds it is still worth a word.
+HUGE = 1000  # coins. The streamer loses it, whatever the gift does in the game
 WEIGHT = {"streak over": (100, 14), "record": (85, 9), "mess": (72, 5), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
           "chat": (25, 15), "level": (20, 5), "quiet": (0, 8)}
 
@@ -39,6 +40,7 @@ FORMS = {
              ("You were so close, and you tell them how close.", 9, 16),
              ("You swear that the next run goes further.", 9, 16)],
     "mess": [("Shout at all of chat to stop.", 2, 9), ("So much is going on that you cannot take it.", 2, 9), ("They are messing you up, all of them.", 2, 9), ("You cannot believe it.", 2, 9)],
+    "huge": [("You lose your mind.", 6, 16), ("You cannot believe that somebody really sent that.", 6, 16), ("They are insane for sending that.", 6, 16), ("You scream first, and then you thank them.", 6, 16)],
     "won": [("This is why nobody is better than you.", 7, 14),
              ("You want somebody to clip that.", 7, 14),
              ("You act like it was easy.", 7, 14),
@@ -50,9 +52,9 @@ FORMS = {
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
     "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
 }
-EVENTS = {"hurt", "help", "lost", "mess", "won", "close"}  # shouted as a reflex. Everything else is talking
+EVENTS = {"hurt", "help", "lost", "mess", "huge", "won", "close"}  # shouted as a reflex. Everything else is talking
 RUSH = 11  # the most words while more is waiting to be said
-LOUD = {"lost": 1.35, "close": 1.2, "mess": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
+LOUD = {"huge": 1.5, "lost": 1.35, "close": 1.2, "mess": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
 DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
@@ -196,8 +198,18 @@ def both(ms):
     return " and ".join(told)
 
 
+FAMOUS = {"galaxy", "lion", "universe", "tiktok universe", "whale", "rocket", "yacht", "private jet"}  # everybody knows these. Other names, such as Desert Tom, sound like a viewer
+
+
+def worth(m):
+    return m["coins"] * m["count"]
+
+
 def gifts(ms):
     """One reaction to one gift, or to two that belong together. Many bad ones at once are a mess, see moment(), and many good ones are a party."""
+    if (top := max(ms, key=worth)) and worth(top) >= HUGE:
+        what = f"a {top['gift']}" if top["gift"].lower() in FAMOUS and top["count"] == 1 else "a huge gift"
+        return dict(kind="huge gift", form="huge", user=called(top["user"]), message=f"{what}, {worth(top)} coins", note="", moods=["shocked", "hype"], names=[called(top["user"])], topic=set(), thanks=False)
     if len(ms) > 2:
         return crowd(ms)
     hurt, big = any(m["kind"] == "hinder" for m in ms), max(m["coins"] * m["count"] for m in ms) >= 99
