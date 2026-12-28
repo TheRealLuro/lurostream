@@ -165,12 +165,11 @@ class Brain:
         out of here before, oldest first, and `about` what is remembered. It must be new: not one of the owner's old answers, and not what was just said."""
         politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
         now = situation(s["kind"], s.get("user", ""), s["message"])
-        most = 10 if s.get("short") else 20 if s.get("busy") else 42
-        size = {10: "Four to nine words.", 20: "One or two short sentences, 8 to 18 words.", 42: "Two to four short sentences, 15 to 35 words, the way you really talk."}[most]
+        shape = dict(short=s.get("short", False), busy=s.get("busy", False))
         notes = ["You are the one playing, so you say I and me." if s["kind"] != "chat" else "", s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "",
                  "You are in the middle of talking, so do not say hello and do not repeat what you just said." if recent else "",
-                 size + " Make up something new, about exactly this.", self.style.note([r["text"] for r in recent])]
+                 "Make up something new, about exactly this.", self.style.note([r["text"] for r in recent]), self.style.size(**shape)[0]]
         now += "\n(" + " ".join(n for n in notes if n) + ")"
         before = [r["text"] for r in recent]
         best, parroted = None, set()
@@ -190,10 +189,10 @@ class Brain:
             again = copied(text, before) if before else 0
             names = s.get("names", ())
             wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + 2 * len(self.style.worn(text, before)) + (2 if s["kind"] not in ("chat", "quiet") and self.style.vague(text, s["message"]) else 0) + 3 * sum(n.split()[0].lower() not in text.lower() for n in names)
-                     + (6 if copied(text, [now]) > 4 else 0) + (3 if s.get("thanks") and not THANKS.search(text) else 0) + max(0, len(text.split()) - (most + 4)) + (3 if most == 42 and len(text.split()) < 11 else 0))
+                     + (6 if copied(text, [now]) > 4 else 0) + (3 if s.get("thanks") and not THANKS.search(text) else 0) + self.style.far(text, **shape))
             if best is None or wrong < best[0]:
                 best = wrong, {**out, "text": text, "copied": max(runs.values(), default=0), "again": again, "now": situation(s["kind"], s.get("user", ""), s["message"])}
-            if not wrong:
+            if wrong < 1.6:  # as good as it gets. Trying again would only cost time
                 break
             parroted |= old
         # A line that mostly says the same again is worse than a short silence.

@@ -86,6 +86,9 @@ def test_the_owners_slang_and_nobody_elses():
     assert "crazy" not in s.note(["That's crazy."]) and s.worn("Bro, that is crazy.", ["So crazy, bro."]) == ["crazy"]
     assert repeats(["bro", "bro", "no"]) and repeats("take it back take it back".split()) and not repeats("bro no bro".split())
     assert habits(["Bro, bro! Are we serious?", "Nice."])["asks"] == 0.5
+    b = Style([{"said": "Bro, bro! No way. Are we serious? Who did that? Come on, come on!", "kind": "bad moment"}] * 4)
+    assert b.far("Yo, yo, yo! Who sent that? Mia, are we serious? I am still here.") < 1 < b.far("That is really crazy because I was about to finish the whole level right there.")
+    assert b.size(busy=True)[2] < b.size()[2] and "twice" in b.size()[0]
     fog = "Mia got you with Fog Bank: fog hides the lawn."
     assert s.vague("Bro, that is wild right there.", fog) and not s.vague("Bro, I can't see the lawn!", fog)
 

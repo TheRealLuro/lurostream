@@ -194,7 +194,7 @@ def film(file, mixer, stop):
 
     w = wave.open(str(file), "wb")
     w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
-    began, written = time.perf_counter(), 0
+    began, written, mixer.began = time.perf_counter(), 0, time.time()
     while not stop.is_set():
         due = int((time.perf_counter() - began) * RATE) - written
         if due >= 480:
@@ -385,7 +385,7 @@ class Talker:
         self.mixer.start(line.sound, done)
         self.current, self.next, self.later, self.start_at = line, self.later, None, 0.0
         first = min((m["at"] for m in line.topic["moments"]), default=None)
-        self.stats.append({"start": now, "end": now + line.seconds(), "after": None if first is None else round(now - first, 2)})
+        self.stats.append({"start": now, "end": now + line.seconds(), "after": None if first is None else round(now - first, 2), "about": line.topic["moments"][0]["what"] if line.topic["moments"] else "quiet", "text": line.text, "mood": line.mood})
         self.recent.append(line.out)
         who = next((m for m in line.topic["moments"] if m["what"] == "chat"), None)
         if who:
@@ -516,7 +516,7 @@ def main():
             server.kill()
         time.sleep(0.1)
         if a.wav:
-            Path(a.wav).with_suffix(".json").write_text(json.dumps(talker.stats), encoding="utf-8")
+            Path(a.wav).with_suffix(".json").write_text(json.dumps({"began": mixer.began, "zero": time.time() - time.perf_counter(), "lines": talker.stats}), encoding="utf-8")
 
 
 if __name__ == "__main__":

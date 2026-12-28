@@ -48,9 +48,24 @@ class Style:
         """One line for Luro: slang to use, without what was used a moment ago. Empty without enough answers."""
         lately = {w for line in before[-3:] for w in words(line)}
         left = [w for w in self.often if w in ALWAYS or w not in lately][:8]
-        out = f"Your slang: {', '.join(left)}. One or two of them at most." if left else ""
-        if self.habits["repeats"] > 0.25:
-            out += " When you get loud, you say a word or a few words twice in a row."
+        return f"Your slang: {', '.join(left)}. One or two of them at most." if left else ""
+
+    def size(self, short=False, busy=False):
+        """How long the line should be, from how the owner talks: (what Luro is told, the fewest words, the most words)."""
+        h = self.habits
+        if short or not h["words"]:
+            return ("Four to nine words, shouted." if short else "Two or three short sentences."), 2, 12 if short else 45
+        bursts, whole = max(2, round(h["sentences"] * (0.55 if busy else 1))), max(9, round(h["words"] * (0.55 if busy else 1)))
+        twice = " Say one word or a few words twice in a row, like you do when you are excited." if h["repeats"] > 0.25 else ""
+        return f"You talk in bursts: {bursts} very short sentences of {max(2, h['sentence'] - 1)} to {h['sentence'] + 3} words, about {whole} words in all.{twice}", round(whole * 0.5), round(whole * 1.5)
+
+    def far(self, text, short=False, busy=False):
+        """How far the shape of a line is from the owner's: too short, too long, or long sentences instead of bursts."""
+        _, least, most = self.size(short, busy)
+        now, out = habits([text]), 0
+        out += max(0, least - now["words"]) / 2 + max(0, now["words"] - most)
+        if not short and self.habits["words"]:
+            out += max(0, now["sentence"] - self.habits["sentence"] - 3) + (1.5 if self.habits["repeats"] > 0.5 and not now["repeats"] else 0)
         return out
 
     @staticmethod
