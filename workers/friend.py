@@ -16,7 +16,9 @@ Everything stays on this PC. Usage: uv run --script workers/friend.py <data fold
 import json
 import random
 import re
+import socket
 import sys
+import threading
 from pathlib import Path
 
 import lingo
@@ -164,6 +166,9 @@ def names(data):
     return ["friend"]
 
 
+DOOR = 7411  # games/nonstop.py looks here
+
+
 def main(data, address=None):
     import urllib.request
     from types import SimpleNamespace
@@ -173,6 +178,12 @@ def main(data, address=None):
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     send = lambda m: print(json.dumps(m, ensure_ascii=False), flush=True)
+    door = socket.socket()  # open as long as the talk goes on, so that training in the background waits
+    try:
+        door.bind(("127.0.0.1", DOOR)); door.listen()
+        threading.Thread(target=lambda: [door.accept()[0].close() for _ in iter(int, 1)], daemon=True).start()
+    except OSError:
+        pass
     server = None
     if not address:
         try:

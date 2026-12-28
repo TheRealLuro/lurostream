@@ -42,7 +42,7 @@ GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gif
 CHAT = 6  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
 FIRST = 2  # the step a player starts at when it knows nothing yet
-STREAM = 7410  # where the stream page answers while it is on, see watch.mjs
+STREAM, TALK = 7410, 7411  # what answers while the stream page is on (watch.mjs), and while the owner records in Just talk (workers/friend.py)
 NEW_PLAY = 3.0  # minutes of the owner's own play, not learned from yet, that count for more in the next round
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes
@@ -227,7 +227,7 @@ class Nonstop:
         self.tell(game, yours=played)
         start = goes_on_from(last, best, about["fresh"])
         self.tell(game, doing="Practising", until=time.time() + MINUTES * 60, now="")
-        cmd = ["uv", "run", "--quiet", "--script", str(HERE / "train.py"), game, "--minutes", str(MINUTES), "--out", str(work), "--stop", str(STOP), "--give-way", str(STREAM),
+        cmd = ["uv", "run", "--quiet", "--script", str(HERE / "train.py"), game, "--minutes", str(MINUTES), "--out", str(work), "--stop", str(STOP), "--give-way", str(STREAM), str(TALK),
                "--crowd", f"upto{about['step']}{self.events(game, 'upto')}", "--seed", str(about["rounds"] * 50 + 1000), *settings]
         if start:
             cmd += ["--resume", str(start), "--rate", "4e-4" if about["fresh"] else "2e-4"]
@@ -235,7 +235,7 @@ class Nonstop:
             cmd += ["--loose", "-1.2"]
             self.log(f"{game}: starts again from nothing")
         if played:
-            cmd += ["--mine", str(self.moves(game)), "--hold", "0.02", "--like-me", "0.2" if fresh_play or about["fresh"] else "0.1"]
+            cmd += ["--mine", str(self.moves(game)), "--hold", "0.02", "--like-me", "0.3" if fresh_play or about["fresh"] else "0.2"]
         began, rows, said = time.time(), 0, []
         step = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDDEN)
         for line in step.stdout:

@@ -123,15 +123,16 @@ test("strimmer: the owner's recordings are played once more with today's senses"
 test("leaf-blower: the plain driver goes round a shredder, faces it, and carries it on", async () => {
   const { p, drive } = await begin("leaf-blower", 11);
   p.begin({ fresh: true });
-  const { me, tap } = p; let right = 0, busy = 0, carried = 0, was = false;
+  const { me, tap } = p; let right = 0, busy = 0, on = 0, carried = 0, was = false;
   for (let i = 0; i < 740; i++) {
     p.step(drive());
     const now = !!tap.carrying; if (was && !now) carried++; was = now;
-    if (!me.keys.Space.down) continue;
-    busy++;
+    if (me.plan.mode !== "round") continue; // on the way to another place it looks where it goes
+    busy++; if (me.keys.Space.down) on++;
     if (tap.shredders.some((s) => { const [ahead, side] = me.toMe(s.group.position.x, s.group.position.z); return ahead > 0 && ahead < 14 && Math.abs(Math.atan2(side, ahead)) < 0.8; })) right++;
   }
-  assert.ok(right / busy > 0.9, `faces a shredder only ${((100 * right) / busy).toFixed(0)}% of the time`);
+  assert.ok(right / busy > 0.75, `faces a shredder only ${((100 * right) / busy).toFixed(0)}% of the time`);
+  assert.ok(on / busy > 0.95, `blows only ${((100 * on) / busy).toFixed(0)}% of the time`); // the owner never lets go
   assert.ok(carried >= 1, "never carried one on");
   assert.ok(tap.field.removed > 45000, `only ${tap.field.removed} leaves`);
   assert.ok(me.fuss.keys < 170 && me.fuss.swings < 45, `${me.fuss.keys} keys, ${me.fuss.swings} swings`);
