@@ -29,11 +29,11 @@ export class Route extends Plan {
 
 /** What a person looks at while mowing: how far the blade's middle is off its line, where the standing grass begins next to it now and further on, on which side it stands, and what was left behind. */
 export const EDGES = ["blade_off", "edge_here", "edge_2m", "edge_5m", "uncut_side", "strip_left"];
-const LAP = 0.2, LEAST = 3, RUN_UP = 0.5, SIGHT = 1.6, LATE_TURN = 0.2;
+const LAP = 0.12, LEAST = 3, RUN_UP = 0.5, SIGHT = 1.6, LATE_TURN = 0.2;
 const clip1 = (v, m = 1) => Math.max(-m, Math.min(m, v));
 /**
  * Strimmer the way the owner mows: one block of the lawn after the other, in rows that all lie the same way. Every row is laid from where the
- * standing grass really begins, 0.2 m over the last one, so nothing is left between two rows, however the last one turned out. At the end of
+ * standing grass really begins, 0.12 m over the last one, so nothing is left between two rows, however the last one turned out. At the end of
  * a row the owner keeps running and turns round on the way, so the blade is already in line when the next row begins.
  */
 export class Lawn extends Route {

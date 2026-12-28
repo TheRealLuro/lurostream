@@ -68,7 +68,7 @@ The game files stay as they came. The changes are made while a game loads, by `t
 `play/route.mjs` lays out where to walk, the way a person does a garden. `play/plan.mjs` finds the way there around walls and trees.
 
 - **Strimmer** (`Lawn`): one block of the pitch after the other, in rows that all lie the same way. A row is laid when it is needed, from where
-  the standing grass really begins, 0.2 m over the last one. So a row that went wrong leaves no strip, and a wider blade gets wider rows.
+  the standing grass really begins, 0.12 m over the last one. So a row that went wrong leaves no strip, and a wider blade gets wider rows.
   At the end of a row the player keeps running and turns round on the way, so the blade is in line when the next row begins. It senses how
   far the blade is off its line, where the grass begins beside it now, 2 m and 5 m further on, and whether a strip stayed behind
   (`blade_off`, `edge_...`, `uncut_side`, `strip_left`).

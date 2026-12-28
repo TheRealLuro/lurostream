@@ -61,7 +61,7 @@ export async function replay(folder, name, out) {
     const row = parts[part], begun = row && i >= row.from;
     let good = row && i > row.from - 60 && !r.machine.riding;
     if (good) {
-      if (me.plan && me.plan.row?.part !== part) { me.plan.row = { ...row, part, round: round(P, i, row.from + 5), r: tap.CUT * mods.reach, lap: 0.2, way: 1, v: row.z, riding: false }; me.plan.spun = 0; }
+      if (me.plan && me.plan.row?.part !== part) { me.plan.row = { ...row, part, round: round(P, i, row.from + 5), r: tap.CUT * mods.reach, lap: 0.12, way: 1, v: row.z, riding: false }; me.plan.spun = 0; }
       if (me.plan) { me.plan.given = true; me.plan.on = begun; }
     }
     me.sense(sensed);
