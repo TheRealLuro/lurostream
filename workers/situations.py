@@ -63,13 +63,15 @@ FRONT = {"xoxo", "ttv", "itz", "itzz", "its", "xxx", "xx", "x", "im", "iam"}
 TAILS = {"plays", "gaming", "games", "live", "ttv", "official", "wav", "real", "the"}
 
 
-LEET = str.maketrans("013457@$!", "oleastasi")
+LEET = str.maketrans("013457@$!", "oieastasi")
+HIDDEN = re.compile(r"nigg|fagg?ot|retard|wetback|tranny")  # also in the middle of a name. Others would hit good names, like Spicy Ramen
 
 
 def clean(name):
     """Whether a name can be said out loud, also when it is written with numbers or signs between the letters."""
     plain = (name or "").lower()
-    return all(allowed(t) for t in (plain, re.sub(r"[\W_]+", " ", plain), re.sub(r"[\W_\d]+", "", plain), re.sub(r"[\W_]+", "", plain.translate(LEET))))
+    ways = plain, re.sub(r"[\W_]+", " ", plain), re.sub(r"[\W_\d]+", "", plain), re.sub(r"[\W_]+", " ", plain.translate(LEET)), re.sub(r"[\W_]+", "", plain.translate(LEET))
+    return all(allowed(t) and not HIDDEN.search(t) for t in ways)
 
 
 def called(name):

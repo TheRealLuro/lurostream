@@ -533,9 +533,9 @@ def test_the_first_tornado_is_not_another_one():
 
 
 def test_a_bad_username_is_never_read_out():
-    from corpus import UNSAFE
     from situations import called
-    bad = next(w for w in re.findall(r"[a-z]{5,}", UNSAFE.pattern) if UNSAFE.search(w))  # not written out here
-    for name in (bad, f"xx_{bad}_99", bad.replace("i", "1").replace("e", "3"), ".".join(bad), bad.upper()):
-        assert called(name) == "Mystery Guest"
-    assert called("jayden_07") == "Jayden" and called("moth.king") == "Moth King" and called("grandma_gains") != "Mystery Guest"
+
+    for name in ("big_retard_99", "r3tard", "theretardguy", "RETARD.x", "r.e.t.a.r.d", "kys_now", "k.y.s"):
+        assert called(name) == "Mystery Guest", name
+    for name, said in (("jayden_07", "Jayden"), ("moth.king", "Moth King"), ("spicyramen", "Spicyramen"), ("grape_soda", "Grape Soda")):
+        assert called(name) == said
