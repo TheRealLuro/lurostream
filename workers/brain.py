@@ -9,6 +9,7 @@ good moment or bad moment, and answers {"id", "mood", "speed", "text", "like"}, 
 was shown. Usage: uv run --script workers/brain.py <data folder> [Luro's address]
 """
 import json
+import math
 import re
 import socket
 import subprocess
@@ -16,13 +17,15 @@ import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from pathlib import Path
 
 import numpy as np
 
 from corpus import build, situation
+from demos import DEMOS
 from limits import CLAIMS, MACHINE, allowed, asks_if_real
-from situations import EVENTS, hail, named
+from situations import EVENTS, called, hail, named
 from spoken import spoken
 from style import Style, flat, once, punch, repeats, words
 from wording_score import copied
@@ -36,15 +39,18 @@ React to the new situation the way you would: the same kind of words, energy, jo
 Say something about what just happened. Do not reuse a whole old answer and do not sound like an assistant.
 "..." is where you really pause, so put it only where you would stop. Never take a side in politics: dodge it like you do.
 No emoji and no stage directions."""
-LIVE = """You are the voice of one streamer. You are told what just happens on the stream, and you write what they say out loud, word for word, with how they say it in front: (mood, speed).
-Real talk, not a caption, and about this exact thing. When something happens in the game you are loud and dramatic: bad things make you furious or shocked, good things make you scream for joy. In between you are relaxed.
-Whole spoken sentences that hang together, and every line is built differently from the ones before. Slang only where it falls by itself, never two slang words in a row. Most lines do not end with a question.
-What stands in brackets is for you alone, never read it out. Never take a side in politics. No emoji."""
-REFLEX = """You are the voice of one streamer in the middle of a game. You are told what just hits them, and you write what they shout out loud, word for word, with how they say it in front: (mood, speed).
-It is a reflex, not a comment. The first sound comes before the first thought. When it gets to them they say a word again and again. They talk to chat, to the mods and straight to whoever did it. They beg, brag, threaten for fun and take nothing calmly.
-Never announce an event like a caption: say what it does to them. Every line goes another way than the ones before, with other words.
-What stands in brackets is for you alone, never read it out. Never take a side in politics. No emoji."""
+LIVE = """You are a live streamer playing a game and talking to chat. You are told what just happened, and you write what you say out loud, word for word, with how you say it in front: (mood, speed).
+Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. One or two whole sentences that belong together.
+The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did what to whom.
+Talk like in the earlier lines: loud, cocky, funny, a little dramatic, never like an assistant. Answer a question for real, with a reason or a joke. Say the viewer's name once.
+What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji."""
+CHECK = """What happened on a live stream: {scene}
+The streamer says out loud: "{text}"
+
+You are a strict editor. Does any part of the line not make sense, not belong there, contradict the rest, or repeat itself for no reason? Answer with one word, yes or no."""
+CLEAR = 3  # from here on a line makes sense, see sense()
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
+WARMTH = 0.9  # how freely Luro picks its words
 ALWAYS = 40  # answers that are in every prompt. Luro reads them only once, so they cost no time
 SHOWN = 8  # answers to the most similar situations
 COPIED = 8  # more words in a row than this from one old answer is repeating, not reacting
@@ -52,7 +58,7 @@ THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
 SHRUG = re.compile(r"(doesn.t|does not|didn.t|did not|don.t) (even )?(matter|affect|bother|care|do anything)|\bno big deal|\bit.s fine\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
 LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run
-LIKE = 0.5  # how much of it counts. At full strength it talks like the owner, but loses sight of what is going on in the game
+LIKE = 0.25  # how much of it counts. At half strength it also brought the broken-off sentences of real talk ("But I do sell, you know what, I sell."), and without it Luro sounds like a narrator
 
 
 def start_luro():
@@ -61,8 +67,8 @@ def start_luro():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"),
-                               "-ngl", "99", "-c", "18432", "-np", "3", "--swa-full",  # keeps the examples in memory, one set for talking and two for events
-                               *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if LIKE_ME.exists() else []),
+                               "-ngl", "99", "-c", "18432", "-np", "3", "--swa-full",  # keeps the examples in memory, for two lines that are written at the same time, and one for checking them
+                               *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if LIKE and LIKE_ME.exists() else []),
                                 "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
     address = f"http://127.0.0.1:{port}"
@@ -111,6 +117,50 @@ def steady(text, most):
     return out
 
 
+def hollow(text):
+    """Mostly the same words again: "Chat, chat, chat, chat" or "bro, bro, bro, no, no, no"."""
+    ws = words(text)
+    return len(ws) > 5 and len(set(ws)) < 0.6 * len(ws)
+
+
+FILLERS = re.compile(r"\b(honestly|seriously|basically|literally|totally|absolutely|you know|i guess|period|i swear|trust me|clutch|chaos|just)\b", re.I)
+
+
+LIMP = re.compile(r"\b(nice one|i appreciate|appreciate (?:the|it|that)|i guess|kind of|sort of|a classic|it's (?:also|just|still)|that's just|not (?:even )?sure|pretty much|at least|i suppose|a bit|quite|simple as that|i need a (?:minute|moment)|whatever|annoying|ridiculous)\b", re.I)
+
+
+def mixed_up(text, scene):
+    """Talks about a thing from the other game: a shredder while it cuts grass with a strimmer."""
+    return sum(re.search(word, text, re.I) is not None and re.search(word, scene, re.I) is None and re.search(other, scene, re.I) is not None
+               for word, other in ((r"shredder|leaf blower", r"grass|strimmer|lawn|blade"), (r"strimmer|\bblade", r"leaf|leaves|shredder|blower")))
+
+
+def limp(text):
+    """A shrug, where the owner would yell: "It's a nice one, but it's also annoying"."""
+    return 1.3 * len(LIMP.findall(text)) + (1.2 if not re.search(r"[!?]", text) else 0) + (0.6 if "!" not in text else 0)
+
+
+def habits(text, before, scene):
+    """What makes line after line sound like the same machine: the same small words, a name at the start every time, and "again" for the first time."""
+    here, lately = [{w.lower() for w in FILLERS.findall(t)} for t in (text, " ".join(before[-4:]))]
+    starts = lambda t: re.match(r"[A-Z]\w+(?: [A-Z]\w+)?(?:,| \w+ed\b| (?:just|made|sent|put|gave|got|says|said|built|cut|locked)\b)", t) is not None
+    return (0.7 * max(0, len(here - {"just"}) - 1) + 0.9 * len(here & lately) + (2 if before and starts(text) and starts(before[-1]) else 0)
+            + (4 if re.search(r"\b(second|third|fourth|fifth) time\b", text, re.I) and "time already" not in scene else 0)
+            + (4 if re.search(r"\bagain\b", text, re.I) and "time already" not in scene and "again" not in scene else 0))
+
+
+def stiff(text, scene, vocabulary):
+    """Long words that the owner never says, like "completely overwhelmed by this chaos". What the scene says is fine."""
+    known = set(words(scene)) | vocabulary
+    return 2.5 * sum(len(w) > 7 and w not in known for w in set(words(text)))
+
+
+def parrot(scene, text):
+    """Only tells what happened, in the words it was told: "Bento dropped a giant leaf on my garden". Everybody saw that already."""
+    same = lambda t: re.sub(r"\b(your|you|my|me|i)\b", "x", once(t).lower())
+    return max(0, copied(same(text), [same(scene)]) - 4)
+
+
 def deaf(way, text):
     """Was told to call out to chat or the mods, and does not. Or to say something more than once, and says it once."""
     if not way:
@@ -138,10 +188,10 @@ def chat_messages(text):
 
 
 def forgot(s, text):
-    """The names a line should say and does not. When three or more people did something at once, one of them is enough, unless everybody asked something."""
+    """The names a line should say and does not. When three or more things happened at once, one name is enough, unless everybody asked something."""
     names = list(dict.fromkeys(s.get("names") or ()))
     missing = [n for n in names if not named(text, n)]
-    return missing if s.get("every") or len(names) < 3 else names[:1] if len(missing) == len(names) else []
+    return missing if s.get("every") or len(names) < 3 and not s.get("crowd") else names[:1] if len(missing) == len(names) else []
 
 
 class Brain:
@@ -151,7 +201,8 @@ class Brain:
         self.address, self.answers = address, build(data)
         self.style = Style(self.answers)
         self.both = ThreadPoolExecutor(2)
-        self.reflexes = [{**a, "said": punch(a["said"])} for a in self.answers if a["kind"] != "chat"]  # how the owner reacts in the first seconds
+        self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in DEMOS for w in words(d[-1])}
+        self.clear = None  # the owner's answers that make sense on their own, see examples()
         self.embed = MiniLM(ROOT / "models/all-MiniLM-L6-v2")
         self.known = self.embed([a["message"] for a in self.answers])
         self.calm, self.political = (self.embed(m) for m in chat_messages(CHAT.read_text(encoding="utf-8")))
@@ -220,50 +271,58 @@ class Brain:
             parroted |= again_said
         return best[1] if best and best[0] < 10 else {"mood": "chill", "speed": "normal", "text": "Alright... Moving on.", "like": []}
 
+    def sense(self, scene, text):
+        """How sure Luro is, as a strict reader, that nothing in the line is odd. Tried on 17 lines that make sense and 14 that the owner called nonsense:
+        the good ones got 3.2 to 10, and all but one of the others less than 3. "Is it a good line?" was useless, it liked nearly all of them."""
+        body = {"messages": [{"role": "user", "content": CHECK.format(scene=scene, text=text)}], "temperature": 0, "max_tokens": 1, "logprobs": True, "top_logprobs": 12, "id_slot": 2, "cache_prompt": True,
+                "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
+        request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=30) as reply:
+            top = json.load(reply)["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
+        fine, odd = (sum(math.exp(t["logprob"]) for t in top if t["token"].strip().lower() == w) for w in ("no", "yes"))
+        return math.log((fine + 1e-6) / (odd + 1e-6))
+
+    def examples(self):
+        """What every line is written after: reactions to events (see demos.py), and the owner's own answers to chat that somebody else can follow."""
+        if self.clear is None:
+            short = [a for a in self.answers if a["kind"] == "chat" and 8 <= len(a["said"].split()) <= 34 and "..." not in a["said"] and allowed(a["said"])]
+            self.clear = [a for a in short if self.sense(situation(a["kind"], called(a["user"]), a["message"]), a["said"]) >= CLEAR]
+        mine = [(situation(a["kind"], called(a["user"]), a["message"]), a["mood"], a["said"]) for a in self.clear[:12]]
+        demos = [(situation(kind, user, message), mood, text) for kind, user, message, mood, text in DEMOS]
+        return [x for pair in zip_longest(demos, mine) for x in pair if x]  # mixed, so neither kind is far away
+
     def line(self, s, recent=(), about="", without=(), tries=3):
-        """The next line of somebody who is already talking. `s` is a situation (see situations.py), `recent` what came
-        out of here before, oldest first, and `about` what is remembered. It must be new: not one of the owner's old answers, and not what was just said.
-        Luro goes on with a conversation that is made of the owner's real answers. Lists of slang and orders about the shape made it sound like a robot with a word list."""
+        """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
+        what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
         politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
-        shape = dict(short=s.get("short", False), busy=s.get("busy", False))
-        way = s.get("way")  # how this one is built, see FORMS in situations.py
-        size = way[1:] if way else self.style.size(**shape)[1:]
-        calm = s.get("quiet") or (s["kind"] == "chat" and not s.get("every"))
+        way = s.get("way")  # an idea for this one, see FORMS in situations.py
+        size = way[1:] if way else (3, 16) if s.get("short") else (5, 26)
         notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
-                 "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "",
-                 f"Two things in one breath. What just happened to you, in three or four words. And: {way[0]}" if way and s.get("topic") else way[0] if way else "Only a few shouted words." if shape["short"] else "Quick, one or two sentences." if shape["busy"] else ""]
+                 "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        before = [r["text"] for r in recent]
-        loud = s.get("form") in EVENTS or shape["short"]
-        if loud:
-            usual, near = [a for a in self.reflexes if a["id"] not in without], []
-        else:
-            usual = self.always(without)
-            near = self.similar(s["kind"], s["message"], without, about="dodging-politics" if politics else None)[-4:]
-        best, parroted = None, set()
-        # A shout misses the point more easily than an answer does, and nobody can wait for it. So two are written at the same time, and the better one counts.
-        ask = lambda slot: self.go_on([a for a in usual + [a for a in near if a not in usual] if a["id"] not in parroted], recent[-2:], now, s.get("moods") or MOODS,
-                                      ("normal", "slow", "fast") if calm else ("fast", "normal"), size[1], loud, slot)
-        for out in (out for _ in range(tries) for out in (list(self.both.map(ask, (1, 2))) if loud else [ask(0)])):
-            text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 1 if loud and len(out["text"].split()) > 9 else 0 if loud else 2) if out else ""
-            if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
-                continue
-            runs = {a["id"]: copied(once(text), [once(a["said"])]) for a in self.answers}
-            old = {id for id, run in runs.items() if run > COPIED - 2}
-            again = copied(once(text), [once(b) for b in before]) if before else 0
-            wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + len(self.style.worn(text, before))
-                     + len(forgot(s, text)) + (6 if copied(text, [s["message"]]) > (3 if loud else 5) else 0) + (2 if loud and flat(text) else 0) + (3 * miscounts(text, now) + deaf(way and way[0], text) if loud else 0)
-                     + (4 if way and copied(text, [way[0]]) > 3 else 0)  # reads its own instructions out
-                     + (3 if s.get("thanks") and not THANKS.search(text) else 0) + (4 if out["cut"] else 0) + self.style.far(text, size, shape["short"], loud) + self.style.alike(text, before)
-                     + self.beside(s, text))
-            if best is None or wrong < best[0]:
-                best = wrong, {**out, "text": text, "copied": max(runs.values(), default=0), "again": again, "now": scene}
-            if wrong < 1.6:  # as good as it gets. Trying again would only cost time
+        began = time.time()
+        before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
+        for _ in range(tries):
+            if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
                 break
-            parroted |= old
-        # A line that mostly says the same again is worse than a short silence.
-        if not best or best[1]["again"] >= 7:
+            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], now, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
+                text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
+                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
+                    continue
+                sense = self.sense(scene, text)
+                old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
+                demo = max(copied(once(text), [once(d[-1])]) for d in DEMOS)
+                again = copied(once(text), [once(b) for b in before]) if before else 0
+                wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
+                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud or s.get("quiet") else 0) + 0.3 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
+                         + (5 if hollow(text) else 0) + self.beside(s, text))
+                if best is None or wrong < best[0]:
+                    best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
+            if best and best[0] < 2:
+                break
+        # A line that nobody understands is worse than a short silence.
+        if not best or best[1]["again"] >= 7 or best[1]["sense"] < 0:
             return None
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing)
@@ -278,18 +337,17 @@ class Brain:
             off += 3
         return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
 
-    def go_on(self, shown, recent, now, moods, speeds, most, loud=False, slot=0):
+    def go_on(self, recent, now, moods, speeds, most, slot=0):
         """One line from Luro as {mood, speed, text, cut}, or None."""
-        messages = [{"role": "system", "content": REFLEX if loud else LIVE}]
-        for scene, a in [(situation(a["kind"], a["user"], a["message"]), {**a, "text": a["said"]}) for a in shown] + [(r["now"], r) for r in recent]:
-            messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({a['mood']}, {a['speed']}) {a['text']}"}]
-        body = {"messages": messages + [{"role": "user", "content": now}], "temperature": 1.0, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True, "id_slot": slot,
-                "max_tokens": 14 + round(1.5 * most),
-                # Luro likes to say a sentence over and over. This makes every further round less likely.
-                # An event may be shouted twice, because the owner does that half of the time.
-                "dry_multiplier": 0.5 if loud else 0.8, "dry_base": 1.75, "dry_allowed_length": 9 if loud else 2, "dry_penalty_last_n": 120,
+        messages = [{"role": "system", "content": LIVE}]
+        for scene, mood, text in self.examples():
+            messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({mood}, fast) {text}"}]
+        for r in recent:
+            messages += [{"role": "user", "content": r["now"]}, {"role": "assistant", "content": f"({r['mood']}, {r['speed']}) {r['text']}"}]
+        body = {"messages": messages + [{"role": "user", "content": now}], "temperature": WARMTH, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True, "id_slot": slot,
+                "max_tokens": 20 + round(1.6 * most), "repeat_penalty": 1.0,
                 # After so many sentences the line is over. It then ends by itself, where a limit on the words would cut it off in the middle.
-                "grammar": 'root ::= "(" (%s) ", " (%s) ") " part (" " part){0,%d}\npart ::= [^\\n()\\[\\].!? ] [^\\n()\\[\\].!?]+ ("..." | "?!" | "." | "!" | "?")' % (*(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)), max(1, round(most / 7))),
+                "grammar": 'root ::= "(" (%s) ", " (%s) ") " part (" " part){0,%d}\npart ::= [^\\n()\\[\\].!? ] [^\\n()\\[\\].!?]+ ("..." | "?!" | "." | "!" | "?")' % (*(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)), max(1, round(most / 8))),
                 "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
         request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=60) as reply:
@@ -297,7 +355,7 @@ class Brain:
         m = re.match(r"\((\w+), (\w+)\) (.+)", choice["message"]["content"].strip(), re.S)
         if not m:
             return None
-        text, cut = re.sub(r"\s+", " ", m[3]).strip(), choice["finish_reason"] == "length"
+        text, cut = re.sub(r"\s+", " ", m[3].replace("*", "")).strip(), choice["finish_reason"] == "length"
         if cut and (whole := re.match(r".*[.!?]", text)):  # up to the last sentence that is complete
             text, cut = whole[0], len(whole[0]) < 0.5 * len(text)
         return {"mood": m[1], "speed": m[2], "text": text, "cut": cut}

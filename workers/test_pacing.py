@@ -92,6 +92,6 @@ def test_a_slow_line_is_sped_up_to_the_owners_pace_and_no_further():
     from pacing import haste
     rate = 24000
     talk = lambda seconds: (0.2 * np.sin(2 * np.pi * 180 * np.arange(int(seconds * rate)) / rate)).astype(np.float32)
-    assert haste(talk(3.5), rate, 10) == 1 and 1.05 < haste(talk(4.3), rate, 10) < 1.15 and haste(talk(9), rate, 10) == 1.18 and haste(talk(3), rate, 1) == 1
+    assert haste(talk(3.5), rate, 10) == 1 and 1.05 < haste(talk(4.3), rate, 10) < 1.15 and haste(talk(9), rate, 10) == 1.1 and haste(talk(3), rate, 1) == 1
     fast = Tempo(rate, haste(talk(4.3), rate, 10)).feed(talk(4.3), last=True)
     assert 3.75 < len(fast) / rate < 4.05

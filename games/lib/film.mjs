@@ -9,7 +9,7 @@ import { serve, CHROME } from "../watch.mjs";
 export async function open(game, query, { player, mine, width = 1280, height = 720, before } = {}) {
   const server = await serve(game, { port: 0, ...(player ? { player } : {}), ...(mine ? { mine } : {}) });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "film-"));
-  const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, `--window-size=${width},${height}`, "--hide-scrollbars", "--mute-audio", "--no-first-run", "--use-angle=d3d11", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, `--window-size=${width},${height}`, "--hide-scrollbars", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--use-angle=d3d11", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const where = await new Promise((ok, bad) => {
     let said = ""; const t = setTimeout(() => bad(new Error("Chrome did not start: " + said.slice(-300))), 20000);
     chrome.stderr.on("data", (d) => { said += d; const m = /ws:\/\/[^\s]+/.exec(said); if (m) { clearTimeout(t); ok(m[0]); } });

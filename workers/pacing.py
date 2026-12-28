@@ -157,8 +157,8 @@ def shortened(sound, rate, words):
     return out
 
 
-def haste(sound, rate, words, goal=0.39, most=1.18):
-    """How much faster a line has to be to sound like the owner, who needs 0.36 to 0.42 seconds a word. The voice is about 15 % slower. More than 18 % would be heard."""
+def haste(sound, rate, words, goal=0.39, most=1.1):
+    """How much faster a line has to be to sound like the owner, who needs 0.36 to 0.42 seconds a word. The voice is about 15 % slower. More than 10 % makes it sound squeezed."""
     on = np.flatnonzero(sounding(sound, rate))
     if len(on) < 2 or words < 3:  # one long shout is not slow
         return 1.0

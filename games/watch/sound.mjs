@@ -1,12 +1,18 @@
-// The sound of the stream, all of it: whoever opens the page needs no other source. The voice comes in from the talker (GET /_voice). The game's own sound goes through one knob (see first.js), which turns down while the voice talks. Gifts, levels and
+// The sound of the stream, all of it: whoever opens the page needs no other source. The voice comes in from the talker (GET /_voice). The game's own sound goes through one knob (see first.js): it always runs under the voice, a little lower while somebody talks. Gifts, levels and
 // crashes get short sounds, made here from plain tones, so there is no music that somebody else owns. Dropper has no sound of its own and gets wind.
-const GAME = 2.2, UNDER = 1; // how loud the game is, and how loud under the voice
+const GAME = { dropper: 0.42, strimmer: 0.57, "leaf-blower": 0.7 }, UNDER = 0.6; // how loud each game is, and how much of that is left under the voice
+
+/** The last thing before the speakers. It catches the peaks, so a scream is loud but never crackles. */
+function limiter(ctx) {
+  const stop = new DynamicsCompressorNode(ctx, { threshold: -6, ratio: 20, knee: 0, attack: 0.001, release: 0.08 }), down = new GainNode(ctx, { gain: 0.66 });
+  stop.connect(down); return { into: stop, out: down };
+}
 
 /** Plays the voice as it comes in: 16 bit, 24000 a second. A little is kept in hand, so a hiccup of the PC is not heard. */
-async function speech(page, ctx) {
+async function speech(ctx, to) {
   const RATE = 24000, up = new GainNode(ctx, { gain: 2.1 }), even = new DynamicsCompressorNode(ctx, { threshold: -20, ratio: 3, attack: 0.004, release: 0.16, knee: 8 });
   let hand = 0.25; // seconds in hand. Every hiccup makes it longer, because a gap inside a word sounds like mumbling
-  up.connect(even); page.sound.straight(even, ctx);
+  up.connect(even); even.connect(to);
   for (;; await new Promise((r) => setTimeout(r, 700))) try {
     const from = (await fetch("/_voice")).body.getReader(); let odd = new Uint8Array(0), next = 0;
     for (;;) {
@@ -20,9 +26,9 @@ async function speech(page, ctx) {
 }
 
 export function sound(page, game, me) {
-  const ctx = new AudioContext(), all = new GainNode(ctx, { gain: 0.5 }); page.sound.straight(all, ctx);
+  const ctx = new AudioContext(), all = new GainNode(ctx, { gain: 0.5 }), end = limiter(ctx); all.connect(end.into); page.sound.straight(end.out, ctx);
   const wake = () => { for (const c of [ctx, ...page.sound.knobs.keys()]) if (c.state === "suspended") c.resume().catch(() => {}); };
-  speech(page, ctx);
+  speech(ctx, end.into);
   let until = 0, clock = 0, level = -1, ring = 0, wind = null;
   const knob = (v, slow) => page.sound?.turn(v, slow);
   /** One tone that fades out: when it starts, its pitch, how long, how loud, its shape, and the pitch it slides to. */
@@ -58,8 +64,8 @@ export function sound(page, game, me) {
     voice(seconds) { until = clock + seconds; },
     frame(dt) {
       clock += dt; wake();
-      const now = clock < until + 0.15 ? 0 : 1;
-      if (now !== level) { level = now; knob(now ? GAME : UNDER, now ? 0.35 : 0.06); all.gain.setTargetAtTime(now ? 0.5 : 0.28, ctx.currentTime, 0.08); }
+      const now = clock < until + 0.6 ? 0 : 1; // stays down between two sentences, so the game does not jump up and down
+      if (now !== level) { level = now; knob(GAME[game] * (now ? 1 : UNDER), now ? 0.6 : 0.15); all.gain.setTargetAtTime(now ? 0.5 : 0.3, ctx.currentTime, 0.15); }
       if (!wind) return;
       const { tap } = me, fast = Math.min(3, tap.pace || 1);
       wind.g.gain.setTargetAtTime(me.alive ? 0.5 + 0.16 * fast : 0.12, ctx.currentTime, 0.2); wind.f.frequency.setTargetAtTime(300 + 170 * fast + (me.shift?.down ? 320 : 0), ctx.currentTime, 0.25);

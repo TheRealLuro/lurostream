@@ -18,16 +18,21 @@
       Math.random = () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
     }
   } else window.requestAnimationFrame = (f) => draw(run(f));
-  // All sound of the game goes through one knob, so that a voice can be heard over it.
+  // The games start silent until somebody moves the slider in their menu. On the stream page they always play, and the page does the mixing.
+  // Nothing is stored, so the setting for your own play stays.
+  if (ask.has("stream")) { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return /^hms-.+-volume$/.test(k) ? "1" : get.call(this, k); }; }
+  // All sound of the game goes through one knob, so that a voice can be heard over it. For a stream it is evened out first: a roaring engine and a rustle are then about equally loud.
   if (window.AudioNode) {
-    const knobs = new Map(), connect = AudioNode.prototype.connect; let level = 1;
+    const knobs = new Map(), into = new Map(), ends = [], connect = AudioNode.prototype.connect; let level = 1;
     AudioNode.prototype.connect = function (to, ...rest) {
       if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
       let k = knobs.get(this.context);
-      if (!k) { k = new GainNode(this.context, { gain: level }); connect.call(k, to); knobs.set(this.context, k); }
-      return connect.call(this, k, ...rest);
+      if (!k) { k = new GainNode(this.context, { gain: level }); connect.call(k, to); knobs.set(this.context, k); ends.push([k, this.context, "game"]);
+        const even = ask.has("stream") ? new DynamicsCompressorNode(this.context, { threshold: -30, ratio: 4, knee: 12, attack: 0.02, release: 0.4 }) : k; if (even !== k) connect.call(even, k); into.set(this.context, even); }
+      return connect.call(this, into.get(this.context), ...rest);
     };
-    page.sound = { knobs, straight: (from, ctx) => connect.call(from, ctx.destination), turn(v, slow) { level = v; for (const [c, k] of knobs) k.gain.setTargetAtTime(v, c.currentTime, slow); } };
+    page.sound = { knobs, ends, straight: (from, ctx) => { ends.push([from, ctx, "voice"]); return connect.call(from, ctx.destination); }, // ends: what is heard, for a recorder
+      turn(v, slow) { level = v; for (const [c, k] of knobs) k.gain.setTargetAtTime(v, c.currentTime, slow); } };
   }
   // Viewer events come in the way the app sends them.
   const hear = new Set();

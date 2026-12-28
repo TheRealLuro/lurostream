@@ -67,6 +67,7 @@ def paced(tts, text, voice, mood, speed, cancel):
 
 
 TRIES = 3
+LIVELY = {"temperature": 1.1, "top_p": 0.95}  # with this, ten of the owner's own reactions came out with nearly their range of melody (19.9 half tones, the owner has 21.6). The voice's own setting had 18.9
 LONGEST = 0.45  # seconds: the longest silence inside a line that is spoken whole. The owner's quick talk has none much longer
 
 
@@ -78,7 +79,7 @@ def whole(tts, text, voice, mood, speed, cancel):
     best, words = None, max(1, len(text.split())) * (1.25 if speed == "slow" else 1)
     for _ in range(TRIES):
         made, rate = [], 24000
-        for piece, rate in tts.stream(text=text, speaker=voice, instruct=mood + SPEEDS.get(speed, ""), max_new_tokens=int(min(longest(text), 40 + 12 * words)), cancel_event=cancel):
+        for piece, rate in tts.stream(text=text, speaker=voice, instruct=mood + SPEEDS.get(speed, ""), max_new_tokens=int(min(longest(text), 40 + 12 * words)), cancel_event=cancel, **LIVELY):
             made.append(np.asarray(piece, np.float32))
         if cancel.is_set() or not made:
             break
