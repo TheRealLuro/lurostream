@@ -32,14 +32,35 @@ FORMS = {
 LOUD = {"lost": 1.35, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
+DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
+FRONT = {"ttv", "itz", "itzz", "its", "xxx", "xx", "x", "im", "iam"}
 TAILS = {"plays", "gaming", "games", "live", "ttv", "official", "wav", "real", "the"}
 
 
 def called(name):
-    """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Xoxo Ren."""
-    words = [w for w in re.split(r"[\W_\d]+", name or "") if len(w) > 2 or (w.lower() in ("mo", "jo", "al", "ty", "bo", "ed"))]
-    words = [w for i, w in enumerate(words) if i == 0 or w.lower() not in TAILS]
+    """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Xoxo Ren, and "user8273649261" is User Eight Two."""
+    if m := re.fullmatch(r"\W*user\W*(\d{3,})\W*", name or "", re.I):  # what TikTok calls people who never picked a name
+        return "User " + " ".join(DIGITS[int(d)] for d in m[1][:2])
+    words = re.findall(r"[^\W\d_]+", name or "")
+    while len(words) > 1 and words[0].lower() in FRONT:
+        words = words[1:]
+    long = [w for w in words if len(w) > 2 or w.lower() in ("mo", "jo", "al", "ty", "bo", "ed")]
+    words = [w for i, w in enumerate(long) if i == 0 or w.lower() not in TAILS | FRONT]
     return " ".join(w.capitalize() for w in words[:2]) or re.sub(r"[\W_]+", " ", name or "").strip() or "somebody"
+
+
+def named(text, name):
+    """Whether a line says this name. For Big Tony, Tony is enough."""
+    said, words = re.findall(r"[^\W\d_]+", text.lower()), name.lower().split()
+    return any(w in said for w in words if len(w) > 2 or len(words) == 1) or bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I))
+
+
+def hail(text, names):
+    """Puts the names of people a line forgot where a person would shout them: a short line ends with them, a long one starts with them."""
+    who, end = several(names), re.search(r"[.!?]+$", text)
+    if len(text.split()) < 9 and end:
+        return f"{text[:end.start()]}, {who}{end[0]}"
+    return f"{who}! {text}"
 
 
 SMALL = {"the", "you", "your", "and", "with", "for", "that", "this", "from", "out", "into", "every", "while", "back", "than", "them", "they", "then", "wide", "over", "more", "less", "seconds",
@@ -92,14 +113,15 @@ def crowd(ms):
     who = several(names) if len(names) < 4 else f"{', '.join(names[:2])} and {len(names) - 2} more"
     events = lambda some: several([m["event"] for m in some][:5])
     told = f"{len(ms)} events hit you at the same time, from {who}." + (f" Against you: {events(bad)}." if bad else "") + (f" For you: {events(good)}." if good else "")
-    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one, and say how much is going wrong. Name one or two of them at most.",
+    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one, and say how much is going wrong. Go after one or two of them by name.",
                 moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, topic=topic(ms) | {"all", "every", "same", "once", "every"[:5], "too"}, thanks=False)
 
 
 def comments(ms):
     """What viewers wrote. Several that wait together get one answer that takes them all."""
     if len(ms) == 1:
-        return dict(kind="chat", form="chat", user=ms[0]["user"], message=ms[0]["text"], note="Answer exactly this, so that people who missed the comment still get it.", names=[])
+        who = called(ms[0]["user"])
+        return dict(kind="chat", form="chat", user=who, message=ms[0]["text"], note=f"Answer exactly this, so that people who missed the comment still get it, and call {who} by name.", names=[who])
     told = " ".join(f'{called(m["user"])}: "{m["text"]}"' for m in ms)
     return dict(kind="chat", form="chats", user="", message=told, note="These came in together. Everybody gets an answer, by name.", names=[called(m["user"]) for m in ms], every=True)
 
@@ -108,10 +130,10 @@ def moment(m):
     what, by = m["what"], m.get("by")
     who = f" {called(by['user'])} did it with {by['event']}." if by else ""
     if what == "streak over":
-        return dict(kind="bad moment", message=f"Your streak just ended at {m['levels']} in a row.{who}", moods=LOST, form="lost",
+        return dict(kind="bad moment", message=f"Your streak just ended at {m['levels']} in a row.{who}", moods=LOST, form="lost", names=[called(by["user"])] if by else [],
                     note=(f"Talk straight to {called(by['user'])}, half angry and half joking." if by else "It was not your fault, of course.") + " This is not over.")
     if what == "crash":
-        return dict(kind="bad moment", message=f"You just crashed.{who}", moods=LOST, form="lost", note=f"{score(m)} Quick and dramatic.")
+        return dict(kind="bad moment", message=f"You just crashed.{who}", moods=LOST, form="lost", names=[called(by["user"])] if by else [], note=f"{score(m)} Quick and dramatic.")
     if what == "record":
         return dict(kind="good moment", message=f"New record: {m['streak']} levels in a row!", moods=WON, form="won", note="Loud and cocky. Nobody in chat can beat you.")
     if what == "level":
@@ -122,7 +144,7 @@ def moment(m):
                     note=f"{score(m)} Talk straight to {called(m['user'])} and laugh about it. Cocky.")
     if what == "pile":
         return dict(kind="bad moment", message=f"{len(m['events'])} things are going wrong at once: {several(m['events'])}. {several([called(u) for u in m['users'][:3]]) if m['users'] else 'Chat'} did this.",
-                    moods=LOST + ["laughing"], form="crowd", note="Overwhelmed, but funny.")
+                    moods=LOST + ["laughing"], form="crowd", names=[called(u) for u in m["users"][:3]], note="Overwhelmed, but funny. Name at least one of them.")
     if what == "close":
         return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], busy=True, note="Sweating. Short and fast.")
     raise KeyError(what)

@@ -109,7 +109,8 @@ def test_memory_of_a_viewer(tmp_path):
 
 
 def test_names_and_limits():
-    assert [called(n) for n in ("jayden_07", "mia.plays", "ty_the_guy", "xoxo_ren", "dre.wav")] == ["Jayden", "Mia", "Ty Guy", "Xoxo Ren", "Dre"]
+    assert [called(n) for n in ("jayden_07", "mia.plays", "ty_the_guy", "xoxo_ren", "dre.wav", "TTV_Dre", "xXx_sniper_xXx", "itzz_mia22", "user8273649261", "\U0001f525Marcus\U0001f525", "999")] \
+        == ["Jayden", "Mia", "Ty Guy", "Xoxo Ren", "Dre", "Dre", "Sniper", "Mia", "User Eight Two", "Marcus", "999"]
     assert asks_if_real("are you a real person?") and asks_if_real("u a bot?") and not asks_if_real("do you like robots")
     assert allowed("You can't beat me, bro. I'm gonna kill this level.") and not allowed("go kill yourself") and not allowed("i know where he lives")
 
@@ -267,3 +268,20 @@ def test_it_can_be_silent_and_comes_back_by_itself(monkeypatch):
     gaps = w.gaps(least=0.7)
     assert len(gaps) >= 5 and 3 < sum(gaps) / len(gaps) < 13 and max(gaps) < 15, gaps
     assert 0.15 < sum(w.loud) / len(w.loud) < 0.6
+
+
+def test_whoever_sends_or_writes_something_hears_their_name():
+    from brain import forgot
+    from situations import comments, crowd, gifts, hail, moment, named
+    one = dict(what="gift", id=1, user="mia.plays", event="Fog Bank", kind="hinder", coins=10, gift="Rosa", does="Fog hides the garden.", count=1, times=1, level=6, streak=5, best=9, goal={"done": 1, "all": 9, "left": 30})
+    two, three = {**one, "id": 2, "user": "big.tony"}, {**one, "id": 3, "user": "lena"}
+    assert forgot(gifts([one]), "I cannot see a thing!") == ["Mia"] and forgot(gifts([one]), "Mia, I cannot see a thing!") == []
+    assert forgot(gifts([one, two]), "Mia, I cannot see a thing!") == ["Big Tony"]  # two people, two names
+    assert forgot(crowd([one, two, three]), "Tony, what is this!") == [] and len(forgot(crowd([one, two, three]), "What is this!")) == 1
+    assert forgot(comments([{"user": "jayden_07", "text": "are you tired"}]), "Never.") == ["Jayden"]
+    assert forgot(comments([{"user": "jayden_07", "text": "are you tired"}, {"user": "lena", "text": "hi"}]), "Hi Lena!") == ["Jayden"]
+    assert forgot(moment({**one, "what": "streak over", "levels": 7, "by": one}), "No way, it is gone!") == ["Mia"]
+    assert forgot(moment({**one, "what": "record"}), "Nobody can beat me!") == []
+    assert named("big tony, stop", "Big Tony") and not named("tonight is my night", "Big Tony") and not named("Miami is nice", "Mia")
+    assert hail("I cannot see!", ["Mia"]) == "I cannot see, Mia!"
+    assert hail("I am walking into every single tree in this garden, bro.", ["Mia", "Lena"]) == "Mia and Lena! I am walking into every single tree in this garden, bro."

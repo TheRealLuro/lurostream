@@ -21,6 +21,7 @@ import numpy as np
 
 from corpus import build, situation
 from limits import CLAIMS, allowed, asks_if_real
+from situations import hail, named
 from style import Style
 from wording_score import copied
 
@@ -92,6 +93,13 @@ def chat_messages(text):
         elif line and not line.startswith("#") and now in ("normal", "opinion", "troll", "suggestion", "politics"):
             (political if now == "politics" else calm).append(line)
     return calm, political
+
+
+def forgot(s, text):
+    """The names a line should say and does not. When three or more people did something at once, one of them is enough, unless everybody asked something."""
+    names = list(dict.fromkeys(s.get("names") or ()))
+    missing = [n for n in names if not named(text, n)]
+    return missing if s.get("every") or len(names) < 3 else names[:1] if len(missing) == len(names) else []
 
 
 class Brain:
@@ -182,7 +190,7 @@ class Brain:
                  "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "",
                  way[0] if way else "Only a few shouted words." if shape["short"] else "Quick, one or two sentences." if shape["busy"] else ""]
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        before, names = [r["text"] for r in recent], s.get("names", ())
+        before = [r["text"] for r in recent]
         usual = self.always(without, game=True)
         near = self.similar(s["kind"], s["message"], without, about="dodging-politics" if politics else None)[-4:]
         best, parroted = None, set()
@@ -195,16 +203,20 @@ class Brain:
             old = {id for id, run in runs.items() if run > COPIED - 2}
             again = copied(text, before) if before else 0
             wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + len(self.style.worn(text, before))
-                     + (2 if names and not any(n.lower() in text.lower() for n in names) else 0) + (6 if copied(text, [s["message"]]) > 5 else 0)
+                     + len(forgot(s, text)) + (6 if copied(text, [s["message"]]) > 5 else 0)
                      + (3 if s.get("thanks") and not THANKS.search(text) else 0) + (4 if out["cut"] else 0) + self.style.far(text, size, shape["short"]) + self.style.alike(text, before)
-                     + self.beside(s, text) + (4 if s.get("every") and not all(n.lower() in text.lower() for n in names) else 0))
+                     + self.beside(s, text))
             if best is None or wrong < best[0]:
                 best = wrong, {**out, "text": text, "copied": max(runs.values(), default=0), "again": again, "now": scene}
             if wrong < 1.6:  # as good as it gets. Trying again would only cost time
                 break
             parroted |= old
         # A line that mostly says the same again is worse than a short silence.
-        return best[1] if best and best[1]["again"] < 7 else None
+        if not best or best[1]["again"] >= 7:
+            return None
+        if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
+            best[1]["text"] = hail(best[1]["text"], missing)
+        return best[1]
 
     @staticmethod
     def beside(s, text):
