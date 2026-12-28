@@ -101,6 +101,16 @@ def miscounts(text, scene):
     return sum(w in COUNTS and w not in (told if after in ("events", "things", "at", "gifts", "of") else known) for w, after in zip(said, said[1:] + [""]))
 
 
+def steady(text, most):
+    """At most so many written pauses. The owner stops once in 17 words, Luro after every shout, and the voice really waits at every one."""
+    parts = re.split(r"\.\.\.+", text)
+    out = parts[0]
+    for i, p in enumerate(parts[1:], 1):
+        rest = p.strip()
+        out += ("..." if i <= most and rest else "." if not rest or rest[0].isupper() else ",") + p
+    return out
+
+
 def deaf(way, text):
     """Was told to call out to chat or the mods, and does not. Or to say something more than once, and says it once."""
     if not way:
@@ -236,7 +246,7 @@ class Brain:
         ask = lambda slot: self.go_on([a for a in usual + [a for a in near if a not in usual] if a["id"] not in parroted], recent[-2:], now, s.get("moods") or MOODS,
                                       ("normal", "slow", "fast") if calm else ("fast", "normal"), size[1], loud, slot)
         for out in (out for _ in range(tries) for out in (list(self.both.map(ask, (1, 2))) if loud else [ask(0)])):
-            text = HANGING.sub("", ended(fresh(out["text"], before))) if out else ""
+            text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 1 if loud and len(out["text"].split()) > 9 else 0 if loud else 2) if out else ""
             if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
                 continue
             runs = {a["id"]: copied(once(text), [once(a["said"])]) for a in self.answers}

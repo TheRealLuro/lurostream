@@ -174,10 +174,10 @@ def crowd(ms):
     bad, good = [m for m in ms if m["kind"] == "hinder"], [m for m in ms if m["kind"] == "help"]
     names = list(dict.fromkeys(called(m["user"]) for m in sorted(ms, key=lambda m: -m["coins"] * m["count"])))
     who = several(names) if len(names) < 4 else f"{', '.join(names[:2])} and {len(names) - 2} more"
-    events = lambda some: several([m["event"] for m in some][:5])
-    told = f"{len(ms)} events hit you at the same time, from {who}." + (f" Against you: {events(bad)}." if bad else "") + (f" For you: {events(good)}." if good else "")
-    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one, and say how much is going wrong. Go after one or two of them by name.",
-                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, topic=topic(ms) | {"all", "every", "same", "once", "too", number(len(ms))}, thanks=False)
+    worst = lambda some: " and ".join(dict.fromkeys(feels(m) for m in sorted(some, key=lambda m: -m["coins"] * m["count"])[:2]))
+    told = f"{len(ms)} events hit you at the same time, from {who}." + (f" The worst of it: {worst(bad)}." if bad else f" The best of it: {worst(good)}.")
+    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole mess at once, but name one thing that really happened. Go after one or two of them by name.",
+                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, topic=topic(ms) | {"once", number(len(ms))}, thanks=False)
 
 
 def comments(ms):

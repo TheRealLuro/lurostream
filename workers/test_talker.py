@@ -48,7 +48,8 @@ def test_every_comment_gets_an_answer_even_between_gifts():
     say = lambda k: {"what": "chat", "user": f"fan{k}", "text": f"question {k}", "at": 0, "weight": WEIGHT["chat"][0], "id": None}
     d.waiting = [say(0), say(1), say(2)]
     t = d.choose(1, calm=False)
-    assert len(t["moments"]) == 3 and t["every"] and all(f"question {k}" in t["message"] for k in range(3)) and not d.waiting
+    assert len(t["moments"]) == 2 and t["every"] and all(f"question {m['text'][-1]}" in t["message"] for m in t["moments"]) and len(d.waiting) == 1
+    assert len(d.choose(2, calm=False)["moments"]) == 1 and not d.waiting  # and the third one right after
     # Small gifts without end: a comment gets its turn all the same.
     d.waiting, told = [say(9)], []
     for k in range(40):
@@ -360,3 +361,11 @@ def test_jokes_stop_before_threats_and_numbers_are_the_right_ones():
     scene = "4 events hit you at the same time, from Mia.\n[You are on level 6 with 5 in a row.]"
     assert miscounts("Five things at once!", scene) == 1 and miscounts("Four things at once!", scene) == 0 and miscounts("I had five in a row!", scene) == 0
     assert "helps you" in situations.gifts([gift(1, event="Leaf Vacuum", kind="help")])["note"] and "hits you" in situations.gifts([gift(1)])["note"]
+
+
+def test_a_pile_up_names_what_happened_and_shouts_do_not_drag():
+    from brain import steady
+    assert steady("No... no... Tony... Stop... I had it...", 1) == "No... no. Tony. Stop. I had it." and steady("No... no", 0) == "No, no"
+    told = situations.gifts([gift(1, event="Dog", coins=100), gift(2, event="Fog Bank", coins=5), gift(3, event="Jail", coins=300)])
+    assert "jail" in told["message"] and "dog ran right through" in told["message"] and "fog" not in told["message"] and "every" not in told["topic"]
+    assert "three" in told["topic"]
