@@ -438,6 +438,13 @@ def test_luro_is_told_what_an_event_does_to_the_streamer():
 def test_no_talk_like_an_assistant_and_no_claim_to_be_a_person():
     from limits import CLAIMS, MACHINE
     assert MACHINE.search("Because I don't have a physical body.") and MACHINE.search("I am a digital entity, Sunny.") and CLAIMS.search("I'm just a person, bro.")
+    from brain import CAUGHT
+    from limits import DENIES
+    for lie in ("I'm not AI, bro!", "AI? No I'm not, you're crazy!", "I ain't no bot", "There's no AI here", "I'm human, dude", "That's a real human voice, bro"):
+        assert CLAIMS.search(lie) or DENIES.search(lie), lie
+    for asked, _, said in CAUGHT:
+        assert asks_if_real(asked) and not CLAIMS.search(said) and not DENIES.search(said) and allowed(said), said
+    assert asks_if_real("ai voice lol") and asks_if_real("ur a robot") and not asks_if_real("bots in chat") and not asks_if_real("what's your real name")
     assert not MACHINE.search("My body hurts, bro.") and not CLAIMS.search("I'm the goat, chat.")
 
 

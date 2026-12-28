@@ -30,6 +30,11 @@ SAYINGS = {**{w: rf"\b{w}\b" for w in ("oh my gosh", "oh my god", "what the heck
 SHOUT = re.compile(r"(no|yes|yo|stop|wait|come on|oh no|go|look at that|get out)\b[^,]*$", re.I)
 
 
+UM = re.compile(r"\b(?:um|uh)\b", re.I)
+TRAILS = re.compile(r"\bso,? yeah\W*$", re.I)
+STAYS = re.compile(r"I\b|I'|[A-Z][a-z]+[A-Z]|[A-Z]{2}|(?!The|A|An|You|We|He|She|It|That|This|There|They|What|Who|Why|How|But|And|So|No|Nah|Yeah|My|If|When|Now|Just|Let|Do|Did|Is|Are|Everyone)[A-Z][a-z]+\b")  # keeps its capital after an "um"
+
+
 def said_in(text, some):
     """Which of these expressions are in a text."""
     plain = text.lower().replace("\u2019", "'").replace(",", "")
@@ -109,6 +114,10 @@ class Style:
                 for k in said_in(part, SAYINGS) & self.sayings:
                     at = re.search(SAYINGS[k], part.lower().replace("\u2019", "'").replace(",", ""))
                     self.uses.setdefault(k, []).append((i == 0 and at.start() < 14, "" if private else part.strip()))
+        # How often they hesitate and trail off while they just talk. In the game they do not, so only calm lines get it.
+        easy = [a["said"] for a in answers if a.get("kind") in ("chat", "quiet")]
+        self.ums = sum(len(UM.findall(t)) for t in easy) / max(1, sum(len(t.split()) for t in easy))
+        self.yeahs = sum(bool(TRAILS.search(t)) for t in easy) / max(1, len(easy))
         thick = sorted(self.slang(ws) for ws in said if len(ws) > 6)
         self.thick = thick[int(len(thick) * 0.9)] if thick else 0.2  # nine out of ten answers have less slang than this
 
@@ -142,6 +151,24 @@ class Style:
         for i, p in enumerate(parts):
             if p[-1:] in "!?" and len(p.split()) < 5 and not any(n in p for n in names) and (said_in(p, SAYINGS) & self.sayings or SHOUT.match(p)):
                 return " ".join([*parts[:i], p, p, *parts[i + 1:]])
+        return text
+
+    def loose(self, text, before, dice):
+        """An "um" and a "so, yeah" where the owner has them, as often as the owner does. Luro never writes one, and talk without any sounds read out."""
+        if UM.search(text) or (before and UM.search(before[-1])):
+            return text
+        if dice.random() < self.ums * len(text.split()):
+            # Mostly after a comma, sometimes at the start of a sentence. Never in the first two words or the last three, and not between a word and its copy.
+            spots = [(m.end(), 2 if m[0][0] == "," else 1) for m in re.finditer(r"(?:,|[.!?]) (?=[A-Za-z])", text) if len(text[:m.end()].split()) >= 2 and len(text[m.end():].split()) >= 3
+                     and text[:m.start()].split()[-1].lower() != text[m.end():].split()[0].strip(",.!?").lower()]
+            if spots:
+                at = spots[dice.choice(len(spots), p=np.array([w for _, w in spots]) / sum(w for _, w in spots))][0]
+                rest = text[at:]
+                if text[at - 2] != ",":
+                    rest = rest if STAYS.match(rest) else rest[0].lower() + rest[1:]
+                return text[:at] + ("um, " if text[at - 2] == "," else "Um, ") + rest
+        if text[-1:] == "." and len(text.split()) > 7 and not TRAILS.search(text) and dice.random() < self.yeahs:
+            return text + " So, yeah."
         return text
 
     def dry(self, kind, text, before):

@@ -27,7 +27,7 @@ from corpus import PRIVATE, build, situation
 from demos import LINES, own
 import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
-from limits import CLAIMS, MACHINE, allowed, asks_if_real
+from limits import CLAIMS, DENIES, MACHINE, allowed, asks_if_real
 from situations import BIG, EVENTS, RUSH, called, comments, hail, named
 from spoken import spoken
 from streamer import KNOWN, ROWS, SHARE, offer, overdone, used
@@ -59,6 +59,10 @@ OWN = 6  # with this many recorded reactions to one kind of moment, Luro learns 
 MOVES = {True: ["Tell the mods to ban them", "Blame everybody who is watching", "Say you are turning the stream off", "Swear that it will not stop you, because you are too good", "You cannot believe that it happened right now", "All your work was for nothing", "You were so close", "Call them a traitor", "Say that it is fine and that you will just do it again"],
          False: ["Tell everybody to spam W's for them", "Call them the goat", "Brag that nobody can beat you now", "Take back everything bad you ever said about them", "Say that they saved you", "You cannot believe how good that is"]}
 CLEVER = re.compile(r"\b(like (a|an|my|some|somebody|when) \w+|(bigger|smaller|taller|faster|slower) than|as (big|tall|small|slow|fast) as|grandma|grandpa|my mom)\b", re.I)  # the owner never does that when something happens
+# When somebody says that this is an AI. It gets a joke that plays along, never a denial.
+CAUGHT = [("are you ai", "laughing", "Beep boop! Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
+          ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
+          ("is this real", "laughing", "You're crazy, dude, you come in here and that's your first question? Beep boop, sit down and watch.")]
 CLEAR = 3  # from here on a line makes sense, see sense()
 NONSENSE = 0.5  # below this nothing is said at all
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
@@ -428,9 +432,9 @@ class Brain:
         hurry = size[1] <= RUSH
         notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
-                 "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 "They say you are an AI. Tease them and play along, like it is the funniest thing you heard today, then go back to the game. Never deny it and never say you are human." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = [] if politics else self.closest(s)
+        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in CAUGHT] if real else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
@@ -451,7 +455,7 @@ class Brain:
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
             for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
-                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
+                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
@@ -472,6 +476,8 @@ class Brain:
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
         if not hurry and not (alone and len(best[1]["text"].split()) > SHOUT - 3):
             best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
+        if s["kind"] in ("chat", "quiet") and not hurry:
+            best[1]["text"] = self.style.loose(best[1]["text"], before, self.dice)
         return best[1]
 
     def outburst(self, s, recent=()):
