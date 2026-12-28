@@ -110,7 +110,9 @@ shredder, fetching or carrying one, or mowing a row, and leaves out the rest.
 
 **Two inputs in OBS**, so that each has its own volume and music can go next to them: one browser source with `http://127.0.0.1:7410/stream?sound=game` (picture and game sound) and one with `http://127.0.0.1:7410/voice` (only the voice, no picture). Tick "Control audio via OBS" for both. Nothing else makes a sound: no tones for gifts, no wind, no noise between the lines. Dropper has no sound of its own.
 
-`workers/talker.py <data> <voice.gguf> --page` talks over it: it hears what happens (`GET /_moments`), lets Luro write a line, and sends the voice into the page (`POST /_voice`). Gifts wait up to 5 seconds, so that the event and the reaction come together. `--out "CABLE Input"` sends the voice to a virtual cable instead.
+**Strimmer is always on the football pitch**, on the stream, when you play and in practice (`map` in `lib/files.mjs`). Whatever is picked in the menu changes nothing.
+
+`workers/talker.py <data> <voice.gguf> --page` talks over it: it hears what happens (`GET /_moments`), lets Luro write a line, and sends the voice into the page (`POST /_voice`). Gifts wait up to 8 seconds, so that the event and the reaction come together. Comments are not all answered: the language model says how much everybody would react to each one (`Brain.matters`), people who say the same count together, and only the best one above a bar gets an answer. The bar is low in a quiet chat and high in a busy one (`bar` in `picker.py`). `--out "CABLE Input"` sends the voice to a virtual cable instead.
 
 ## Ten steps of events
 
@@ -124,8 +126,16 @@ name like `normal`. The streamer's choices go after it: `7:4:Push=0,Blur=99` is 
 ## Gifts, coins and events
 
 Viewers send whatever gift they like. Its price in coins picks a row in `play/prices.mjs`, and chance picks an event from that row, so
-nobody has to tie events to gift names. While a game is open with `watch.mjs`, real gifts come in at `http://127.0.0.1:7410/tiktok` from a
-Hype My Stream webhook for "any gift" (POST). `gifts.json` has the coins of every gift in the app's own list.
+nobody has to tie events to gift names.
+
+**A real TikTok LIVE:** `node games/watch.mjs strimmer --stream tall --crowd none --tiktok <TikTok name>` lets the gifts and comments of that
+LIVE in (`tiktok.mjs`). It can be started before the LIVE, waits for it, and comes back after a break. A combo counts as its first gift at
+once, and as all the others together when it is over. Comments go to the talker. It only reads and needs no login. The connector is installed
+once with `npm install --ignore-scripts --prefix tools/tiktok tiktok-live-connector@2.4.0` (MIT; later versions have another licence). It asks
+Euler Stream, a free service, to sign the connection, and that service gets the TikTok name. `node games/tiktok.mjs <TikTok name>` only prints what comes in.
+
+**Hype My Stream** can send gifts as well, with a webhook for "any gift" (POST) to `http://127.0.0.1:7410/tiktok`. It sends no comments.
+`gifts.json` has the coins of every gift in the app's own list.
 
 The hub writes its choices to `data/games/events.json`: `goal` is the busiest step to train for, `most` how many events may run at once,
 and `coins` the prices that differ. Practice takes them over at the start of the next round.

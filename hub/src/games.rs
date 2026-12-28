@@ -134,7 +134,8 @@ pub struct Watching(Child);
 impl Watching {
     /// With `folder` the owner plays, and what they do is written down there.
     /// With `stream` the picture is made for viewers.
-    pub fn start(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<Picture>) -> Result<Self> {
+    /// With `tiktok` the gifts and comments of that LIVE come in.
+    pub fn start(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<Picture>, tiktok: Option<&str>) -> Result<Self> {
         let mut cmd = Command::new("node");
         cmd.arg(script("games", "watch.mjs")?).args([game, "--crowd", crowd]);
         if let Some(folder) = folder {
@@ -148,6 +149,9 @@ impl Watching {
                 cmd.args(["--phone", "1"]);
             }
         }
+        if let Some(name) = tiktok {
+            cmd.args(["--tiktok", name]);
+        }
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         hide_console(&mut cmd);
         Ok(Self(cmd.spawn().context("Could not open the game. It needs Node")?))
@@ -157,6 +161,35 @@ impl Watching {
 impl Drop for Watching {
     fn drop(&mut self) {
         kill_tree(&mut self.0);
+    }
+}
+
+/// How the connection to the owner's real LIVE is doing. games/tiktok.mjs writes it down.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TikTok {
+    /// "connecting", "waiting", "live" or "trouble".
+    pub state: String,
+    pub why: String,
+    pub gifts: u32,
+    pub comments: u32,
+}
+
+impl TikTok {
+    pub fn file(data: &Path) -> std::path::PathBuf {
+        data.join("games/tiktok.json")
+    }
+
+    pub fn read(data: &Path) -> Option<Self> {
+        serde_json::from_slice(&std::fs::read(Self::file(data)).ok()?).ok()
+    }
+
+    pub fn told(&self) -> String {
+        match self.state.as_str() {
+            "live" => format!("Connected to your LIVE: {} gifts, {} comments", self.gifts, self.comments),
+            "connecting" => "Connecting to TikTok".into(),
+            _ => self.why.clone(),
+        }
     }
 }
 

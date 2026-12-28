@@ -2,6 +2,8 @@
 // each frame is drawn. With ?steady the clock only moves when told, for filming and for checking.
 (() => {
   const ask = new URLSearchParams(location.search), steady = ask.has("steady");
+  // Always the same map, whatever was picked in the menu before.
+  if (window.__map && ask.get("map") !== window.__map) { ask.set("map", window.__map); history.replaceState(null, "", `${location.search.replace(/[?&]map=[^&]*/g, "").replace(/^&/, "?") || "?"}&map=${window.__map}`.replace("?&", "?")); }
   const page = (window.__harness = { tap: null, before: null, steady });
   window.__tap = (tap) => { page.tap = tap; };
   const draw = window.requestAnimationFrame.bind(window);

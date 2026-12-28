@@ -39,6 +39,7 @@ FEATURES = ("asks a question", "talks to you directly", "strong emotion", "fits 
             "about the game", "new face")
 CHOICES = ("chat", "suggestion", "troll", "politics", "game")
 RISKY = ("troll", "politics")
+SAME = 0.72  # from here on two comments ask the same thing
 WORD = re.compile(r"[a-z0-9']+")
 FILLER = frozenset("the and but for are was with this that have has had its it's you your just like what when how why who "
                    "can will would get got not all out now lol lmao haha bro".split())
@@ -63,6 +64,7 @@ class Event:
     kind: str = "chat"
     coins: float = 0.0
     new: bool = False
+    worth: float = 0.0  # how much everybody would react if it was answered, from Brain.matters()
     vec: np.ndarray | None = None
 
 
@@ -126,6 +128,19 @@ def ranks(v: np.ndarray) -> np.ndarray:
     return 1 + (v[None] > v[:, None]).sum(1) + ((v[None] == v[:, None]).sum(1) - 1) / 2
 
 
+def wanted(batch: list[Event]) -> np.ndarray:
+    """How much each comment is worth, and more when several people say the same thing."""
+    V = np.stack([e.vec for e in batch])
+    same = V @ V.T > SAME
+    others = [len({o.user for o, s in zip(batch, row) if s} - {e.user}) for e, row in zip(batch, same)]
+    return np.array([e.worth for e in batch], float) + 0.7 * np.log2(1 + np.array(others, float))
+
+
+def bar(a_minute: float) -> float:
+    """What a comment has to be worth to be answered. In a quiet chat nearly everybody who says something gets an answer, in a busy one only the best."""
+    return float(np.interp(a_minute, (3, 8, 20, 60), (-0.8, 0.0, 0.8, 1.4)))
+
+
 def describe(batch: list[Event], topic: np.ndarray | None) -> np.ndarray:
     """One row per comment: the clues in FEATURES, then the rule's score, then 1."""
     words = [set(WORD.findall(e.text.lower())) for e in batch]
@@ -149,6 +164,8 @@ def describe(batch: list[Event], topic: np.ndarray | None) -> np.ndarray:
     F = np.array(rows, float)
     fused = sum(1 / (60 + ranks(F[:, k])) for k in (2, 3, 4))
     rule = 0.3 * (fused - fused.mean()) / (fused.std() + 1e-9) if len(batch) > 1 else np.zeros(1)
+    if any(e.worth for e in batch):
+        rule = rule + 0.8 * wanted(batch)
     return np.hstack([F, rule[:, None], np.ones((len(batch), 1))])
 
 
@@ -208,6 +225,7 @@ class Picker:
         self.waiting: dict[str, Event] = {}
         self.people: set[str] = set()
         self.answers: list[Answer] = []
+        self.said: deque = deque(maxlen=40)
         self.X, self.y = [], []
         if self.log and self.log.exists():
             for line in self.log.read_text(encoding="utf-8").splitlines():
@@ -236,7 +254,11 @@ class Picker:
         return [e for e in self.waiting.values()
                 if lately[e.user] < s.same_person[0] and not (e.kind in RISKY and risky >= s.risky[0])]
 
-    def pick(self, now: float, topic: str = "") -> dict:
+    def a_minute(self, now: float) -> float:
+        return sum(now - e.at < 60 and e.kind in CHOICES for e in self.events)
+
+    def pick(self, now: float, topic: str = "", least: float | None = None) -> dict:
+        """The comment to answer, or none if nothing is worth at least `least`."""
         self.judge(now)
         batch = self.allowed(now)
         if not batch:
@@ -246,11 +268,20 @@ class Picker:
         for e in batch:
             if e.vec is None:
                 e.vec = next(vecs)
-        X = describe(batch, next(vecs) if topic else None)
+        about = next(vecs) if topic else None
+        if least is not None:
+            lately = [v for at, v in self.said if now - at < 180]  # what was answered a moment ago is not answered again
+            batch = [e for e, w in zip(batch, wanted(batch)) if w >= least and not any(float(e.vec @ v) > SAME for v in lately)]
+            if not batch:
+                return {"id": None}
+        X = describe(batch, about)
         post = self.learned()
         i, chances = thompson(post, X, self.rng)
         e = batch[i]
-        del self.waiting[e.id]
+        self.said.append((now, e.vec))
+        for o in batch:  # whoever asked the same has been answered too
+            if o is e or least is not None and float(o.vec @ e.vec) > SAME:
+                del self.waiting[o.id]
         self.answers.append(Answer(e.id, e.user, e.kind, X[i].tolist(), float(chances[i])))
         gain = X[i, :len(FEATURES)] * post.m[:len(FEATURES)]
         why = [FEATURES[k] for k in np.argsort(-gain)[:2] if gain[k] > 0.02]

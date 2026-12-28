@@ -41,7 +41,7 @@ export async function open(game, query, { player, mine, width = 1280, height = 7
     await new Promise((r) => setTimeout(r, 100));
   }
   return {
-    run, problems,
+    run, problems, server,
     /** A real key or mouse event, as if someone sat at the PC. */
     hands: (method, params) => call(`Input.${method}`, params),
     picture: async (quality = 88) => Buffer.from((await call("Page.captureScreenshot", { format: "jpeg", quality, optimizeForSpeed: true })).data, "base64"),

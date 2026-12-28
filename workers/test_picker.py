@@ -145,3 +145,30 @@ def test_results_are_remembered(tmp_path):
     assert len(log.read_text().splitlines()) == 1 and json.loads(log.read_text())["lag"] == 5
     again = P.Picker(words, log=log)
     assert again.y == p.y and np.allclose(again.learned().m, p.learned().m)
+
+
+def judged(rows, least, now=100.0, p=None):
+    p = p or P.Picker(words, P.Settings(max_age=30), seed=1)
+    for i, (user, text, worth) in enumerate(rows):
+        p.event(P.Event(id=f"{now}-{i}", at=now - 1, user=user, text=text, worth=worth))
+    return p, p.pick(now, least=least)
+
+
+def test_only_comments_that_matter_are_answered():
+    p, got = judged([("a", "it is", -2.0), ("b", "nice one there", -1.0)], least=0.0)
+    assert got["id"] is None and len(p.waiting) == 2  # they stay until they are too old, in case others say the same
+    p, got = judged([("a", "it is", -2.0), ("b", "bet you crash before level five", 3.0), ("c", "how tall are you", 0.8)], least=0.0)
+    assert got["id"] == "100.0-1"
+
+
+def test_the_same_question_from_many_people_counts_more_and_is_answered_once():
+    many = [(u, "what game is this", -0.4) for u in "abcd"]
+    assert judged(many[:1], least=0.5)[1]["id"] is None
+    p, got = judged(many, least=0.5)
+    assert got["id"] and not p.waiting
+    assert judged([("e", "what game is this", 2.0)], 0.5, now=130.0, p=p)[1]["id"] is None  # just answered
+    assert judged([("f", "what game is this", 2.0)], 0.5, now=400.0, p=p)[1]["id"]  # minutes later there are new people
+
+
+def test_a_quiet_chat_gets_more_answers_than_a_busy_one():
+    assert P.bar(1) < 0 < P.bar(15) < P.bar(100)

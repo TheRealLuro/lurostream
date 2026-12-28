@@ -40,7 +40,7 @@ for (const game of ["strimmer", "leaf-blower"]) test(`${game}: the way to a line
     trips++; if (!straight) around++;
   }
   console.log(`${game}: ${trips} trips, ${around} of them around something`);
-  assert.ok(trips > 25 && around > (game === "strimmer" ? 0 : 3));
+  assert.ok(trips > 25 && (game === "strimmer" || around > 3)); // nothing is in the way on the football pitch
 });
 
 test("rows leave nothing standing in a section", () => {

@@ -8,9 +8,10 @@ import { fileURLToPath } from "node:url";
 
 export const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tools/hms-games");
 const SOURCE = "https://github.com/hypemystream/hypemystream/releases/download/web-games-v1/";
+/** `map` is the only map that is played, on the stream, by the owner and in practice: "golf", "stadium" (football) or "beach". */
 export const GAMES = {
   dropper: { name: "HMS - Dropper", zip: "dropper-1.0.zip", sha256: "e6e89ad575a364d2fa1cf5e85bfeb9d4693b430aa9683ae2bbd4dd6d3a208ee8", script: "assets/index-BDGwWkIE.js" },
-  strimmer: { name: "HMS - Strimmer", zip: "strimmer-1.0.zip", sha256: "8981e7e733a920f00defec30cf4dd64f9fb579364fce258ec288061765e7001d", script: "assets/index-B9yzkNlS.js" },
+  strimmer: { name: "HMS - Strimmer", zip: "strimmer-1.0.zip", sha256: "8981e7e733a920f00defec30cf4dd64f9fb579364fce258ec288061765e7001d", script: "assets/index-B9yzkNlS.js", map: "stadium" },
   "leaf-blower": { name: "HMS - Leaf Blower", zip: "leaf-blower-1.0.zip", sha256: "29b8f0068ca772742a2dc986ea21b8b0998c6fcf85ce086b5e9aca89a5da024b", script: "assets/index-BLYgnLOa.js" },
 };
 

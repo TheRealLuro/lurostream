@@ -84,12 +84,12 @@ impl HubApp {
 
     /// Opens the real game with the best player in it.
     pub(super) fn watch(&mut self, id: &str) {
-        self.open_game(id, self.games.crowd, None);
+        self.open_game(id, self.games.crowd, None, None);
     }
 
     /// The same, with everything viewers should see on top.
-    pub(super) fn watch_stream(&mut self, id: &str, crowd: usize, picture: Picture) {
-        self.open_game(id, crowd, Some(picture));
+    pub(super) fn watch_stream(&mut self, id: &str, crowd: usize, picture: Picture, tiktok: Option<&str>) {
+        self.open_game(id, crowd, Some(picture), tiktok);
     }
 
     pub(super) fn close_game(&mut self) {
@@ -104,7 +104,7 @@ impl HubApp {
         });
     }
 
-    fn open_game(&mut self, id: &str, crowd: usize, stream: Option<Picture>) {
+    fn open_game(&mut self, id: &str, crowd: usize, stream: Option<Picture>, tiktok: Option<&str>) {
         self.games.watching = None; // both would use the same address
         if self.games.chat.is_none() {
             self.games.chat = Some(Chat::read(self.lib.dir()));
@@ -116,7 +116,7 @@ impl HubApp {
             2 => chat.crowd(&chat.goal.to_string(), id),
             _ => "pile10".to_owned(),
         };
-        let opened = Watching::start(id, &crowd, None, stream);
+        let opened = Watching::start(id, &crowd, None, stream, tiktok);
         self.games.watching = self.check(opened);
     }
 
@@ -125,7 +125,7 @@ impl HubApp {
         self.games.watching = None;
         let chat = self.games.chat.clone().unwrap_or_default();
         let crowd = chat.crowd(&if self.games.busy { TYPICAL.to_string() } else { "none".to_owned() }, id);
-        let opened = Watching::start(id, &crowd, Some(&self.lib.dir().join("games/mine")), None);
+        let opened = Watching::start(id, &crowd, Some(&self.lib.dir().join("games/mine")), None, None);
         self.games.watching = self.check(opened);
     }
 

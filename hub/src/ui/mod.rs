@@ -39,6 +39,8 @@ pub struct Settings {
     /// The outfit group worn last.
     pub outfit: String,
     pub mute_headphones: bool,
+    /// The TikTok name whose LIVE sends gifts and comments, as the owner typed it.
+    pub tiktok: String,
     /// Makes the voice hurry. Version 1 needs it; later ones learned the owner's pace.
     pub fast_voice: bool,
     /// The trained voice in use. Empty means the newest.
@@ -78,12 +80,13 @@ struct Notice {
 impl HubApp {
     pub fn new(ctx: &egui::Context, lib: Library) -> Self {
         theme::apply(ctx);
-        let settings = std::fs::read(lib.dir().join("settings.json"))
+        let settings: Settings = std::fs::read(lib.dir().join("settings.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let notice = (!lib.problems().is_empty())
             .then(|| Notice { text: lib.problems().join("\n"), is_error: true });
+        let real = !settings.tiktok.trim().is_empty();
         Self {
             thumbs: Thumbs::new(ctx.clone(), lib.dir().join("thumbs")),
             lib,
@@ -98,7 +101,7 @@ impl HubApp {
             collect: Default::default(),
             data: Default::default(),
             live: Default::default(),
-            stream: Default::default(),
+            stream: stream::StreamState::new(real),
             train: Default::default(),
             games: Default::default(),
             twin: Default::default(),

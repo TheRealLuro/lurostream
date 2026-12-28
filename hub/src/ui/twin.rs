@@ -501,7 +501,7 @@ impl HubApp {
                     ui.label(theme::small(if self.shows_real() {
                         format!("Starts {who}, Luro and the live picture. They use about 10 GB of graphics memory, so close games first.")
                     } else {
-                        format!("Starts {who} and Luro. They use about 7 GB of graphics memory.")
+                        format!("Starts {who} and Luro. They use about 10 GB of graphics memory.")
                     }));
                 } else {
                     ui.spinner();

@@ -44,7 +44,8 @@ READING = (0.8, 1.8)  # seconds it takes to look at chat before answering
 GLANCE = (0.5, 0.9)  # the same while something else is waiting
 TALKING = 0.1  # how loud normal talk is, before the page makes it louder
 IN_HAND = 1.0  # seconds of a line that must be there before it starts
-TOGETHER = 2  # comments that wait together get one answer
+TOGETHER = 1  # one comment at a time. The others were not worth an answer, or somebody asked the same
+GAP = (7, 16)  # seconds between two comments that it picks, in a quiet and in a busy chat. In between it plays, talks about the game or says nothing
 HEARD = 4.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
 PATIENT = 2.5  # unless a gift has waited longer than this: a late reaction to an event is worse than a comment without an answer
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
@@ -529,7 +530,7 @@ def main():
             print(json.dumps(m, ensure_ascii=False), flush=True)
 
     from brain import Brain, start_luro
-    from picker import Event, Picker, Settings
+    from picker import Event, Picker, Settings, bar
 
     stop, moments, dice, server = threading.Event(), queue.Queue(), random.Random(a.seed), None
     speech = Speech(a.voice, sys.stderr)
@@ -541,8 +542,9 @@ def main():
     director, mixer = Director(memory, dice), Mixer()
     director.opinions = situations.topics(a.data / "topics.txt")
     talker = Talker(brain, speech, mixer, director, a.port, tell, loudness(a.data))
-    picker = Picker(brain.embed, Settings(max_age=90, same_person=(5, 8), risky=(5, 10)), log=a.data / "picked.jsonl")
+    picker = Picker(brain.embed, Settings(max_age=20, same_person=(5, 8), risky=(5, 10)), log=a.data / "picked.jsonl")
     brain.line(dict(kind="chat", message="are we live", user="chat"))  # the first answer is slow, so nobody has to wait for it
+    brain.matters("hello")
     brain.line(dict(kind="good moment", message="You are live.", user="", form="help"))  # and so is the first shout
     if not speech.ready.wait(300) or speech.child.poll() is not None:
         raise RuntimeError("The voice did not start. It needs about 3.4 GB of free graphics memory")
@@ -555,6 +557,24 @@ def main():
     if a.chat:
         threading.Thread(target=comments, args=(a.chat, moments, dice, stop), daemon=True).start()
 
+    def judge():
+        """How much a comment is worth takes a moment, so it is asked on the side."""
+        known = {}
+        while not stop.is_set():
+            try:
+                at, m = judging.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            key = " ".join(m["text"].lower().split())
+            try:
+                known[key] = known[key] if key in known else brain.matters(m["text"])
+            except (OSError, ValueError, KeyError):
+                continue
+            moments.put({**m, "what": "judged", "at": at, "worth": known[key]})
+
+    judging = queue.Queue()
+    threading.Thread(target=judge, daemon=True).start()
+
     def commands():
         for row in sys.stdin:
             if row.strip():
@@ -565,7 +585,7 @@ def main():
 
     threading.Thread(target=commands, daemon=True).start()
     tell(ready=True, answers=len(brain.answers), louder={k: round(v, 2) for k, v in talker.gains.items()})
-    began, picked, saved, number = time.perf_counter(), 0.0, time.time(), 0
+    began, look, saved, number = time.perf_counter(), 0.0, time.time(), 0
     try:
         while not stop.is_set() and speech.child.poll() is None:
             now = time.perf_counter()
@@ -579,15 +599,19 @@ def main():
                 elif m["what"] == "comment":
                     if situations.says_nothing(m["text"]):  # "yes it is", "there u go": they mean something to their writer only
                         continue
+                    if judging.qsize() < 24:  # more than a chat of several hundred comments a minute
+                        judging.put((time.time(), m))
+                elif m["what"] == "judged":
                     number += 1
-                    picker.event(Event(id=str(number), at=time.time(), user=m["user"], text=m["text"], kind=m["kind"]))
+                    picker.event(Event(id=str(number), at=m["at"], user=m["user"], text=m["text"], kind=m["kind"], worth=m["worth"]))
                 else:
                     director.hear(m, now)
-            # Everybody gets an answer. Only when more comments wait than fit in one, those that people react to most go first.
-            if now - picked > 0.3 and sum(m["what"] == "chat" for m in director.waiting) < TOGETHER:
-                picked = now
-                choice = picker.pick(time.time())
+            # Only comments that everybody would react to get an answer, and the best one goes first.
+            if now > look and not any(m["what"] == "chat" for m in director.waiting):
+                look, busy = now + 0.3, picker.a_minute(time.time())
+                choice = picker.pick(time.time(), least=bar(busy))
                 if choice["id"]:
+                    look = now + float(np.interp(busy, (3, 20), GAP))
                     e = next(e for e in picker.events if e.id == choice["id"])
                     picker.answered(choice["id"], time.time())
                     director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": WEIGHT["chat"][0], "id": None})

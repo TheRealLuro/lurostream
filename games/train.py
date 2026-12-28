@@ -180,6 +180,7 @@ def main():
     if o.lessons is None: o.lessons = 0 if o.resume else o.minutes / 10
     if taught and o.lessons:
         s = lessons(p, g, s, hints, taught, (own_s, own_a, own_i) if owner else None, o.lessons, o.stop, dev)
+        if dev == "cuda": torch.cuda.empty_cache()  # the lessons took gigabytes, and the talker needs them more
         save(path.with_name(path.stem + "-lessons.json"), p, g.about, {}); p.loose.data.fill_(-1.6 if o.loose is None else o.loose)
     T, N, start, said, best, total, done = o.steps, g.n, time.time(), 0, -1e9, 0, []
     start = time.time()

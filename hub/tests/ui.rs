@@ -464,7 +464,7 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     h.get_by_label(hub::games::STREAM_LINK);
     h.get_by_label("3. Turn on Custom resolution: 1080 wide, 1920 high. Then drag it over the whole picture.");
     // Made-up viewers have no place on a real live, so it says so.
-    assert!(h.query_by_label_contains("The gifts and comments are made up for now").is_some());
+    assert!(h.query_by_label_contains("These gifts and comments are made up").is_some());
     shot(&mut h, "stream-link");
     click(&mut h, "Use OBS instead");
     h.run_steps(20);
@@ -472,6 +472,12 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     h.get_by_label("http://127.0.0.1:7410/voice");
     click(&mut h, "A window");
     assert!(h.query_by_label("http://127.0.0.1:7410/voice").is_none());
+    // With real viewers it needs the owner's name, and says nothing about made-up ones.
+    click(&mut h, "Real, from my TikTok LIVE");
+    assert!(h.query_by_label_contains("These gifts and comments are made up").is_none() && h.query_by_label("Fake chat comments").is_none());
+    h.get_by_label("Your TikTok name:");
+    shot(&mut h, "stream-real");
+    click(&mut h, "Made up, to practice");
     // One click sets everything for TikTok.
     click(&mut h, "Quick start for TikTok");
     h.get_by_label("Train your voice first. The stream talks with your own voice.");
@@ -536,7 +542,7 @@ fn the_twin_hears_answers_and_moves() {
     std::fs::create_dir_all(dir.path().join("data/voices")).unwrap();
     std::fs::write(dir.path().join("data/voices/My voice 1.gguf"), "x").unwrap();
     click(&mut h, "Twin");
-    h.get_by_label("Starts My voice 1 and Luro. They use about 7 GB of graphics memory.");
+    h.get_by_label("Starts My voice 1 and Luro. They use about 10 GB of graphics memory.");
     h.get_by_label("Wake it up");
     for label in ["Black", "Tan", "Grey", "Shocked", "Hands up", "Grey model", "Green screen", "Copy my talking video", "Reset view"] {
         click(&mut h, label);

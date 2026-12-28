@@ -2,7 +2,8 @@
 // Only this PC can reach it. Viewer events can be sent the way the app sends them:
 //   http://127.0.0.1:7410/gift?giftName=Push&username=someone
 // With --stream tall (or wide), OBS and TikTok LIVE Studio can open http://127.0.0.1:7410/stream as a web source of 1080x1920 (or 1920x1080).
-// Real gifts come in at http://127.0.0.1:7410/tiktok, from a webhook for "any gift" in Hype My Stream. Their coins pick the event.
+// With --tiktok <TikTok name> the gifts and comments of that LIVE come in, see tiktok.mjs. The coins of a gift pick the event.
+// Hype My Stream can send gifts too, with a webhook for "any gift" to http://127.0.0.1:7410/tiktok.
 // To try that without a stream:   http://127.0.0.1:7410/gift?coins=30&username=someone
 import http from "node:http";
 import fs from "node:fs";
@@ -12,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { files, GAMES } from "./lib/files.mjs";
 import { tapped } from "./lib/load.mjs";
 import { coinsOf, eventFor, chosen, Once } from "./gifts.mjs";
+import { follow, nameOf } from "./tiktok.mjs";
 import PRICES from "./play/prices.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -52,7 +54,7 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
     try {
       // Another website open in the browser must not be able to press buttons here.
       if (q.headers.origin && q.headers.origin !== `http://127.0.0.1:${server.address().port}`) { a.writeHead(403); return a.end(); }
-      if (name === "" || name === "index.html") return give(held.get("index.html").toString("utf8").replace(/<script type="module"/, `<script>window.__game="${game}"</script><script src="/_watch/first.js"></script><script type="module"`).replace("</body>", `<script type="module" src="/_watch/play.mjs"></script></body>`), "html");
+      if (name === "" || name === "index.html") return give(held.get("index.html").toString("utf8").replace(/<script type="module"/, `<script>window.__game="${game}";window.__map="${GAMES[game].map ?? ""}"</script><script src="/_watch/first.js"></script><script type="module"`).replace("</body>", `<script type="module" src="/_watch/play.mjs"></script></body>`), "html");
       if (name === GAMES[game].script) return give(tapped(game, false), "js");
       // The same link for every game, so a stream program has to be set up only once.
       if (name === "stream") { a.writeHead(302, { location: `/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}${url.searchParams.get("sound") === "game" ? "&sound=game" : ""}`, "cache-control": "no-store" }); return a.end(); }
@@ -98,6 +100,9 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
       a.writeHead(404); a.end();
     } catch (e) { a.writeHead(500); a.end(String(e.message)); }
   });
+  server.pay = pay;
+  /** A real comment, for the talker. */
+  server.comment = ({ user, text }) => { for (const t of talkers) t.write(`data: ${JSON.stringify({ what: "comment", kind: "chat", user, text })}\n\n`); };
   return new Promise((ok, bad) => server.once("error", bad).listen(port, "127.0.0.1", () => ok(server)));
 }
 
@@ -107,8 +112,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [game = "dropper", ...rest] = process.argv.slice(2), ask = new URLSearchParams();
   for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
   if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
-  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen", "phone"]) shown.delete(k); // the stand-ins for TikTok are only for the window here
+  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen", "phone", "tiktok"]) shown.delete(k); // the stand-ins for TikTok are only for the window here
   const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
+  if (nameOf(ask.get("tiktok"))) {
+    const note = path.join(HERE, "../data/games/tiktok.json"); fs.mkdirSync(path.dirname(note), { recursive: true });
+    follow(nameOf(ask.get("tiktok")), { gift: (g) => server.pay(g.coins, g.user, g.gift), comment: server.comment, tell: (s) => { try { fs.writeFileSync(note, JSON.stringify(s)); } catch { /* the hub is reading it */ } } });
+  }
+  ask.delete("tiktok");
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
   const url = `http://127.0.0.1:${server.address().port}/?${ask}`;
   console.log(url);

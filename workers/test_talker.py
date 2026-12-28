@@ -43,13 +43,14 @@ def test_a_crowd_of_events_gets_one_huge_reaction():
     assert t["loud"] == max(situations.LOUD.values()) > 1.2 > 1 > situations.LOUD["chat"] and set(t["moods"]) <= {"shocked", "annoyed", "laughing"}
 
 
-def test_every_comment_gets_an_answer_even_between_gifts():
+def test_picked_comments_are_answered_one_by_one_even_between_gifts():
     d = director()
     say = lambda k: {"what": "chat", "user": f"fan{k}", "text": f"question {k}", "at": 0, "weight": WEIGHT["chat"][0], "id": None}
     d.waiting = [say(0), say(1), say(2)]
     t = d.choose(1, calm=False)
-    assert len(t["moments"]) == 2 and t["every"] and all(f"question {m['text'][-1]}" in t["message"] for m in t["moments"]) and len(d.waiting) == 1
-    assert len(d.choose(2, calm=False)["moments"]) == 1 and not d.waiting  # and the third one right after
+    assert len(t["moments"]) == 1 and f"question {t['moments'][0]['text'][-1]}" in t["message"] and len(d.waiting) == 2
+    d.choose(2, calm=False), d.choose(3, calm=False)
+    assert not d.waiting
     # Small gifts without end: a comment gets its turn all the same.
     d.waiting, told = [say(9)], []
     for k in range(40):

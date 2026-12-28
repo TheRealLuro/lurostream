@@ -244,7 +244,7 @@ impl HubApp {
                         let started = Brain::start(self.lib.dir(), self.lib.dir().join("luro.log"));
                         self.live.brain = self.check(started);
                     }
-                    ui.label(theme::small("Uses about 3.5 GB of graphics memory."));
+                    ui.label(theme::small("Uses about 6 GB of graphics memory."));
                 }
                 Some(b) if !b.ready => {
                     ui.spinner();

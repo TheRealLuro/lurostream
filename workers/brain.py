@@ -24,6 +24,7 @@ import numpy as np
 
 from corpus import build, situation
 from demos import LINES, own
+from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, MACHINE, allowed, asks_if_real
 from situations import BIG, EVENTS, called, comments, hail, named
 from spoken import spoken
@@ -45,11 +46,8 @@ The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did w
 Talk like in the earlier lines: loud, cocky, funny, a little dramatic, never like an assistant. Say the viewer's name once.
 When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji."""
-CHECK = """What happened on a live stream: {scene}
-The streamer says out loud: "{text}"
-
-You are a strict editor. Does any part of the line not make sense, not belong there, contradict the rest, or repeat itself for no reason? Answer with one word, yes or no."""
 CLEAR = 3  # from here on a line makes sense, see sense()
+NONSENSE = 0.5  # below this nothing is said at all
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
 WARMTH = 0.9  # how freely Luro picks its words
 ALWAYS = 40  # answers that are in every prompt. Luro reads them only once, so they cost no time
@@ -58,24 +56,27 @@ COPIED = 8  # more words in a row than this from one old answer is repeating, no
 THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
 SHRUG = re.compile(r"(doesn.t|does not|didn.t|did not|don.t) (even )?(matter|affect|bother|care|do anything)|\bno big deal|\bit.s fine\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
-LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run
+QWEN = ROOT / "models/qwen/Qwen3.5-9B-Ultra-Uncensored-Heretic-Q4_K_M.gguf"  # writes the lines. Read side by side with Luro's on the same events and comments, its lines made sense far more often
+LURO = ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"  # does it when Qwen is not there
+LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run. Fits Luro only
 LIKE = 0.5  # how much of it counts. At full strength it makes up things that never happened, at a quarter it sounds more like an assistant than like the owner
 
 
 def start_luro():
-    """Luro on the graphics card, about 3.5 GB. Gives the address and the running program."""
+    """The language model on the graphics card, about 5.8 GB. Gives the address and the running program."""
+    luro = not QWEN.exists()
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"),
-                               "-ngl", "99", "-c", "18432", "-np", "3", "--swa-full",  # keeps the examples in memory, for two lines that are written at the same time, and one for checking them
-                               *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if LIKE and LIKE_ME.exists() else []),
+    server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(LURO if luro else QWEN),
+                               "-ngl", "99", "-c", "24576", "-np", "4", "--jinja",  # four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
+                               *(["--swa-full"] if luro else []), *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if luro and LIKE and LIKE_ME.exists() else []),
                                 "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
     address = f"http://127.0.0.1:{port}"
     for _ in range(240):
         if server.poll() is not None:
-            raise RuntimeError("Luro did not start. It needs about 3.5 GB of free graphics memory")
+            raise RuntimeError("Luro did not start. It needs about 6 GB of free graphics memory")
         try:
             with urllib.request.urlopen(address + "/health", timeout=1):
                 return address, server
@@ -170,7 +171,7 @@ def habits(text, before, scene):
     return (0.7 * max(0, len(here - {"just"}) - 1) + 0.9 * len(here & lately) + (2 if before and starts(text) and starts(before[-1]) else 0)
             + (4 if re.search(r"\b(second|third|fourth|fifth) time\b", text, re.I) and "time already" not in scene else 0)
             + (3 if re.search(r"\b(he|she|him|his|her)\b", text, re.I) and not re.search(r"\b(he|she|him|his|her)\b", scene, re.I) else 0)  # nobody knows that about a viewer
-            + (4 if re.search(r"\bagain\b", text, re.I) and "time already" not in scene and "again" not in scene else 0))
+            + (4 if re.search(r"\bagain\b|\banother\b", text, re.I) and "time already" not in scene and not re.search(r"\bagain\b|\banother\b|\bmore\b", scene) else 0))
 
 
 def stiff(text, scene, vocabulary):
@@ -299,16 +300,25 @@ class Brain:
             parroted |= again_said
         return best[1] if best and best[0] < 10 else {"mood": "chill", "speed": "normal", "text": "Alright... Moving on.", "like": []}
 
-    def sense(self, scene, text):
-        """How sure Luro is, as a strict reader, that nothing in the line is odd. Tried on 17 lines that make sense and 14 that the owner called nonsense:
-        the good ones got 3.2 to 10, and all but one of the others less than 3. "Is it a good line?" was useless, it liked nearly all of them."""
-        body = {"messages": [{"role": "user", "content": CHECK.format(scene=scene, text=text)}], "temperature": 0, "max_tokens": 1, "logprobs": True, "top_logprobs": 12, "id_slot": 2, "cache_prompt": True,
+    def odds(self, before, last, a, b, slot):
+        """How much more likely the model says `a` than `b`."""
+        body = {"messages": [*before, {"role": "user", "content": last}], "temperature": 0, "max_tokens": 1, "logprobs": True, "top_logprobs": 20, "id_slot": slot, "cache_prompt": True,
                 "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
         request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=30) as reply:
             top = json.load(reply)["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
-        fine, odd = (sum(math.exp(t["logprob"]) for t in top if t["token"].strip().lower() == w) for w in ("no", "yes"))
-        return math.log((fine + 1e-6) / (odd + 1e-6))
+        yes, no = (sum(math.exp(t["logprob"]) for t in top if t["token"].strip().lower() == w) for w in (a, b))
+        return math.log((yes + 1e-6) / (no + 1e-6))
+
+    def sense(self, scene, text):
+        """How sure the model is that a normal person would say this at that moment. On 16 good and 15 odd lines the good ones scored higher in 92 of 100 pairs,
+        and only in 70 without the examples in judge.py: good ones got about 4, odd ones about 1."""
+        return self.odds(LINE_CHECK, line_question(scene, text), "ok", "odd", 2)
+
+    def matters(self, text):
+        """How much everybody watching would react if this comment was answered: above 1 is worth it even in a busy chat, below 0 hardly anybody cares.
+        On 30 comments that matter and 41 that do not, 99 of 100 pairs were in the right order."""
+        return self.odds(COMMENT_CHECK, text, "yes", "no", 3)
 
     def examples(self):
         """What is in front of every line, always the same, so Luro reads it only once: some of each kind, and the owner's own answers that somebody else can follow."""
@@ -382,7 +392,7 @@ class Brain:
             if best and best[0] < 2:
                 break
         # A line that nobody understands is worse than a short silence.
-        if not best or best[1]["again"] >= 7 or best[1]["sense"] < 0:
+        if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
             return None
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")

@@ -1,6 +1,6 @@
 //! The faceless stream: the real game with the keyboard, mouse and goals on top, and the owner's voice talking over it.
 use super::{HubApp, theme};
-use crate::games::{GAMES, Picture, STREAM_LINK};
+use crate::games::{GAMES, Picture, STREAM_LINK, TikTok};
 use crate::talk::{Event, Said, Talk};
 use egui::{Color32, RichText, Ui, vec2};
 use std::time::Duration;
@@ -10,7 +10,11 @@ const SHOWN: usize = 12;
 pub struct StreamState {
     pub(super) talk: Option<Talk>,
     game: usize,
-    /// How many gifts come in. The same list as when watching.
+    /// The gifts and comments come from the owner's own LIVE, and nothing is made up.
+    real: bool,
+    tiktok: Option<TikTok>,
+    looked: Option<std::time::Instant>,
+    /// How many made-up gifts come in. The same list as when watching.
     crowd: usize,
     pub(super) picture: Picture,
     /// The voice goes through the virtual cable as a microphone, instead of coming out of the page with the game's sound.
@@ -24,7 +28,14 @@ pub struct StreamState {
 impl Default for StreamState {
     fn default() -> Self {
         // A typical live. Without any viewers there would be little to talk about.
-        Self { talk: None, game: 0, crowd: 1, picture: Picture { tall: true, buttons: false, elsewhere: false }, mic: false, no_comments: false, said: Vec::new(), comment: String::new(), trouble: String::new() }
+        Self { talk: None, game: 0, real: false, tiktok: None, looked: None, crowd: 1, picture: Picture { tall: true, buttons: false, elsewhere: false }, mic: false, no_comments: false, said: Vec::new(), comment: String::new(), trouble: String::new() }
+    }
+}
+
+impl StreamState {
+    /// Real viewers from the start, once the owner has typed their TikTok name.
+    pub(super) fn new(real: bool) -> Self {
+        Self { real, ..Default::default() }
     }
 }
 
@@ -57,12 +68,27 @@ impl HubApp {
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Viewers:");
-                    Self::crowd_picker(ui, &mut self.stream.crowd);
-                    let mut comments = !self.stream.no_comments;
-                    if ui.checkbox(&mut comments, "Fake chat comments").on_hover_text("People ask and say things, and it answers the best ones.").changed() {
-                        self.stream.no_comments = !comments;
+                    ui.radio_value(&mut self.stream.real, false, "Made up, to practice");
+                    ui.radio_value(&mut self.stream.real, true, "Real, from my TikTok LIVE");
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if self.stream.real {
+                        let label = ui.label("Your TikTok name:");
+                        let field = ui.add(egui::TextEdit::singleline(&mut self.settings.tiktok).desired_width(180.0).char_limit(80)).labelled_by(label.id);
+                        if field.lost_focus() {
+                            self.save_settings();
+                        }
+                    } else {
+                        Self::crowd_picker(ui, &mut self.stream.crowd);
+                        let mut comments = !self.stream.no_comments;
+                        if ui.checkbox(&mut comments, "Fake chat comments").on_hover_text("People ask and say things, and Luro answers the ones everybody would react to.").changed() {
+                            self.stream.no_comments = !comments;
+                        }
                     }
                 });
+                if self.stream.real {
+                    ui.label(theme::small("Every gift sets off an event by its coins, and Luro answers the comments that everybody would react to. No password needed. The connection goes through Euler Stream, a free service that only gets this name."));
+                }
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Shape:");
                     ui.radio_value(&mut self.stream.picture.tall, true, "Upright, for TikTok");
@@ -85,7 +111,7 @@ impl HubApp {
                 None => {
                     let busy = self.train.running.is_some();
                     start = ui.add_enabled(!busy, egui::Button::new("Start the stream").min_size(vec2(150.0, 34.0))).on_disabled_hover_text("Wait until the voice training is done.").clicked();
-                    ui.label(theme::small("Uses about 7 GB of graphics memory. Nothing goes online by itself."));
+                    ui.label(theme::small("Uses about 10 GB of graphics memory, so close other games first. Nothing goes online by itself."));
                 }
                 Some(t) => {
                     if t.ready {
@@ -97,6 +123,10 @@ impl HubApp {
                     stop = ui.add(egui::Button::new("Stop the stream").min_size(vec2(0.0, 34.0))).clicked();
                 }
             });
+            if let Some(t) = self.stream.tiktok.as_ref().filter(|_| on && self.stream.real) {
+                let color = if t.state == "live" { theme::ACCENT } else if t.state == "trouble" { theme::WARN } else { theme::MUTED };
+                ui.label(RichText::new(t.told()).color(color));
+            }
             if self.stream.picture.elsewhere {
                 self.stream_steps(ui);
             }
@@ -155,8 +185,8 @@ impl HubApp {
         ui.label("4. Mute the microphone there, or viewers hear your room too.");
         ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
         ui.label(theme::small("Picture empty? LIVE Studio was open before the stream. Remove the link there and add it again."));
-        if self.stream.crowd > 0 || !self.stream.no_comments {
-            ui.label(RichText::new("The gifts and comments are made up for now. Before you go live, set Viewers to No events and turn off Fake chat comments.").color(theme::WARN));
+        if !self.stream.real && (self.stream.crowd > 0 || !self.stream.no_comments) {
+            ui.label(RichText::new("These gifts and comments are made up. Before you go live, set Viewers to Real.").color(theme::WARN));
         }
         egui::CollapsingHeader::new("Use OBS instead").show(ui, |ui| {
             ui.label("Add these two links as two browser sources, and tick \"Control audio via OBS\" for both. Then the game and your voice each have their own volume, and you can add music next to them.");
@@ -177,9 +207,16 @@ impl HubApp {
         let Some(voice) = self.voice_file() else {
             return self.say("Train your voice first. The stream talks with your own voice.");
         };
+        let name = self.settings.tiktok.trim().to_owned();
+        if self.stream.real && name.is_empty() {
+            return self.say("Type your TikTok name first, so your viewers' gifts and comments can come in.");
+        }
+        self.save_settings();
+        self.stream.tiktok = None;
+        let _ = std::fs::remove_file(TikTok::file(self.lib.dir())); // from the last stream
         let mic = self.stream.mic && self.has_cable();
         let outputs: &[&str] = if mic { &["CABLE Input"] } else { &[] };
-        let chat = if self.stream.no_comments { None } else {
+        let chat = if self.stream.no_comments || self.stream.real { None } else {
             let file = self.chat_file();
             self.check(file)
         };
@@ -188,7 +225,8 @@ impl HubApp {
         let started = Talk::start(self.lib.dir(), &voice, outputs, mic && !self.settings.mute_headphones, chat.as_deref());
         self.stream.talk = self.check(started);
         if self.stream.talk.is_some() {
-            self.watch_stream(GAMES[self.stream.game].0, self.stream.crowd, self.stream.picture);
+            let (crowd, real) = if self.stream.real { (0, Some(name.as_str())) } else { (self.stream.crowd, None) };
+            self.watch_stream(GAMES[self.stream.game].0, crowd, self.stream.picture, real);
         }
     }
 
@@ -200,6 +238,10 @@ impl HubApp {
     pub(super) fn run_stream(&mut self, ctx: &egui::Context) {
         let Some(talk) = &mut self.stream.talk else { return };
         let ready = talk.ready;
+        if self.stream.real && self.stream.looked.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
+            self.stream.looked = Some(std::time::Instant::now());
+            self.stream.tiktok = TikTok::read(self.lib.dir()).or(self.stream.tiktok.take());
+        }
         for event in talk.poll() {
             match event {
                 Event::Ready => {}

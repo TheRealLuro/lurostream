@@ -235,7 +235,7 @@ class Nonstop:
             cmd += ["--loose", "-1.2"]
             self.log(f"{game}: starts again from nothing")
         if played:
-            cmd += ["--mine", str(HOME / "mine"), "--hold", "0.02", "--like-me", "0.2" if fresh_play else "0.1"]
+            cmd += ["--mine", str(HOME / "mine"), "--hold", "0.02", "--like-me", "0.2" if fresh_play or about["fresh"] else "0.1"]
         began, rows, said = time.time(), 0, []
         step = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDDEN)
         for line in step.stdout:
@@ -366,6 +366,9 @@ def lock():
 
 
 def main():
+    if odd := [a for a in sys.argv[1:] if a.startswith("-") and a not in ("--only", "--fresh", "--stop")]:
+        print(f"Unknown: {' '.join(odd)}. There are --only <games>, --fresh <games> and --stop.")
+        return
     HOME.mkdir(parents=True, exist_ok=True)
     held = lock()
     if "--stop" in sys.argv:
@@ -390,7 +393,7 @@ def main():
         for game in sys.argv[sys.argv.index("--fresh") + 1].split(","):
             for end in (".json", ".pt"):  # only the practice copy. The best player and data/games/old stay
                 (HOME / "work" / f"{game}-last{end}").unlink(missing_ok=True)
-            n.state["games"][game].update(fresh=True, placed=False, stuck=0, doing="Stopped")
+            n.state["games"][game].update(fresh=True, placed=False, stuck=0, learned=0.0, kept={}, scores={}, since_start={}, streak={}, history=[], doing="Stopped")
         n.tell(running=False)
         print("They start again from nothing the next time training is started.")
         return
