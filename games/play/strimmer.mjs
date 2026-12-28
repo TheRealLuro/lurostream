@@ -1,13 +1,14 @@
 // Strimmer as numbers: one million tufts of grass to cut, walking behind a strimmer, while viewers grow it back.
 import { Walker, BODY, CROWDED, visitors, clamp, EVERY } from "./walker.mjs";
-import { Lawn, ROUTE } from "./route.mjs";
+import { Lawn, ROUTE, EDGES } from "./route.mjs";
+import { Hand, Key } from "./hand.mjs";
 export { EVERY };
 
 const WAYS = 12, RINGS = [[0.6, 1.5], [1.5, 3], [3, 6], [6, 12], [12, 26]], FLAGS = ["wide", "narrow", "triple", "fast", "slow", "stall", "trail", "reverse", "tall", "fog", "ride", "jail", "flip", "spin"];
 export const ACTIONS = ["walk", "side", "run", "turn"];
 export const SENSES = [...BODY, "blade_spin", "blade_reach", "riding", "mower_speed", "walk_speed", "lawn_left", "grass_ahead", "grass_right", "grass_near",
   ...Array.from({ length: 8 }, (_, d) => `room_${d * 45}deg`), ...RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => `grass_${a}to${b}m_${d * 30}deg`)),
-  ...Array.from({ length: 15 }, (_, i) => `blade_path_${i}`), ...FLAGS.map((f) => `${f}_left`), ...visitors(2), ...CROWDED, ...ROUTE];
+  ...Array.from({ length: 15 }, (_, i) => `blade_path_${i}`), ...FLAGS.map((f) => `${f}_left`), ...visitors(2), ...CROWDED, ...ROUTE, ...EDGES];
 
 // Where to look for grass, worked out once: a few spots in every slice of every ring.
 const SPOTS = RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => [0.17, 0.5, 0.83].flatMap((u) => [-0.3, 0.3].map((v) => {
@@ -19,6 +20,7 @@ const UNDO = [["fast", "slow"], ["wide", "narrow"]];
 export class Strimmer extends Walker {
   constructor(tap, input) {
     super(tap, input);
+    this.turns = 2.7; this.mouse = new Hand(1, 8); this.keys.KeyA = new Key(0.25, 0.35); this.keys.KeyD = new Key(0.25, 0.35); // the owner turns round in 1.2 to 2.5 seconds, on the way to the next row
     this.cut = 0; // tufts this player cut itself, not the ones viewers' helpers did
     const field = tap.field, real = field.cutCircle.bind(field);
     field.cutCircle = (x, z, r) => { const n = real(x, z, r); this.cut += n; return n; };
@@ -49,8 +51,8 @@ export class Strimmer extends Walker {
     for (const f of [2.95, 3.6, 4.4]) for (const r of [-1.6, -0.8, 0, 0.8, 1.6]) out[i++] = grass(f, r * reach);
     for (const f of FLAGS) out[i++] = Math.min(1, this.left(f) / 5);
     this.crowdAround(out, this.company(out, i, 2), FLAGS);
-    this.plan ??= new Lawn(`strimmer ${tap.map}`, half, { blocked: this.blocked, left: (x, z) => (Math.abs(x) < half && Math.abs(z) < half && mask[Math.floor((z + half) / cell) * side + Math.floor((x + half) / cell)] === 255 ? 1 : 0) });
-    this.plan.sense(out, SENSES.length - ROUTE.length, this);
+    this.plan ??= new Lawn(`strimmer ${tap.map}`, half, { blocked: this.blocked, tap });
+    this.plan.sense(out, SENSES.length - ROUTE.length - EDGES.length, this);
     return out;
   }
   facts() {

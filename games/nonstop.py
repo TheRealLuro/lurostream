@@ -235,7 +235,7 @@ class Nonstop:
             cmd += ["--loose", "-1.2"]
             self.log(f"{game}: starts again from nothing")
         if played:
-            cmd += ["--mine", str(HOME / "mine"), "--hold", "0.02", "--like-me", "0.2" if fresh_play or about["fresh"] else "0.1"]
+            cmd += ["--mine", str(self.moves(game)), "--hold", "0.02", "--like-me", "0.2" if fresh_play or about["fresh"] else "0.1"]
         began, rows, said = time.time(), 0, []
         step = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", creationflags=HIDDEN)
         for line in step.stdout:
@@ -256,6 +256,15 @@ class Nonstop:
             raise Stopped
         self.tell(game, doing="Comparing the new player with the best one", until=None)
         self.compare(game, best, last, about)
+
+    def moves(self, game):
+        """The folder with how the owner plays. Strimmer is played once more on a lawn first, so the player sees where the grass stood beside the owner's blade."""
+        if game != "strimmer":
+            return HOME / "mine"
+        out = subprocess.run(["node", str(HERE / "replay.mjs"), str(HOME / "mine"), str(HOME / "mine-now")], capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=HIDDEN)
+        if out.returncode:
+            raise RuntimeError("Your recordings could not be read: " + (out.stderr or out.stdout)[-400:])
+        return HOME / "mine-now"
 
     def compare(self, game, best, last, about):
         at, goal = about["step"], about.get("goal", STEPS)

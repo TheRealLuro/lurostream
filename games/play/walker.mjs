@@ -5,7 +5,6 @@ import { Hand, Key, Notice } from "./hand.mjs";
 export const EVERY = 0.1; // seconds between decisions
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const deg = 180 / Math.PI;
-const TURN = 1.8; // the fastest a relaxed hand turns, in radians a second
 const PIXEL = 0.0023; // how far one mouse pixel turns the view, from the game
 
 /**
@@ -25,6 +24,7 @@ export class Walker {
   constructor(tap, input) {
     this.tap = tap;
     this.input = input;
+    this.turns = 1.8; // the fastest a relaxed hand turns, in radians a second
     this.mouse = new Hand(1, 5); // turns start and end gently
     this.keys = { KeyW: new Key(0.4, 0.35), KeyS: new Key(0.4, 0.35), KeyA: new Key(0.4, 0.35), KeyD: new Key(0.4, 0.35), ShiftLeft: new Key(0.8, 0.35), Space: new Key(0.5, 0.35), KeyF: new Key(0.2) };
     this.fuss = { keys: 0, swings: 0 }; // keys pressed or let go, and turns that changed sides
@@ -76,7 +76,7 @@ export class Walker {
     this.mouse.move(dt);
     const side = Math.abs(this.mouse.at[0]) > 0.08 ? Math.sign(this.mouse.at[0]) : 0;
     if (side && side !== this.side) { if (this.side) this.fuss.swings++; this.side = side; }
-    this.part += (this.mouse.at[0] * TURN * dt) / PIXEL;
+    this.part += (this.mouse.at[0] * this.turns * dt) / PIXEL;
     const pixels = Math.trunc(this.part);
     if (pixels) { this.input.turn(pixels); this.part -= pixels; }
     // Speed as it really turned out, whatever the viewers did to it.

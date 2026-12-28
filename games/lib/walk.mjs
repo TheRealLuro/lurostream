@@ -17,10 +17,10 @@ const LINE = 0.9, CLOSER = 0.4;
 /**
  * What a person would not do, as a part of what a good player earns in the same time. `turning` is for turning more or less than the line
  * asks for, `off` for being beside the line, `away` for working with the back to where it should go, `back` for walking backwards, and
- * `lost` for time in which it does nothing for the plan. Swinging the blade from side to side cuts more than a clean line does, so
+ * `lost` for time in which it does nothing for the plan, and `strip` for grass left standing between two rows. Swinging the blade from side to side cuts more than a clean line does, so
  * without these costs nobody would ever walk one.
  */
-const COST = { turning: 0.6, jerk: 0.2, key: 0.3, swing: 0.5, off: 0.6, away: 0.5, back: 0.6, lost: 0.3 };
+const COST = { turning: 0.6, jerk: 0.2, key: 0.3, swing: 0.5, off: 0.6, away: 0.5, back: 0.6, lost: 0.3, strip: 0.5 };
 export const SCORE = "score";
 /** These would only end or pause the practice, so they are left out here. Tests cover them. */
 const SKIP = ["Reset Game", "Reset Game Timer", "Reset Game Save"];
@@ -81,11 +81,11 @@ export class Walk {
     me.act(action);
     for (let f = 0; f < this.frames; f++) this.frame();
     const earned = this.points.after(this, before), hand = me.mouse, still = Math.hypot(me.speed.x, me.speed.z) < 0.5 ? 1 : 0;
-    const { line, closer, off, work, facing } = road ? road.since(was, me) : { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
+    const { line, closer, off, work, facing, strip = 0 } = road ? road.since(was, me) : { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
     this.clock += DECISION;
     const behind = road?.backing ? 0 : Math.max(0, Math.sin(me.yaw) * me.speed.x + Math.cos(me.yaw) * me.speed.z), lost = earned.reward < 0.1 * good && line + closer < 0.05 ? 1 : 0, busy = work && me.keys.Space.down ? 1 : 0;
     const fuss = COST.back * Math.min(1, behind / 3) + COST.lost * lost + COST.turning * (hand.at[0] - asked) ** 2 + COST.jerk * Math.min(1, (hand.speed[0] / 3) ** 2) + COST.key * (me.fuss.keys - keys) + COST.swing * (me.fuss.swings - swings)
-      + COST.off * Math.min(1, (off / 0.8) ** 2) + COST.away * (busy && facing < 0.7 ? 1 : 0);
+      + COST.off * Math.min(1, (off / 0.8) ** 2) + COST.away * (busy && facing < 0.7 ? 1 : 0) + COST.strip * strip;
     const reward = earned.reward + (LINE * line + CLOSER * closer - fuss) * good;
     this.own += (reward / good) * own; // players are compared by the same things they practise for
     this.busy += busy; this.right += busy && facing > 0.8 ? 1 : 0; this.lined += work && Math.abs(off) < 0.4 ? 1 : 0; this.worked += work;

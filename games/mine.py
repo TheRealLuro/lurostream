@@ -102,43 +102,8 @@ def _circling(rows, keys):
     return out
 
 
-def _mowing(rows, keys):
-    """Strimmer. Straight stretches of at least 6 m are the owner's rows, and between two of them they were turning into the next one."""
-    n, out = len(rows), [None] * len(rows)
-    P = [(r["position"]["x"], r["position"]["z"]) for r in rows]
-    parts, i = [], 0
-    while i < n - 5:
-        j, h = i + 5, None
-        while j < n:
-            d = math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1])
-            last = math.atan2(P[j][1] - P[j - 5][1], P[j][0] - P[j - 5][0]); all_ = math.atan2(P[j][1] - P[i][1], P[j][0] - P[i][0])
-            if math.hypot(P[j][0] - P[j - 5][0], P[j][1] - P[j - 5][1]) < 0.8 or d < 0.5 or abs(_wrap(last - all_)) > 0.35 or math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]) > 3:
-                break
-            h = all_; j += 1
-        if h is not None and math.hypot(P[j - 1][0] - P[i][0], P[j - 1][1] - P[i][1]) >= 6:
-            parts.append((i, j - 1, math.cos(h), math.sin(h))); i = j
-        else:
-            i += 1
-    for k, (a, b, dx, dz) in enumerate(parts):
-        before = parts[k - 1][1] + 1 if k else 0
-        for i in range(max(before, a - 60), b + 1):
-            yaw = math.radians(rows[i]["rotation"]["yaw"]); me = (*P[i], math.sin(yaw), math.cos(yaw)); x, z = P[a]
-            if i < a:
-                far = math.hypot(x - me[0], z - me[1]); at, after, off, work = (x, z), (x, z), 0, 0
-            else:
-                along = (me[0] - x) * dx + (me[1] - z) * dz; long = math.hypot(P[b][0] - x, P[b][1] - z)
-                at, end = (x + dx * (along + 6), z + dz * (along + 6)), min(long, along + 9)
-                after, off, work, far = (x + dx * end, z + dz * end), (me[0] - x) * -dz + (me[1] - z) * dx, 1, 0
-            seen, err = _seen(me, at, after, (dx, dz), off, work, far)
-            if work and abs(err) > 0.9:
-                continue
-            d = max(1.5, math.hypot(at[0] - me[0], at[1] - me[1])); turning = abs(err) > 1.2
-            out[i] = seen + [-0.75 if turning else 1, 0, 1 if abs(err) < 0.25 else -1 if abs(err) > 0.6 else 0, max(-1, min(1, err * 1.5 if turning else 2 * 5.5 * math.sin(err) / d / 1.8)), 1 if work else -1]
-    return out
-
-
-def looking_back(file, game, had, raw):
-    """The plan's senses for a recording that was made before the player had that plan. None where the owner did something else."""
+def looking_back(file, had, raw):
+    """Leaf Blower: the plan's senses for a recording that was made before the player had that plan. None where the owner did something else."""
     import numpy as np
     try:
         rows = [json.loads(line) for line in file.with_suffix(".jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -149,7 +114,7 @@ def looking_back(file, game, had, raw):
     if n < 100 or np.corrcoef(x, raw[:n, had["x"]])[0, 1] < 0.999:
         return None  # the two files are not about the same moments
     keys = [{k: raw[i, had[k]] > 0.5 for k in ("key_s", "key_a", "key_d")} for i in range(n)]
-    return (_circling if game == "leaf-blower" else _mowing)(rows[:n], keys) + [None] * (len(raw) - n)
+    return _circling(rows[:n], keys) + [None] * (len(raw) - n)
 
 
 def load(folder, game, senses, actions):
@@ -173,7 +138,7 @@ def load(folder, game, senses, actions):
         which = [i for i, a in enumerate(actions) if a in w]
         y = np.stack([w[actions[i]] for i in which], 1).astype(np.float32)
         if plan and f"{plan}_ahead" not in had:
-            back = looking_back(file, game, had, raw)
+            back = looking_back(file, had, raw) if plan == "ring" else None  # Strimmer is played once more by replay.mjs instead
             if back is None:
                 continue
             at = [senses.index(k) for k in [f"{plan}_{k}" for k in LINE] + [f"drive_{a}" for a in ("walk", "side", "run", "turn", "blow")]]

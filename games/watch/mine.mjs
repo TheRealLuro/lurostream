@@ -1,12 +1,12 @@
 // The owner plays, and the player's hand copies theirs. Everything the player would sense is worked out as always, so what is written
 // down here can be learned from directly: what it saw, and what a person did about it.
-const TURN = 1.8, PIXEL = 0.0023, SOFT = 12; // the same as the player's own hand in walker.mjs
+const PIXEL = 0.0023, SOFT = 12; // the same as the player's own hand in walker.mjs
 const SAME = { ArrowUp: "KeyW", ArrowDown: "KeyS", ShiftRight: "ShiftLeft" };
 export const HANDS = ["walk", "side", "run", "turn", "blow"];
 
 /** Lets `me` follow the owner's real mouse and keys. Gives a function that says what the owner's hands are doing right now. */
 export function mirror(me, page = window, locked = () => !!document.pointerLockElement) {
-  const down = new Set(), hand = me.mouse;
+  const TURN = me.turns, down = new Set(), hand = me.mouse;
   let pixels = 0, big = 0, engine = false;
   const on = (type, f) => page.addEventListener(type, (e) => { if (e.isTrusted) f(e); }, true);
   on("keydown", (e) => { if (e.code === "KeyE" && !e.repeat) engine = !engine; down.add(SAME[e.code] ?? e.code); });
@@ -38,13 +38,13 @@ export function mirror(me, page = window, locked = () => !!document.pointerLockE
  * Writes the game down on this PC, ten times a second, two seconds at a time. Two files side by side: `.bin` has the numbers the player
  * senses and the owner's hands, ready to learn from. `.jsonl` has the same moments by name: position, turning, speed, points, events.
  */
-export function notebook(game, senses, post = (kind, body, name, last) => fetch(`/_mine?name=${name}&kind=${kind}`, { method: "POST", body, keepalive: last }).then((r) => r.text())) {
+export function notebook(game, senses, turns = 1.8, post = (kind, body, name, last) => fetch(`/_mine?name=${name}&kind=${kind}`, { method: "POST", body, keepalive: last }).then((r) => r.text())) {
   const wide = senses.length + HANDS.length, page = new Float32Array(wide * 20), name = `${game}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
   let n = 0, count = 0, lines = [], chain = Promise.resolve();
   const later = (kind, body, last = false) => { chain = chain.then(() => post(kind, body, name, last)).catch((e) => console.warn("not written down:", e)); };
   /** `last`: the window is closing, so the browser has to finish this by itself. */
   const send = (last = false) => { if (!n) return; later("bin", page.slice(0, n * wide), last); later("jsonl", lines.join(""), last); n = 0; lines = []; };
-  later("json", JSON.stringify({ game, every: 0.1, senses, hands: HANDS }));
+  later("json", JSON.stringify({ game, every: 0.1, turns, senses, hands: HANDS }));
   return {
     name,
     write(sensed, hands, facts) {

@@ -2,7 +2,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dice } from "../lib/page.mjs";
-import { rows } from "../play/route.mjs";
 
 async function begin(game, seed) {
   const { Practice, SENSES, ACTIONS } = await import(`../lib/${game}.mjs`), p = new Practice(seed, { crowd: "none" }), s = new Float32Array(SENSES.length);
@@ -27,7 +26,7 @@ for (const game of ["strimmer", "leaf-blower"]) test(`${game}: the way to a line
     p.me.sense(s);
     assert.ok(s.every(Number.isFinite), "a sense is not a number");
     const { plan } = p.me;
-    const to = plan.path[plan.i] ?? (() => { for (;;) { const x = (random() * 2 - 1) * 48, z = (random() * 2 - 1) * 48; if (plan.free[plan.cell(x, z)]) return { x, z }; } })();
+    const to = plan.row ?? (() => { for (;;) { const x = (random() * 2 - 1) * 48, z = (random() * 2 - 1) * 48; if (plan.free[plan.cell(x, z)]) return { x, z }; } })();
     plan.head(to.x, to.z);
     let x, z; do { x = (random() * 2 - 1) * 48; z = (random() * 2 - 1) * 48; } while (!plan.free[plan.cell(x, z)] || plan.away[plan.cell(x, z)] > 1e5);
     const most = plan.metres(x, z) * 1.5 + 20; let walked = 0, straight = true;
@@ -43,23 +42,82 @@ for (const game of ["strimmer", "leaf-blower"]) test(`${game}: the way to a line
   assert.ok(trips > 25 && (game === "strimmer" || around > 3)); // nothing is in the way on the football pitch
 });
 
-test("rows leave nothing standing in a section", () => {
-  const a = 26, b = 8.67, reach = 2.95, line = rows(a, b, 1.2, reach);
-  let miss = 0, all = 0;
-  for (let x = -a + 1; x < a - 1; x += 0.25) for (let z = -b + 1; z < b - 1; z += 0.25) { all++; if (!line.some((p) => Math.hypot(p.x + p.dx * reach - x, p.z + p.dz * reach - z) < 0.66)) miss++; }
-  assert.ok(miss / all < 0.04, `${((100 * miss) / all).toFixed(1)}% is missed`);
+/** How much stands in strips between what is cut: standing spots with cut grass close by on both sides, as a part of what is cut. */
+function strips(tap) {
+  const { SIDE, CELL, HALF } = tap, cut = (x, z) => tap.field.mask[Math.floor((z + HALF) / CELL) * SIDE + Math.floor((x + HALF) / CELL)] !== 255;
+  let left = 0, all = 0;
+  for (let x = -47; x < 47; x += 0.4) for (let z = -47; z < 47; z += 0.2) {
+    if (cut(x, z)) { all++; continue; }
+    const near = (way) => [0.3, 0.6, 0.9].some((d) => cut(x, z + way * d));
+    if (near(1) && near(-1)) left++;
+  }
+  return left / all;
+}
+
+test("strimmer: rows lie right next to each other, and the turn into the next one happens on the way", async () => {
+  const { p, drive } = await begin("strimmer", 11);
+  p.long = 90; p.begin({ fresh: true });
+  const { me, tap } = p, turns = []; let on = 0, work = 0, off = 0, moved = 0;
+  for (let i = 0; i < 880; i++) {
+    const a = drive(), t = me.plan.now;
+    if (t?.work) { work++; if (Math.abs(t.blade) < 0.2) on++; if (off > 5) turns.push(off / 10); off = 0; } else { off++; moved += Math.hypot(me.speed.x, me.speed.z) * 0.1; }
+    p.step(a);
+  }
+  turns.sort((a, b) => a - b);
+  assert.ok(on / work > 0.85, `the blade is on its line only ${((100 * on) / work).toFixed(0)}% of the time`);
+  assert.ok(strips(tap) < 0.04, `${(100 * strips(tap)).toFixed(1)}% stands in strips`); // the owner leaves 8.5%
+  assert.ok(turns.length > 5 && turns[turns.length >> 1] < 2.5, `turns take ${turns.join(", ")} s`);
+  assert.ok(moved / turns.length > 3, `it stands still to turn round: ${(moved / turns.length).toFixed(1)} m`);
+  assert.ok(me.cut > 36000, `only ${me.cut} tufts`);
+  assert.ok(me.fuss.keys < 110 && me.fuss.swings < 35, `${me.fuss.keys} keys, ${me.fuss.swings} swings`);
+  assert.ok(Math.abs(me.x) < tap.HALF + 2);
 });
 
-test("strimmer: the plain driver mows one section in clean lines", async () => {
-  const { p, drive } = await begin("strimmer", 11);
+test("strimmer: it sees where the grass begins beside the blade, and what it left standing", async () => {
+  const { p, s, SENSES } = await begin("strimmer", 3), at = (k) => s[SENSES.indexOf(k)];
   p.begin({ fresh: true });
-  const { me, tap } = p; let on = 0, work = 0;
-  for (let i = 0; i < 590; i++) { const a = drive(), t = me.plan.now; if (t?.work) { work++; if (Math.abs(t.off) < 0.5) on++; } p.step(a); }
-  assert.ok(on / work > 0.6, // turning into the next row counts too
-     `only ${((100 * on) / work).toFixed(0)}% of the time on the line`);
-  assert.ok(me.fuss.swings < 25 && me.fuss.keys < 70, `${me.fuss.swings} swings, ${me.fuss.keys} keys`);
-  assert.ok(me.cut > 25000, `only ${me.cut} tufts`);
-  assert.ok(Math.abs(me.x) < tap.HALF + 2);
+  const { me, tap } = p, { field } = tap;
+  tap.body.position.set(0, 0, 10); tap.body.rotation.y = 0; // looks along -z, so the blade is at z 7
+  for (let z = 40; z > -40; z -= 0.2) for (let x = -20; x < 0.3 - 0.5; x += 0.3) field.cutCircle(x, z, 0.5); // cut on the left, up to x 0.3 or so
+  me.sense(s);
+  assert.equal(at("uncut_side"), 1);
+  for (const k of ["edge_here", "edge_2m", "edge_5m"]) assert.ok(Math.abs(at(k) - 0.3) < 0.25, `${k} is ${at(k)}`); // the blade's middle is at -0.08
+  assert.equal(at("strip_left"), 0);
+  tap.body.position.set(1.5, 0, 10); for (let z = 30; z > 7; z -= 0.2) field.cutCircle(1.42, z, tap.CUT); // too far over: a strip stays behind
+  me.sense(s);
+  assert.ok(at("strip_left") > 0.5, `strip ${at("strip_left")}`);
+});
+
+test("strimmer: a wider blade gets wider rows, and turned controls the opposite keys", async () => {
+  const { p, drive } = await begin("strimmer", 8);
+  p.begin({ fresh: true });
+  const { me, tap } = p;
+  for (let i = 0; i < 60; i++) p.step(drive());
+  assert.ok(me.plan.on); const before = me.plan.row.v, r = me.plan.row.r;
+  tap.events.left.wide = 30; for (let i = 0; i < 12; i++) p.step(drive());
+  assert.ok(me.plan.row.r > r * 1.3 && Math.abs(me.plan.row.v - before) > 0.2, "the row stayed where it was");
+  tap.events.left.reverse = 30; for (let i = 0; i < 12; i++) p.step(drive());
+  const cut = me.cut; for (let i = 0; i < 100; i++) p.step(drive());
+  assert.ok(me.cut - cut > 3000, `only ${me.cut - cut} tufts with turned controls`);
+});
+
+test("strimmer: the owner's recordings are played once more with today's senses", async () => {
+  const { replay } = await import("../replay.mjs"), { mkdtempSync, writeFileSync, readdirSync, readFileSync, rmSync } = await import("node:fs"), { join } = await import("node:path"), { tmpdir } = await import("node:os");
+  const { p, s, drive, SENSES } = await begin("strimmer", 11), HANDS = ["walk", "side", "run", "turn", "blow"], dir = mkdtempSync(join(tmpdir(), "mow-")), held = (k) => (p.me.keys[k].down ? 1 : 0), bin = [], lines = [];
+  p.begin({ fresh: true });
+  const known = SENSES.filter((k) => !/^(row_|drive_|edge_|blade_off|uncut|strip)/.test(k)); // what a player had before
+  for (let i = 0; i < 400; i++) {
+    const a = drive(), hands = [held("KeyW") - held("KeyS"), held("KeyD") - held("KeyA"), 1, p.me.mouse.at[0] * 1.5, 1];
+    bin.push(...known.map((k) => s[SENSES.indexOf(k)]), ...hands); lines.push(JSON.stringify(p.me.facts())); p.step(a);
+  }
+  writeFileSync(join(dir, "strimmer-1.json"), JSON.stringify({ game: "strimmer", every: 0.1, senses: known, hands: HANDS }));
+  writeFileSync(join(dir, "strimmer-1.bin"), Buffer.from(new Float32Array(bin).buffer)); writeFileSync(join(dir, "strimmer-1.jsonl"), lines.join("\n"));
+  const r = await replay(dir, "strimmer-1", join(dir, "now")), files = readdirSync(join(dir, "now")).filter((f) => f.endsWith(".bin"));
+  assert.ok(r.agree > 0.9 && r.used > 250, `${r.used} moments, the lawn looks the same in ${r.agree}`);
+  let near = 0, n = 0;
+  for (const f of files) { const b = readFileSync(join(dir, "now", f)), x = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), wide = SENSES.length + 5; for (let i = 0; i < x.length; i += wide) if (x[i + SENSES.indexOf("row_work")]) { n++; if (Math.abs(x[i + SENSES.indexOf("blade_off")]) < 0.3) near++; } }
+  assert.ok(near / n > 0.8, `the blade is on the owner's row in ${near} of ${n} moments`);
+  rmSync(dir, { recursive: true });
 });
 
 test("leaf-blower: the plain driver goes round a shredder, faces it, and carries it on", async () => {

@@ -34,7 +34,7 @@ for (const [game, count] of [["dropper", 64], ["strimmer", 8], ["leaf-blower", 8
     for (const v of newest.values()) {
       const cells = Buffer.from(v.cells, "base64");
       assert.equal(cells.length, v.side * v.side);
-      assert.ok(new Set(cells).size > 1, "an empty picture");
+      assert.ok(cells.some((v) => v > 0), "an empty picture"); // in the middle of tall grass everything looks the same
       assert.ok(v.x >= 0 && v.x <= 1 && v.z >= 0 && v.z <= 1 && v.way.length === 2 && v.title && v.note && Array.isArray(v.on));
     }
     const said = () => got.flatMap((g) => g.views.flatMap((v) => v.said));

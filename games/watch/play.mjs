@@ -14,7 +14,7 @@ const page = window.__harness, game = window.__game, ask = new URLSearchParams(l
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
 const mine = page.mine, nothing = () => {};
 const me = new Player(page.tap, mine ? { now: () => performance.now(), key: nothing, turn: nothing } : controls()), senses = new Float32Array(SENSES.length);
-const brain = mine ? null : new Brain(await (await fetch("/_player.json")).json(), SENSES), hands = mine ? mirror(me) : null, book = mine ? notebook(game, SENSES) : null;
+const brain = mine ? null : new Brain(await (await fetch("/_player.json")).json(), SENSES), hands = mine ? mirror(me) : null, book = mine ? notebook(game, SENSES, me.turns) : null;
 const dice = (seed) => { let t = seed >>> 0; return () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
 const viewers = new Viewers(game, { crowd: ask.get("crowd") ?? "none", random: ask.has("seed") ? dice(Number(ask.get("seed")) + 7) : Math.random, skip: (ask.get("skip") ?? "").split(",") });
 const show = panel(page, me, book);

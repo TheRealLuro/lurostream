@@ -5,71 +5,18 @@
 import { Plan } from "./plan.mjs";
 
 export const ROUTE = ["row_ahead", "row_right", "row_next_ahead", "row_next_right", "row_along", "row_across", "row_off", "row_work", "row_far", ...["walk", "side", "run", "turn", "blow"].map((k) => `drive_${k}`)];
-const GAP = 0.5; // metres between the points of a line
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-/** Joins places into a line of points `GAP` apart that know which way they go. */
-function draw(places, work = 1) {
-  const out = [];
-  for (let k = 1; k < places.length; k++) {
-    const [x, z] = places[k - 1], [tx, tz] = places[k], far = Math.hypot(tx - x, tz - z), n = Math.max(1, Math.round(far / GAP));
-    if (far < 1e-6) continue;
-    for (let i = 0; i < n; i++) out.push({ x: x + ((tx - x) * i) / n, z: z + ((tz - z) * i) / n, dx: (tx - x) / far, dz: (tz - z) / far, work });
-  }
-  return out;
-}
-/** Rows along the long side of a rectangle of 2a by 2b metres, each right beside the last one. `wide` is what one pass clears. */
-export function rows(a, b, wide, reach) {
-  const line = [], n = Math.max(1, Math.ceil((2 * b) / wide));
-  for (let k = 0; k < n; k++) { const v = -b + ((k + 0.5) * 2 * b) / n, way = k % 2 ? -1 : 1; line.push(...draw([[way * (-a - reach), v], [way * (a - reach + 0.6), v]])); }
-  return line;
-}
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), turnTo = (me, x, z) => -wrap(Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw);
 
 export class Route extends Plan {
-  /** `left` says how much there is to do at a spot, from 0 to 1. */
-  constructor(name, half, { blocked, left }) {
-    super(name, half, blocked);
-    this.walked = 0; // metres of line it has done
-    this.hint = [0, 0, 0, 0, 0];
-    this.reset();
-    this.left = left;
-    this.ahead = 4.5; // metres it looks ahead along the line. Less makes it swing from side to side
-  }
-  reset() { this.now = null; this.around = false; this.path = []; this.i = 0; this.target = -1; this.goal = null; this.begun = false; }
+  constructor(name, half, { blocked }) { super(name, half, blocked); this.hint = [0, 0, 0, 0, 0]; this.reset(); }
+  reset() { this.now = null; this.target = -1; this.goal = null; }
+  rest_(me) { const { KeyD, KeyA } = me.keys; return KeyD.down ? -0.2 : KeyA.down ? 0.2 : 0; } // lets go of the side keys
   free_(x, z) { return Math.abs(x) < this.half + 1 && Math.abs(z) < this.half + 1 && this.free[this.cell(x, z)]; }
   /** Sends it to a place away from the line, around whatever is in the way. */
   head(x, z) { if (this.goal && Math.hypot(this.goal[0] - x, this.goal[1] - z) < 0.6) return; this.goal = [x, z]; this.x = x; this.z = z; this.target = 0; this.spread(this.stand(x, z), this.away); }
-  /** The line itself: where to be a bit further on. It gives the next point, one further on, and how far off the line this is. */
-  follow(x, z, ahead = this.ahead) {
-    this.choose(x, z);
-    const { path } = this;
-    if (this.i >= path.length) return null;
-    // How far along it is: the closest point just ahead of the last one.
-    let near = this.i, best = 1e9;
-    for (let k = this.i; k < Math.min(path.length, this.i + (this.begun || !this.square ? 14 : path[this.i].work ? 3 : 7)); k++) { const d = Math.hypot(path[k].x - x, path[k].z - z); if (d < best - 1e-6) { best = d; near = k; } if (path[k + 1]?.gap) break; }
-    // Pushed off the line, it joins it again further on. It only walks back to the start of a piece it has not begun.
-    const on = best < (this.begun ? 3.5 : path[this.i].work ? 1 : 2);
-    this.begun = on;
-    if (on) { this.walked += (near - this.i) * GAP; this.i = near; }
-    const p = path[this.i], off = (x - p.x) * -p.dz + (z - p.z) * p.dx;
-    let to = Math.min(path.length - 1, this.i + Math.round(ahead / GAP)), next = Math.min(path.length - 1, to + Math.round(3 / GAP));
-    for (let k = this.i + 1; k <= next; k++) if (path[k].gap) { to = Math.min(to, k - 1); next = Math.min(next, k - 1); break; }
-    const far = Math.hypot(path[to].x - x, path[to].z - z);
-    if (!on && (far > 5 || !this.open(x, z, path[to].x, path[to].z))) {
-      this.head(p.x, p.z);
-      const [wx, wz, straight] = this.way(x, z);
-      return { x: wx, z: wz, nx: p.x, nz: p.z, dx: p.dx, dz: p.dz, off: 0, work: 0, far: Math.hypot(wx - x, wz - z) + (straight ? 0 : this.away[this.stand(wx, wz)]) };
-    }
-    if (on && (this.i >= to || path[this.i + 1]?.gap)) { this.i++; this.begun = false; } // the end of a piece
-    const last = path[to];
-    // At the very end of a piece it looks past it, along the way it goes, so it does not turn on the last step.
-    const more = Math.max(0, ahead - (to - this.i) * GAP);
-    return { x: last.x + last.dx * more, z: last.z + last.dz * more, nx: path[next].x, nz: path[next].z, dx: p.dx, dz: p.dz, off, work: p.work, far: 0 };
-  }
-  /** The senses above, seen from the player `me`. The last ones are what the plain driver below would do. */
-  sense(out, i, me, hint) {
-    const t = (this.now = this.follow(me.x, me.z)), clip = (v) => Math.max(-2, Math.min(2, v));
-    this.hint = hint ?? drive(me, this);
+  /** The senses above, seen from the player `me`. The last ones are what the owner would do, as far as a few rules can tell. */
+  sense(out, i, me) {
+    const t = this.now, clip = (v) => Math.max(-2, Math.min(2, v));
     if (t) {
       const [a, r] = me.toMe(t.x, t.z), [na, nr] = me.toMe(t.nx, t.nz), s = Math.sin(me.yaw), c = Math.cos(me.yaw), d = Math.hypot(a, r) || 1;
       out[i++] = a / d; out[i++] = r / d; out[i++] = clip(na / 6); out[i++] = clip(nr / 6);
@@ -78,74 +25,203 @@ export class Route extends Plan {
     for (const v of this.hint) out[i++] = v;
     return i;
   }
-  /** For practice: what a decision did for the plan. Take a mark before it, and ask afterwards. */
-  mark() { return { walked: this.walked, goal: this.goal, far: this.now?.far ?? 0 }; }
-  since(was, me) {
-    const t = this.follow(me.x, me.z);
-    if (!t) return { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
-    const facing = -Math.sin(me.yaw) * t.dx - Math.cos(me.yaw) * t.dz;
-    return { line: Math.min(0.8, this.walked - was.walked), closer: !t.work && was.far > 0 && was.goal === this.goal ? Math.max(-0.8, Math.min(0.8, was.far - t.far)) : 0, off: t.work ? t.off : 0, work: t.work, facing };
-  }
 }
 
-const lawns = new Map(); // the lines are the same for every player on a map
-/** Sections of a lawn, half its length each, in rows. */
+/** What a person looks at while mowing: how far the blade's middle is off its line, where the standing grass begins next to it now and further on, on which side it stands, and what was left behind. */
+export const EDGES = ["blade_off", "edge_here", "edge_2m", "edge_5m", "uncut_side", "strip_left"];
+const LAP = 0.2, LEAST = 3, RUN_UP = 0.5, SIGHT = 1.6, LATE_TURN = 0.2;
+const clip1 = (v, m = 1) => Math.max(-m, Math.min(m, v));
+/**
+ * Strimmer the way the owner mows: one block of the lawn after the other, in rows that all lie the same way. Every row is laid from where the
+ * standing grass really begins, 0.2 m over the last one, so nothing is left between two rows, however the last one turned out. At the end of
+ * a row the owner keeps running and turns round on the way, so the blade is already in line when the next row begins.
+ */
 export class Lawn extends Route {
+  /** `tap` is the game. Its mask says for every spot of a tenth of a metre whether grass stands there. */
   constructor(name, half, o) {
     super(name, half, o);
-    const { wide = 1.2, reach = 2.95 } = o;
-    this.ahead = 6; // looking less far ahead makes it swing from side to side on a long row
-    this.reach = reach;
-    if (lawns.has(name)) { this.sections = lawns.get(name); return; }
-    lawns.set(name, (this.sections = []));
-    for (const [nx, nz] of [[2, 6], [6, 2]]) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-      const a = half / nx, b = half / nz, cx = -half + (2 * i + 1) * a, cz = -half + (2 * j + 1) * b, along = a >= b;
-      const line = rows(Math.max(a, b), Math.min(a, b), wide, reach).map((p) => (along ? { ...p, x: cx + p.x, z: cz + p.z } : { x: cx + p.z, z: cz + p.x, dx: p.dz, dz: p.dx, work: p.work }));
-      this.sections.push({ cx, cz, line });
-    }
+    this.tap = o.tap;
+    this.backing = true;
+    this.blocks = [];
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 6; j++) this.blocks.push({ x0: -half + i * half, x1: i * half, z0: -half + (j * half) / 3, z1: -half + ((j + 1) * half) / 3 });
   }
-  /** What is left to cut at a point of a line. The blade is ahead of the walker. */
-  need(p) { let n = 0; for (const r of [-0.35, 0, 0.35]) n += this.left(p.x + p.dx * this.reach - p.dz * r, p.z + p.dz * this.reach + p.dx * r); return this.free_(p.x, p.z) ? n / 3 : 0; }
-  /** The parts of a line that still have work, without bits too short to bother with. */
-  pieces(line) {
-    const need = line.map((p) => this.need(p)), out = [];
-    let from = -1, idle = 0;
-    for (let k = 0; k <= line.length; k++) {
-      const jump = k > 0 && k < line.length && Math.hypot(line[k].x - line[k - 1].x, line[k].z - line[k - 1].z) > 1.5;
-      if (from >= 0 && (k === line.length || jump || !this.free_(line[k].x, line[k].z) || (idle = need[k] > 0.3 ? 0 : idle + 1) > 14)) {
-        const to = k - idle; if (to - from >= 5) out.push([from, to]); from = -1; idle = 0;
+  reset() { super.reset(); this.row = this.block = null; this.on = this.given = false; this.spun = this.tick = 0; }
+  /** Half the width that is cut in one pass, and where the middle of the blade is, seen from the walker. */
+  get blade() { const { tap } = this, reach = tap.events.mods.reach; return tap.riding ? { r: tap.RIDE.cut * reach, ahead: 0.15, right: 0 } : { r: tap.CUT * reach, ahead: 2.95, right: -0.08 }; }
+  stands(x, z) { const { tap, half } = this, i = Math.floor((x + half) / tap.CELL), j = Math.floor((z + half) / tap.CELL); return i >= 0 && j >= 0 && i < tap.SIDE && j < tap.SIDE && tap.field.mask[j * tap.SIDE + i] === 255; }
+  /** Where standing grass begins in a block, going `way` from `from`: the first line with `least` metres of it in one piece. Single tufts do not count. */
+  edge(b, from, way, least) {
+    const { tap, half } = this, { mask } = tap.field, side = tap.SIDE, at = (v) => Math.max(0, Math.min(side - 1, Math.floor((v + half) / tap.CELL))), i0 = at(b.x0), i1 = at(b.x1 - 0.01), need = Math.round(least / tap.CELL);
+    for (let j = at(from), end = way > 0 ? at(b.z1 - 0.01) : at(b.z0); way > 0 ? j <= end : j >= end; j += way) {
+      let run = 0, gap = 0;
+      for (let i = i0, k = j * side + i0; i <= i1; i++, k++) {
+        if (mask[k] === 255) { run += gap + 1; gap = 0; if (run >= need) return (way > 0 ? j : j + 1) * tap.CELL - half; } else if (++gap > 3) run = gap = 0;
       }
-      if (from < 0 && k < line.length && need[k] > 0.3 && this.free_(line[k].x, line[k].z)) { from = k; idle = 0; }
     }
-    return { out, need };
+    return null;
   }
-  choose(x, z) {
-    // Grass that somebody else has cut meanwhile is left out.
-    while (this.i < this.path.length) {
-      let k = this.i, n = 0; for (; k < this.path.length && k < this.i + 16; k++) if (this.need(this.path[k]) > 0.3) n++;
-      if (n > 1) break;
-      this.i = k;
+  /** The edge of a lawn is never quite straight. This is where most of it begins, but no further in than one pass still takes the first bits along. */
+  fair(b, e, way, r, lap) {
+    const count = (z) => { let n = 0; for (let x = b.x0 + 0.1; x < b.x1; x += 0.3) if (this.stands(x, z)) n++; return n; }, all = count(e + way * 0.5);
+    for (let u = 0; u < 0.5; u += 0.1) if (count(e + way * (u + 0.05)) >= 0.7 * all) return Math.min(u + r - lap, r - 0.05);
+    return r - lap;
+  }
+  /** Where a row has grass: [from, to] in metres along x. Grass that is far apart gives two rows. */
+  spans(b, e, way, r, lap) {
+    const { tap } = this, out = [], lines = [0.15, 0.4, 0.65, 0.9].map((f) => e + way * f * (2 * r - lap));
+    let from = null, last = 0;
+    for (let x = b.x0 + 0.1; x < b.x1; x += 0.2) {
+      if (lines.reduce((n, z) => n + (this.stands(x, z) ? 1 : 0), 0) < 2) continue;
+      if (from !== null && x - last > 6) { if (last - from > 0.7) out.push([from, last]); from = null; }
+      from ??= x; last = x;
     }
-    if (this.i < this.path.length) return;
-    this.spread(this.stand(x, z), this.trip);
-    let best = null, top = 0;
-    for (const s of this.sections) {
-      const { out, need } = this.pieces(s.line);
-      if (!out.length) continue;
-      let work = 0, metres = 0, at = null;
-      for (const [a, b] of out) { for (let k = a; k < b; k++) work += need[k]; metres += (b - a) * GAP + (at ? Math.hypot(s.line[a].x - at.x, s.line[a].z - at.z) : 0) + 1; at = s.line[b - 1]; }
-      const first = s.line[out[0][0]], trip = this.trip[this.stand(first.x, first.z)];
-      const v = trip > 1e5 ? 0 : (work * GAP) / (metres + trip * 1.3 + 12);
-      if (v > top) { top = v; best = { s, out }; }
+    if (from !== null && last - from > 0.4) out.push([from - 0.1, last + 0.1]);
+    return out;
+  }
+  /** The next row in a block, or null when it is done. First on from the last row, and what grew back behind it comes at the end. */
+  lay(b, me, least) {
+    const { r, ahead, right } = this.blade, lap = Math.min(LAP, 0.47 * r), way = b.way;
+    for (const from of [b.front, way > 0 ? b.z0 : b.z1 - 0.01]) {
+      let start = from, best = null, first_ = null;
+      for (let n = 0; n < 30; n++) {
+        const e = this.edge(b, start, way, least);
+        if (e === null || (first_ !== null && Math.abs(e - first_) > 2)) break;
+        first_ ??= e;
+        const v = clip1(e + way * this.fair(b, e, way, r, lap), this.half - r + 0.25);
+        for (const [a, c] of this.spans(b, e, way, r, lap)) for (const s of [1, -1]) {
+          const first = s > 0 ? a : c, x = Math.max(-this.half - 1.3, Math.min(this.half + 1.3, first - s * (ahead + RUN_UP))), z = v - s * right, far = Math.hypot(x - me.x, z - me.z);
+          const worth = (c - a) / (c - a + far + 5); // nobody runs back 20 m for a tuft that was missed
+          if (!best || worth > best.worth * 1.15) best = { x, z, dx: s, dz: 0, long: Math.abs((s > 0 ? c : a) - x) - ahead + 0.1, v, way, r, lap, worth, riding: this.tap.riding };
+        }
+        if (best?.worth > 0.5) break;
+        start = e + way * 0.15;
+      }
+      if (best) return best;
     }
-    this.path = []; this.i = 0; this.goal = null; this.begun = false;
-    if (!best) return;
-    for (const [a, b] of best.out) { const part = best.s.line.slice(a, b).map((p) => ({ ...p })); part[0].gap = this.path.length > 0; this.path.push(...part); }
+    return null;
+  }
+  /** Metres of row in a block that have grass, and the seconds it takes to walk them, with a turn after every piece. */
+  worth(b) {
+    let grass = 0, time = 0;
+    for (let z = b.z0 + 0.5; z < b.z1; z += 1.1) {
+      let from = null, last = 0, n = 0;
+      const end = () => { if (from !== null && n * 0.6 > 1.5) { grass += n * 0.6; time += (last - from) / 5.5 + 1.6; } from = null; n = 0; };
+      for (let x = b.x0 + 0.3; x < b.x1; x += 0.6) if (this.stands(x, z)) { if (from !== null && x - last > 6) end(); from ??= x; last = x; n++; }
+      end();
+    }
+    return { grass, time };
+  }
+  /** The next row in this block. A new block is begun when this one is done, or when only bits are left of it and another one has whole rows. */
+  next(me) {
+    const some = this.blocks.map((b) => {
+      const { grass, time } = this.worth(b), far = Math.hypot(Math.max(b.x0 - me.x, 0, me.x - b.x1), Math.max(b.z0 - me.z, 0, me.z - b.z1));
+      return { b, v: grass / (time + far / 5 + 3) };
+    }).sort((a, b) => b.v - a.v);
+    if (this.block) {
+      const row = this.lay(this.block, me, this.least);
+      if (row && row.long / (row.long / 5.5 + 1.6 + Math.hypot(row.x - me.x, row.z - me.z) / 12) > 0.6 * some[0].v) return row;
+      this.block = null;
+    }
+    for (const least of [LEAST, 0.8]) for (const { b, v } of some) {
+      if (!v && least === LEAST) break;
+      const way = Math.abs(me.z - b.z0) < Math.abs(me.z - b.z1) ? 1 : -1, block = { ...b, way, front: way > 0 ? b.z0 : b.z1 - 0.01 }, row = this.lay(block, me, least);
+      if (row) { this.block = block; this.least = least; return row; }
+    }
+    return null;
+  }
+  /** Ends a row early when nobody left anything at the end of it. */
+  trim(row, along) {
+    const { ahead } = this.blade;
+    for (let a = row.long; a > along; a -= 0.4) for (const u of [-0.6, 0, 0.6]) if (this.stands(row.x + row.dx * (a + ahead), row.v + u * row.r)) { row.long = Math.min(row.long, a + 0.4); return; }
+    row.long = along;
+  }
+  /** Where the owner would be, which way they would look, and what their hands would do. */
+  think(me) {
+    this.tick++;
+    const { tap } = this, b = this.blade;
+    if (this.row && !this.given && (this.row.riding !== tap.riding)) this.row = null;
+    let t = this.row && this.place(me);
+    if (t && !this.given) {
+      if (Math.abs(b.r - this.row.r) > 0.04) { const lap = Math.min(LAP, 0.47 * b.r), more = this.row.way * (b.r - lap - this.row.r + this.row.lap); this.row.z += more; this.row.v += more; this.row.r = b.r; this.row.lap = lap; t = this.place(me); } // a wider or a smaller blade
+      if (this.on && this.tick % 5 === 0) this.trim(this.row, t.along);
+      if (this.on && (t.along >= this.row.long || Math.abs(t.off) > 2.5)) { if (this.block && Math.abs(t.off) <= 2.5) this.block.front = this.row.v; t = null; }
+      else if (!this.on && t.far > 25 && this.tick % 40 === 0) t = null; // it was sent somewhere else
+    }
+    if (!t && !this.given) { this.row = this.next(me); this.on = false; this.spun = 0; t = this.row && this.place(me); }
+    if (!t) { this.now = null; this.hint = [this.still(me), this.rest_(me), 1, 0, -1]; return; }
+    const { row } = this;
+    // The row begins once the blade is on its line, wherever the feet are.
+    if (!this.on && t.along > -0.9 && t.along < row.long && Math.abs(t.off) < 1.2 && (tap.riding || t.along > 1.5 ? Math.abs(t.angle) < 0.5 : Math.abs(t.angle) < 0.45 && Math.abs(t.blade) < 0.25)) this.on = true;
+    t.work = this.on ? 1 : 0;
+    const to = this.on ? t.along + 6 : 0, after = this.on ? Math.min(row.long, t.along + 9) : 3;
+    this.now = { ...t, x: row.x + row.dx * to, z: row.z + row.dz * to, nx: row.x + row.dx * after, nz: row.z + row.dz * after, dx: row.dx, dz: row.dz, far: this.on ? 0 : t.far };
+    this.hint = this.on ? this.mow(me, t) : this.swing(me, t);
+  }
+  /** Where the walker is on a row: metres along it, metres to the right of it, how far it looks to the right of where the row goes, and the same for the blade. */
+  place(me) {
+    const { row } = this, px = me.x - row.x, pz = me.z - row.z, along = px * row.dx + pz * row.dz, off = -px * row.dz + pz * row.dx, hx = -Math.sin(me.yaw), hz = -Math.cos(me.yaw), angle = Math.atan2(-hx * row.dz + hz * row.dx, hx * row.dx + hz * row.dz);
+    return { row, along, off, angle, blade: off + this.blade.ahead * Math.sin(angle), far: Math.hypot(px, pz) };
+  }
+  still(me) { return me.keys.KeyS.down ? 0 : -0.75; } // lets go of both
+  /** In a row: straight on, and the blade is what has to be on the line, not the feet. */
+  mow(me, t) {
+    const flip = this.tap.events.mods.reverse ? -1 : 1, { ahead } = this.blade, aim = ahead > 1 ? -Math.asin(clip1(t.off / ahead, 0.45)) : -clip1(t.off / 3.5, 0.6), soon = t.angle - me.speed.turn * LATE_TURN, rate = (3.5 * (aim - soon)) / me.turns;
+    return [Math.abs(t.angle) < 0.9 ? flip : this.still(me), this.rest_(me), 1, Math.abs(rate) < 0.03 ? 0 : clip1(rate) * flip, 1];
+  }
+  /** Between two rows: the feet go straight to where the next one begins, and on the way the body turns towards the grass. */
+  swing(me, t) {
+    const { row } = this, flip = this.tap.events.mods.reverse ? -1 : 1;
+    if (t.far > 9 || (this.tap.riding && t.far > 1.2) || !this.open(me.x, me.z, row.x, row.z)) { this.spun = 0; return this.go(me, row.x, row.z); }
+    if (!this.spun) this.spun = this.row.round || (Math.abs(t.angle) > 2 ? Math.sign(t.off) || 1 : -Math.sign(t.angle) || 1);
+    const aim = this.blade.ahead > 1 ? -Math.asin(clip1(t.off / this.blade.ahead, 0.35)) : 0, soon = t.angle - me.speed.turn * LATE_TURN; let rest = ((((aim - soon) * this.spun) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    if (rest > 5) rest -= 2 * Math.PI;
+    const turn = clip1((this.spun * 3.5 * rest) / me.turns) * flip, [a, r] = me.toMe(row.x - me.speed.x * 0.12, row.z - me.speed.z * 0.12), d = Math.hypot(a, r) || 1;
+    if (this.tap.riding || d < 0.35) return [this.still(me), this.rest_(me), 1, turn, 1];
+    // A key goes down for a metre at least, so it is only pressed for more than half of one.
+    const { KeyW, KeyS, KeyA, KeyD } = me.keys, go = (v, held) => (Math.abs(v) / d < 0.38 || Math.abs(v) < (held ? 0.2 : 0.8) ? 0 : Math.sign(v)), f = go(a, KeyW.down || KeyS.down), s = go(r, KeyA.down || KeyD.down);
+    return [f ? f * flip : this.still(me), s ? s * flip : this.rest_(me), 1, turn, 1];
+  }
+  /** Walks somewhere further away, facing where it goes. */
+  go(me, x, z) {
+    this.head(x, z);
+    const [wx, wz] = this.way(me.x, me.z), err = turnTo(me, wx, wz), flip = this.tap.events.mods.reverse ? -1 : 1;
+    return [Math.abs(err) >= 1 ? this.still(me) : flip, this.rest_(me), 1, clip1((err * 3 + me.speed.turn * 0.5) / me.turns) * flip, 1];
+  }
+  sense(out, i, me) {
+    this.think(me);
+    i = super.sense(out, i, me);
+    const { r, ahead, right } = this.blade, t = this.now, side = (f, u) => { const [x, z] = me.fromMe(f, right + u); return this.stands(x, z) ? 1 : 0; };
+    out[i++] = t?.work ? clip1(t.blade, 2) : 0;
+    let grows = 0;
+    const at = [0, 2, 5].map((f) => {
+      const row = []; for (let u = -SIGHT; u <= SIGHT + 1e-6; u += 0.1) row.push(side(ahead + f + 0.3, u));
+      const half = (row.length - 1) / 2, sum = (a, b) => row.slice(a, b).reduce((n, v) => n + v, 0), more = (sum(half + 3) - sum(0, half - 2)) / (half - 2);
+      if (!f) grows = Math.abs(more) > 0.2 ? Math.sign(more) : 0;
+      const seen = grows < 0 ? row.reverse() : row; // from the cut side to the standing one
+      for (let k = 0; k < seen.length; k++) if (seen[k] && seen.slice(k, k + 5).reduce((n, v) => n + v, 0) >= Math.min(3, seen.length - k)) return -SIGHT + k * 0.1;
+      return SIGHT;
+    });
+    for (const v of at) out[i++] = v;
+    out[i++] = grows; out[i++] = this.strip = grows ? this.behind(side, ahead, r, -grows) : 0;
+    return i;
+  }
+  /** How much of a strip stands next to what was just cut, with cut grass on its other side as well. */
+  behind(side, ahead, r, way) {
+    let near = 0, out = 0;
+    for (const f of [-0.3, -0.7, -1.1]) { for (const u of [0.1, 0.25, 0.4]) near += side(ahead + f, way * (r + u)); for (const u of [0.8, 1.1]) out += side(ahead + f, way * (r + u)); }
+    return out < 3 ? near / 9 : 0;
+  }
+  mark() { return { row: this.row, on: this.on, along: this.now?.along ?? 0, far: this.now?.far ?? 0 }; }
+  since(was, me) {
+    if (!this.row) return { line: 0, closer: 0, off: 0, work: 0, facing: 1 };
+    const t = this.place(me), same = was.row === this.row;
+    if (this.on) return { line: same && was.on ? clip1(Math.max(0, t.along - was.along), 0.8) : 0, closer: 0, off: 2 * t.blade, work: 1, facing: Math.cos(t.angle), strip: this.strip };
+    return { line: 0, closer: same ? clip1(was.far - t.far, 0.8) : 0, off: 0, work: 0, facing: 1 };
   }
 }
 
 export const HERD = ROUTE.map((n) => n.replace(/^row_/, "ring_"));
-const REACH = 8, THICK = 12, BEHIND = 0.8, BLOCK = 2, NEAR = 3.1, turnTo = (me, x, z) => -wrap(Math.atan2(-(x - me.x), -(z - me.z)) - me.yaw);
+const REACH = 8, THICK = 12, BEHIND = 0.8, BLOCK = 2, NEAR = 3.1;
 /**
  * Leaf Blower the way the owner plays it: go round a shredder close by, face it, and push the leaves in from outside. When most of them
  * are gone, pick the shredder up, carry it into the next thick patch, and go round it there. Everything within 3 m of it gets pulled in and
@@ -229,7 +305,6 @@ export class Herd extends Route {
     this.now = { x: next[0], z: next[1], nx: x, nz: z, dx: (x - me.x) / (far || 1), dz: (z - me.z) / (far || 1), off: off * 0.4, work: 1, far: 0 };
     this.hint = [KeyW.down && !in_ ? -0.72 : walk, side * flip, -1, Math.max(-1, Math.min(1, err * 2)) * flip, Math.abs(err) < 0.6 ? 1 : -1];
   }
-  rest_(me) { const { KeyD, KeyA } = me.keys; return KeyD.down ? -0.2 : KeyA.down ? 0.2 : 0; }
   stay(me) { this.now = null; this.hint = [me.keys.KeyS.down ? 0 : -0.75, this.rest_(me), -1, 0, -1]; }
   /** Walks somewhere, around whatever is in the way, facing where it goes. */
   go(me, x, z) {
@@ -238,8 +313,7 @@ export class Herd extends Route {
     this.now = { x: wx, z: wz, nx: x, nz: z, dx: (wx - me.x) / d, dz: (wz - me.z) / d, off: 0, work: 0, far: d + (straight ? 0 : this.away[this.stand(wx, wz)]) };
     this.hint = [turning ? (flip > 0 ? -0.75 : 0) : flip, this.rest_(me), Math.abs(err) < 0.4 ? 1 : -1, Math.max(-1, Math.min(1, err * 1.6 + me.speed.turn * 0.1)) * flip, -1];
   }
-  follow() { return this.now; }
-  sense(out, i, me) { this.think(me); return super.sense(out, i, me, this.hint); }
+  sense(out, i, me) { this.think(me); return super.sense(out, i, me); }
   mark() { return { goal: this.goal, far: this.now?.far ?? 0, mode: this.mode, mill: this.mill }; }
   since(was, me) {
     const m = this.mill?.group.position, t = this.now;
@@ -249,19 +323,4 @@ export class Herd extends Route {
     const goal = this.goal, now = goal ? Math.hypot(goal[0] - me.x, goal[1] - me.z) : 0, open = this.open(me.x, me.z, ...(goal ?? [me.x, me.z])), far = open ? now : Math.max(now, this.away[this.stand(me.x, me.z)]);
     return { line: 0, closer: was.goal === goal && was.far > 0 ? Math.max(-0.8, Math.min(0.8, was.far - far)) : 0, off: 0, work: 0, facing: 1 };
   }
-}
-
-/** A plain hand-written driver along the line: a yardstick for the trained player, and its first teacher. */
-export function drive(me, plan) {
-  const t = plan.now;
-  if (!t) return [0, 0, 0, 0, -1];
-  // A hand is a little late, so it steers for where it will be in a moment.
-  const LATE = 0.3, { x: vx, z: vz, turn } = me.speed, yaw = me.yaw + turn * LATE, s = Math.sin(yaw), c = Math.cos(yaw), dx = t.x - me.x - vx * LATE, dz = t.z - me.z - vz * LATE;
-  const a = -s * dx - c * dz, r = c * dx - s * dz, err = Math.atan2(r, a), far = Math.max(1.5, Math.hypot(a, r)), fast = Math.max(2, Math.hypot(vx, vz)), flip = me.tap.events.mods.reverse ? -1 : 1;
-  // It curves round while it walks. Only for a place inside its own turning circle, or right behind it, it stops and turns on the spot.
-  const most = plan.square && t.work ? 0.7 : 1.9, around = (plan.around = Math.abs(err) > (plan.around ? 0.3 : most) || (!t.work && far < 5 * Math.abs(Math.sin(err)) && Math.abs(err) > 0.5));
-  const facing = -Math.sin(me.yaw) * t.dx - Math.cos(me.yaw) * t.dz; // it never blows the wrong way
-  const rate = around ? Math.sign(err) * Math.min(1, Math.abs(err) * 1.5) : (2 * fast * Math.sin(err)) / far / 1.8;
-  const hand = Math.abs(rate) < 0.05 ? 0 : Math.max(-1, Math.min(1, rate)); // small errors are left alone
-  return [around ? (flip > 0 ? -0.75 : 0) : flip, 0, Math.abs(err) < 0.25 ? 1 : Math.abs(err) > 0.6 ? -1 : 0, hand * flip, !t.work ? -1 : !plan.square ? 1 : facing > 0.9 && !around ? 1 : facing < 0.75 ? -1 : 0]; // -0.75 and 0 let go of the walking key, which holds on in between
 }
