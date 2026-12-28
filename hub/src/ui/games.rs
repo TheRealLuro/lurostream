@@ -1,6 +1,6 @@
 //! The Games screen: training that goes on until it is turned off, all the practice games at once, how far each player has come, and the events.
 use super::{HubApp, theme, wall::Wall};
-use crate::games::{self, Chat, GAMES, Lane, Prices, Training, Watching};
+use crate::games::{self, Chat, GAMES, Lane, Picture, Prices, Training, Watching};
 use egui::{Align2, Color32, FontId, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -88,8 +88,8 @@ impl HubApp {
     }
 
     /// The same, with everything viewers should see on top.
-    pub(super) fn watch_stream(&mut self, id: &str, crowd: usize, tall: bool) {
-        self.open_game(id, crowd, Some(tall));
+    pub(super) fn watch_stream(&mut self, id: &str, crowd: usize, picture: Picture) {
+        self.open_game(id, crowd, Some(picture));
     }
 
     pub(super) fn close_game(&mut self) {
@@ -104,7 +104,7 @@ impl HubApp {
         });
     }
 
-    fn open_game(&mut self, id: &str, crowd: usize, stream: Option<bool>) {
+    fn open_game(&mut self, id: &str, crowd: usize, stream: Option<Picture>) {
         self.games.watching = None; // both would use the same address
         if self.games.chat.is_none() {
             self.games.chat = Some(Chat::read(self.lib.dir()));

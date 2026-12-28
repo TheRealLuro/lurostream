@@ -115,20 +115,38 @@ pub fn played(data: &Path, game: &str) -> f32 {
     files.filter_map(|f| moments(f.path())).sum::<u64>() as f32 / 600.0
 }
 
+/// How viewers see the game.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Picture {
+    pub tall: bool,
+    /// Stand-ins for TikTok's own buttons and comments, to see what they cover.
+    pub buttons: bool,
+    /// No window: OBS or TikTok LIVE Studio opens `STREAM_LINK` itself.
+    pub elsewhere: bool,
+}
+
+/// Always leads to the stream that is running, with all its sound.
+pub const STREAM_LINK: &str = "http://127.0.0.1:7410/stream";
+
 /// The real game in a window of its own, with the best player so far or with the owner playing. The window closes when this is dropped.
 pub struct Watching(Child);
 
 impl Watching {
     /// With `folder` the owner plays, and what they do is written down there.
-    /// With `stream` the picture is made for viewers, wide or tall.
-    pub fn start(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<bool>) -> Result<Self> {
+    /// With `stream` the picture is made for viewers.
+    pub fn start(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<Picture>) -> Result<Self> {
         let mut cmd = Command::new("node");
         cmd.arg(script("games", "watch.mjs")?).args([game, "--crowd", crowd]);
         if let Some(folder) = folder {
             cmd.arg("--mine").arg(folder);
         }
-        if let Some(tall) = stream {
-            cmd.args(["--stream", if tall { "tall" } else { "wide" }]);
+        if let Some(p) = stream {
+            cmd.args(["--stream", if p.tall { "tall" } else { "wide" }]);
+            if p.elsewhere {
+                cmd.args(["--noopen", "1"]);
+            } else if p.tall && p.buttons {
+                cmd.args(["--phone", "1"]);
+            }
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         hide_console(&mut cmd);

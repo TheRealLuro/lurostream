@@ -40,7 +40,7 @@ pub struct Talk {
 }
 
 impl Talk {
-    /// `outputs` are parts of the names of the sound outputs. `chat` is the fake chat it should answer.
+    /// `outputs` are parts of the names of the sound outputs. Without any, and without `hear`, the voice plays inside the page of the game. `chat` is the fake chat it should answer.
     pub fn start(data: &Path, voice: &Path, outputs: &[&str], hear: bool, chat: Option<&Path>) -> Result<Self> {
         let mut cmd = Command::new("uv");
         cmd.args(["run", "--no-project", "--quiet", "--script"]).arg(worker("talker.py")?).arg(std::path::absolute(data)?).arg(std::path::absolute(voice)?);
@@ -49,6 +49,8 @@ impl Talk {
         }
         if hear {
             cmd.arg("--hear");
+        } else if outputs.is_empty() {
+            cmd.arg("--page");
         }
         if let Some(chat) = chat {
             cmd.arg("--chat").arg(std::path::absolute(chat)?);

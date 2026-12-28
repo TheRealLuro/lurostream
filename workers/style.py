@@ -43,12 +43,18 @@ class Style:
         self.starts = [s for s, n in starts.most_common(8) if n >= 2]
         loud = [a["said"] for a in answers if a.get("kind") in ("bad moment", "good moment", "gift")]
         self.habits = habits(loud or [a["said"] for a in answers])
+        thick = sorted(self.slang(ws) for ws in said if len(ws) > 6)
+        self.thick = thick[int(len(thick) * 0.9)] if thick else 0.2  # nine out of ten answers have less slang than this
 
-    def note(self, before=()):
-        """One line for Luro: slang to use, without what was used a moment ago. Empty without enough answers."""
-        lately = {w for line in before[-3:] for w in words(line)}
-        left = [w for w in self.often if w in ALWAYS or w not in lately][:8]
-        return f"Your slang: {', '.join(left)}. One or two of them at most." if left else ""
+    @staticmethod
+    def slang(ws):
+        return sum(w in SLANG or w in ("oh", "gosh") for w in ws) / max(1, len(ws))
+
+    def stacked(self, text):
+        """How much more slang than the owner uses. They almost never say two different slang words in a row, like "yo bro" or "gosh, chat"."""
+        ws = words(text)
+        pairs = sum(a in SLANG and b in SLANG and a != b for a, b in zip(ws, ws[1:]))
+        return 2 * max(0, pairs - 1) + (12 * max(0, self.slang(ws) - self.thick) if len(ws) > 6 else 0)
 
     def size(self, short=False, busy=False):
         """How long the line should be, from how the owner talks: (what Luro is told, the fewest words, the most words)."""
@@ -75,7 +81,7 @@ class Style:
         now, out = habits([text]), 0
         out += max(0, least - now["words"]) / 2 + max(0, now["words"] - most)
         if not short and self.habits["words"]:
-            out += max(0, now["sentence"] - self.habits["sentence"] - 5) + self.chopped(text)
+            out += max(0, now["sentence"] - self.habits["sentence"] - 5) + self.chopped(text) + self.stacked(text)
         return out
 
     @staticmethod

@@ -82,8 +82,8 @@ def test_names_and_limits():
 
 def test_the_owners_slang_and_nobody_elses():
     s = Style([{"said": "Bro, are we serious? Yo, chat."}, {"said": "Bro... That's crazy, chat."}, {"said": "Yo, bro, thank you."}])
-    assert s.often[0] == "bro" and "chat" in s.note() and s.foreign("Yo fam, that is bussin, bro.") == ["bussin", "fam"]
-    assert "crazy" not in s.note(["That's crazy."]) and s.worn("Bro, that is crazy.", ["So crazy, bro."]) == ["crazy"]
+    assert s.often[0] == "bro" and s.foreign("Yo fam, that is bussin, bro.") == ["bussin", "fam"]
+    assert s.worn("Bro, that is crazy.", ["So crazy, bro."]) == ["crazy"]
     assert repeats(["bro", "bro", "no"]) and repeats("take it back take it back".split()) and not repeats("bro no bro".split())
     assert habits(["Bro, bro! Are we serious?", "Nice."])["asks"] == 0.5
     b = Style([{"said": "Bro, bro! No way. Are we serious? Who did that? Come on, come on!", "kind": "bad moment"}] * 4)
@@ -93,6 +93,13 @@ def test_the_owners_slang_and_nobody_elses():
     assert not b.chopped("Bro, are we serious right now? How do we run out of time right there? This is stupid, bro.")
     fog = "Mia got you with Fog Bank: fog hides the lawn."
     assert s.vague("Bro, that is wild right there.", fog) and not s.vague("Bro, I can't see the lawn!", fog)
+
+
+def test_slang_is_not_stacked_more_than_the_owner_does():
+    s = Style([{"said": t, "kind": "chat"} for t in ("Bro, that was so close, I was actually about to die right there.", "Honestly, I like cereal before milk, and if you do not, you are wrong.",
+                                                     "You know what, tell your grandma to hop on if she is better than me.")])
+    pile, talk = "Yo, bro, gosh, that is crazy, chat, yeah, what is up, dude?", "See, that is how you do it, bro. Six in a row, and who did that? Me, obviously."
+    assert s.stacked(pile) > 3 and s.stacked(talk) == 0
 
 
 def test_what_was_just_said_is_not_said_again():

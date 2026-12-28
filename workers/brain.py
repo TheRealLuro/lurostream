@@ -33,12 +33,17 @@ React to the new situation the way you would: the same kind of words, energy, jo
 Say something about what just happened. Do not reuse a whole old answer and do not sound like an assistant.
 "..." is where you really pause, so put it only where you would stop. Never take a side in politics: dodge it like you do.
 No emoji and no stage directions."""
+LIVE = """You are the voice of one streamer. You are told what just happens on the stream, and you write what they say out loud, word for word, with how they say it in front: (mood, speed).
+Real talk, not a caption: react first, then say what you actually think about this exact thing, and take it somewhere. Argue with it, brag, blame somebody, tease the viewer who did it, make a deal, threaten to quit as a joke, or explain why it was not your fault.
+Whole spoken sentences that hang together. Saying a few words twice for effect is fine once. Slang only where it falls by itself, never two slang words in a row. Most lines do not end with a question.
+What stands in brackets is for you alone, never read it out. Never take a side in politics. No emoji."""
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
 ALWAYS = 40  # answers that are in every prompt. Luro reads them only once, so they cost no time
 SHOWN = 8  # answers to the most similar situations
 COPIED = 8  # more words in a row than this from one old answer is repeating, not reacting
 THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
+LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run
 
 
 def start_luro():
@@ -48,6 +53,7 @@ def start_luro():
         port = s.getsockname()[1]
     server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"),
                                "-ngl", "99", "-c", "6144", "-np", "1", "--swa-full",  # keeps the examples in memory
+                               *(["--lora", str(LIKE_ME)] if LIKE_ME.exists() else []),
                                 "--host", "127.0.0.1", "--port", str(port)],
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
     address = f"http://127.0.0.1:{port}"
@@ -162,41 +168,59 @@ class Brain:
 
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of somebody who is already talking. `s` is a situation (see situations.py), `recent` what came
-        out of here before, oldest first, and `about` what is remembered. It must be new: not one of the owner's old answers, and not what was just said."""
+        out of here before, oldest first, and `about` what is remembered. It must be new: not one of the owner's old answers, and not what was just said.
+        Luro goes on with a conversation that is made of the owner's real answers. Lists of slang and orders about the shape made it sound like a robot with a word list."""
         politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
-        now = situation(s["kind"], s.get("user", ""), s["message"])
+        scene = situation(s["kind"], s.get("user", ""), s["message"])
         shape = dict(short=s.get("short", False), busy=s.get("busy", False))
-        notes = ["You are the one playing, so you say I and me." if s["kind"] != "chat" else "", s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
+        notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "",
-                 "You are in the middle of talking, so do not say hello and do not repeat what you just said." if recent else "",
-                 "Make up something new, about exactly this.", self.style.note([r["text"] for r in recent]), self.style.size(**shape)[0]]
-        now += "\n(" + " ".join(n for n in notes if n) + ")"
-        before = [r["text"] for r in recent]
+                 "Only a few shouted words." if shape["short"] else "Quick, one or two sentences." if shape["busy"] else ""]
+        now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
+        before, names = [r["text"] for r in recent], s.get("names", ())
+        usual = self.always(without, game=True)
+        near = self.similar(s["kind"], s["message"], without, about="dodging-politics" if politics else None)[-4:]
         best, parroted = None, set()
         for _ in range(tries):
-            usual = self.always(without, game=True)
-            near = self.similar(s["kind"], s["message"], without, about="dodging-politics" if politics else None)
-            shown = [a for a in usual + [a for a in near if a not in usual] if a["id"] not in parroted]
-            try:
-                out = self.ask(self.prompt(shown, now, False, recent[-4:]), moods=s.get("moods"))
-            except json.JSONDecodeError:  # cut off in the middle
-                continue
-            text = fresh(out["text"].strip(), before)
+            out = self.go_on([a for a in usual + [a for a in near if a not in usual] if a["id"] not in parroted], recent[-3:], now, s.get("moods") or MOODS, shape)
+            text = fresh(out["text"], before) if out else ""
             if not text or not allowed(text) or (real and CLAIMS.search(text)):
                 continue
             runs = {a["id"]: copied(text, [a["said"]]) for a in self.answers}
             old = {id for id, run in runs.items() if run > COPIED - 2}
             again = copied(text, before) if before else 0
-            names = s.get("names", ())
-            wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + 2 * len(self.style.worn(text, before)) + (2 if s["kind"] not in ("chat", "quiet") and self.style.vague(text, s["message"]) else 0) + 3 * sum(n.split()[0].lower() not in text.lower() for n in names)
-                     + (6 if copied(text, [now]) > 4 else 0) + (3 if s.get("thanks") and not THANKS.search(text) else 0) + self.style.far(text, **shape))
+            wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + len(self.style.worn(text, before))
+                     + (2 if names and not any(n.lower() in text.lower() for n in names) else 0) + (6 if copied(text, [s["message"]]) > 5 else 0)
+                     + (3 if s.get("thanks") and not THANKS.search(text) else 0) + (4 if out["cut"] else 0) + self.style.far(text, **shape))
             if best is None or wrong < best[0]:
-                best = wrong, {**out, "text": text, "copied": max(runs.values(), default=0), "again": again, "now": situation(s["kind"], s.get("user", ""), s["message"])}
+                best = wrong, {**out, "text": text, "copied": max(runs.values(), default=0), "again": again, "now": scene}
             if wrong < 1.6:  # as good as it gets. Trying again would only cost time
                 break
             parroted |= old
         # A line that mostly says the same again is worse than a short silence.
         return best[1] if best and best[1]["again"] < 7 else None
+
+    def go_on(self, shown, recent, now, moods, shape):
+        """One line from Luro as {mood, speed, text, cut}, or None."""
+        messages = [{"role": "system", "content": LIVE}]
+        for scene, a in [(situation(a["kind"], a["user"], a["message"]), {**a, "text": a["said"]}) for a in shown] + [(r["now"], r) for r in recent]:
+            messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({a['mood']}, {a['speed']}) {a['text']}"}]
+        body = {"messages": messages + [{"role": "user", "content": now}], "temperature": 1.0, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True,
+                "max_tokens": 24 if shape["short"] else 60 if shape["busy"] else 95,
+                # Luro likes to say a sentence over and over. This makes every further round less likely.
+                "dry_multiplier": 0.6, "dry_base": 1.75, "dry_allowed_length": 3, "dry_penalty_last_n": 120,
+                "grammar": 'root ::= "(" (%s) ", " ("slow" | "normal" | "fast") ") " [^\\n()\\[\\]]+' % " | ".join(f'"{m}"' for m in moods),
+                "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
+        request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=60) as reply:
+            choice = json.load(reply)["choices"][0]
+        m = re.match(r"\((\w+), (\w+)\) (.+)", choice["message"]["content"].strip(), re.S)
+        if not m:
+            return None
+        text, cut = re.sub(r"\s+", " ", m[3]).strip(), choice["finish_reason"] == "length"
+        if cut and (whole := re.match(r".*[.!?]", text)):  # up to the last sentence that is complete
+            text, cut = whole[0], len(whole[0]) < 0.5 * len(text)
+        return {"mood": m[1], "speed": m[2], "text": text, "cut": cut}
 
     @staticmethod
     def prompt(shown, now, generic, recent=()):

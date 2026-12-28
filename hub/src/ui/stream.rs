@@ -1,6 +1,6 @@
 //! The faceless stream: the real game with the keyboard, mouse and goals on top, and the owner's voice talking over it.
 use super::{HubApp, theme};
-use crate::games::GAMES;
+use crate::games::{GAMES, Picture, STREAM_LINK};
 use crate::talk::{Event, Said, Talk};
 use egui::{Color32, RichText, Ui, vec2};
 use std::time::Duration;
@@ -12,8 +12,9 @@ pub struct StreamState {
     game: usize,
     /// How many gifts come in. The same list as when watching.
     crowd: usize,
-    /// The window is upright, as on a phone.
-    pub(super) tall: bool,
+    pub(super) picture: Picture,
+    /// The voice goes through the virtual cable as a microphone, instead of coming out of the page with the game's sound.
+    mic: bool,
     no_comments: bool,
     said: Vec<Said>,
     comment: String,
@@ -23,7 +24,7 @@ pub struct StreamState {
 impl Default for StreamState {
     fn default() -> Self {
         // A typical live. Without any viewers there would be little to talk about.
-        Self { talk: None, game: 0, crowd: 1, tall: false, no_comments: false, said: Vec::new(), comment: String::new(), trouble: String::new() }
+        Self { talk: None, game: 0, crowd: 1, picture: Picture { tall: true, buttons: false, elsewhere: false }, mic: false, no_comments: false, said: Vec::new(), comment: String::new(), trouble: String::new() }
     }
 }
 
@@ -57,10 +58,21 @@ impl HubApp {
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("Window:");
-                    ui.radio_value(&mut self.stream.tall, false, "Wide");
-                    ui.radio_value(&mut self.stream.tall, true, "Tall, for TikTok");
+                    ui.label("Shape:");
+                    ui.radio_value(&mut self.stream.picture.tall, true, "Upright, for TikTok");
+                    ui.radio_value(&mut self.stream.picture.tall, false, "Wide");
                 });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Show it in:");
+                    ui.radio_value(&mut self.stream.picture.elsewhere, false, "A window");
+                    ui.radio_value(&mut self.stream.picture.elsewhere, true, "OBS or TikTok LIVE Studio");
+                    if self.stream.picture.tall && !self.stream.picture.elsewhere {
+                        ui.checkbox(&mut self.stream.picture.buttons, "Show where TikTok's buttons go");
+                    }
+                });
+                if self.has_cable() {
+                    ui.checkbox(&mut self.stream.mic, "Send my voice as a separate mic").on_hover_text("Only needed if your stream program does not play the sound of a web page. Pick \"CABLE Output\" as the microphone there.");
+                }
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| match &self.stream.talk {
@@ -79,6 +91,17 @@ impl HubApp {
                     stop = ui.add(egui::Button::new("Stop the stream").min_size(vec2(0.0, 34.0))).clicked();
                 }
             });
+            if self.stream.picture.elsewhere {
+                ui.add_space(4.0);
+                ui.label("Add this link as a browser source in OBS, or as a web source in TikTok LIVE Studio. It carries the picture, the game's sound and your voice.");
+                ui.horizontal_wrapped(|ui| {
+                    ui.monospace(STREAM_LINK);
+                    if ui.button("Copy the link").clicked() {
+                        ui.ctx().copy_text(STREAM_LINK.to_owned());
+                    }
+                });
+                ui.label(theme::small(if self.stream.picture.tall { "Size: 1080 wide, 1920 high" } else { "Size: 1920 wide, 1080 high" }));
+            }
             if self.stream.talk.as_ref().is_some_and(|t| t.ready) {
                 let label = ui.label(theme::small("Write a comment as a viewer"));
                 let field = ui.add(egui::TextEdit::singleline(&mut self.stream.comment).desired_width(f32::INFINITY).char_limit(150)).labelled_by(label.id);
@@ -115,20 +138,18 @@ impl HubApp {
         let Some(voice) = self.voice_file() else {
             return self.say("Train your voice first. The stream talks with your own voice.");
         };
-        let mut outputs = Vec::new();
-        if self.has_cable() {
-            outputs.push("CABLE Input");
-        }
+        let mic = self.stream.mic && self.has_cable();
+        let outputs: &[&str] = if mic { &["CABLE Input"] } else { &[] };
         let chat = if self.stream.no_comments { None } else {
             let file = self.chat_file();
             self.check(file)
         };
         self.stream.said.clear();
         self.stream.trouble.clear();
-        let started = Talk::start(self.lib.dir(), &voice, &outputs, !self.settings.mute_headphones, chat.as_deref());
+        let started = Talk::start(self.lib.dir(), &voice, outputs, mic && !self.settings.mute_headphones, chat.as_deref());
         self.stream.talk = self.check(started);
         if self.stream.talk.is_some() {
-            self.watch_stream(GAMES[self.stream.game].0, self.stream.crowd, self.stream.tall);
+            self.watch_stream(GAMES[self.stream.game].0, self.stream.crowd, self.stream.picture);
         }
     }
 

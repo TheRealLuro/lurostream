@@ -99,21 +99,11 @@ what they do not have counts as 0.
 
 ## The picture for viewers, and talking over it
 
-`node games/watch.mjs strimmer --crowd 4 --stream wide` opens the game with everything viewers should see: the keyboard and mouse as the
-player really uses them, the goal and the streak, what is going on and who sent it, what gifts do, and the words being said. `--stream tall`
-is an upright window for phones. It is all drawn by `watch/stream.mjs` from the player's own hands and numbers, so capture the window in OBS.
+`node games/watch.mjs strimmer --stream tall` opens the game upright, as on a phone (`wide` for a normal window). On top: the streak and goal, the newest gift or what is active, the keys, and a mouse with a rounded line around it that shows where it really moves. `--phone 1` adds stand-ins for TikTok's own buttons, to see what they cover.
 
-The game tells a talker what happens, and the talker says when it is ready:
+**OBS and TikTok LIVE Studio** open the page themselves. Start it with `--noopen 1` and add `http://127.0.0.1:7410/stream` as a browser source (OBS) or web source (LIVE Studio), 1080 x 1920. The link always leads to the game that is running, and the page loads again by itself when another game is started. It carries the picture, the game's sound and the voice. Every page that is open plays a game of its own, so keep only one open.
 
-| Address | What it does |
-|---|---|
-| `GET /_moments` | A stream of moments: `gift`, `crash`, `streak over`, `level`, `record`, `survived`, `pile` and `close` (see `play/moments.mjs`) |
-| `POST /_talk` with `{"release": [3]}` | Lets gift number 3 happen now |
-| `POST /_talk` with `{"caption": {"text", "seconds"}}` | Shows the words while they are said |
-| `GET /_facts` | Every number of the game, five times a second |
-
-While somebody listens to `/_moments`, a gift waits up to 5 seconds for its reaction, so the event and the voice come together. Viewers see a
-stream seconds late anyway. When nobody listens, nothing waits. `workers/talker.py` is the talker that comes with this project.
+`workers/talker.py <data> <voice.gguf> --page` talks over it: it hears what happens (`GET /_moments`), lets Luro write a line, and sends the voice into the page (`POST /_voice`). Gifts wait up to 5 seconds, so that the event and the reaction come together. `--out "CABLE Input"` sends the voice to a virtual cable instead.
 
 ## Ten steps of events
 

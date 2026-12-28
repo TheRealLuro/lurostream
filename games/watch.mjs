@@ -105,7 +105,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [game = "dropper", ...rest] = process.argv.slice(2), ask = new URLSearchParams();
   for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
   if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
-  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen"]) shown.delete(k);
+  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen", "phone"]) shown.delete(k); // the stand-ins for TikTok are only for the window here
   const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
   const url = `http://127.0.0.1:${server.address().port}/?${ask}`;

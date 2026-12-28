@@ -76,20 +76,20 @@ def quiet(now, game, memory, dice):
     """Something to talk about when nothing happens. `now` is how the game stands."""
     run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
     share = round(100 * goal["done"] / max(1, goal["all"]))
-    said = f"Nothing is happening right now. You are {GAMES[game]}. Level {level}, {share} percent done, {run} in a row, best ever {best}."
-    ideas = [("tease", "Everything chat sent so far was weak.", TEASE), ("dare", "Cocky, to all of chat: nobody here is good enough to end this streak.", TEASE),
-             ("goal", f"What you are after: {'more than ' + str(best) + ' in a row, your best ever' if run < best else 'this is your best run ever'}.", ["hype", "chill"]),
-             ("play", "What you are doing in the game this second, like a pro would explain it.", ["sarcastic", "laughing", "chill"]),
-             ("ask", "One easy question for chat, about them.", ["chill", "laughing"]),
-             ("story", "A funny thought that just came to you.", ["laughing", "chill"]),
-             ("how", "For new people: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
+    ideas = [("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
+             ("goal", f"Tell them what you are after: {'more than ' + str(best) + ' in a row, your best ever' if run < best else 'this is your best run ever'}.", ["hype", "chill"]),
+             ("play", f"Show off how good you are at this game. Level {level}, {share} percent done.", ["sarcastic", "laughing", "chill"]),
+             ("ask", "Ask chat one easy question about them, and say your own answer to it.", ["chill", "laughing"]),
+             ("story", "Tell chat something from your day, or something dumb that you cannot stop thinking about.", ["laughing", "chill"]),
+             ("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
     person = memory.somebody(dice)
     if person:
         ideas += [("person", f"About {called(person[0])}: {person[1]}", TEASE)] * 2
     fresh = [i for i in ideas if i[0] not in memory.topics[-3:]] or ideas
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
-    return dict(kind="quiet", message=said, note=note, moods=moods, quiet=True)
+    # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
+    return dict(kind="quiet", message=f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True)
 
 
 def spare(now, game):

@@ -454,7 +454,14 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     let mut h = app(dir.path());
     click(&mut h, "Live");
     h.get_by_label("Start the stream");
-    h.get_by_label("Tall, for TikTok");
+    h.get_by_label("Upright, for TikTok");
+    // A stream program opens the picture itself, so it needs the link and the size.
+    click(&mut h, "OBS or TikTok LIVE Studio");
+    h.get_by_label(hub::games::STREAM_LINK);
+    h.get_by_label("Size: 1080 wide, 1920 high");
+    shot(&mut h, "stream-link");
+    click(&mut h, "A window");
+    assert!(h.query_by_label(hub::games::STREAM_LINK).is_none());
     // Without a trained voice it says so, and opens nothing.
     click(&mut h, "Start the stream");
     h.get_by_label("Train your voice first. The stream talks with your own voice.");
