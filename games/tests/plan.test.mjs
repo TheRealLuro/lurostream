@@ -104,3 +104,11 @@ test("leaf-blower: walking backwards into a tree does not hold it there", async 
   for (let i = 0; i < 40; i++) { me.act([-1, 0, 0, 0, 0]); for (let f = 0; f < 6; f++) p.frame(); away = Math.max(away, Math.hypot(me.x - t.x, me.z - t.z)); }
   assert.ok(away > 2.5, `never more than ${away.toFixed(1)} m from the tree`);
 });
+
+test("strimmer: it runs whatever the player says about it, as the owner does", async () => {
+  const { p } = await begin("strimmer", 4);
+  p.begin({ fresh: true });
+  let down = 0;
+  for (let i = 0; i < 60; i++) { p.step([1, 0, -1, 0]); down += p.me.keys.ShiftLeft.down ? 1 : 0; }
+  assert.ok(down > 55, `Shift was down for only ${down} of 60 decisions`);
+});

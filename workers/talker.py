@@ -40,9 +40,11 @@ REACT = 0.3  # seconds between seeing something and the first sound, as with a p
 BREATH = (0.18, 0.42)  # seconds between two lines that belong together
 REST = (4.0, 13.0)  # seconds of silence before it starts talking by itself. Nobody talks all the time
 READING = (0.7, 2.2)  # seconds it takes to look at chat before answering
+GLANCE = (0.3, 0.7)  # the same while something else is waiting
 TALKING = 0.1  # how loud normal talk is, before the page makes it louder
 IN_HAND = 1.0  # seconds of a line that must be there before it starts
 TOGETHER = 3  # comments that wait together get one answer
+HEARD = 6.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 ROOM = 0.0016  # the soft noise of a room, all the time, because pure silence between two lines sounds cut
 
@@ -51,7 +53,7 @@ class Director:
     """Decides what the next line is about. It only sees moments and the time, so it can be tested without a game or a voice."""
 
     def __init__(self, memory, dice=None):
-        self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms = memory, dice or random.Random(), [], None, None, 0, []
+        self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts = memory, dice or random.Random(), [], None, None, 0, [], 0
 
     def hear(self, m, at):
         what = m["what"]
@@ -75,6 +77,9 @@ class Director:
 
     def top(self, at):
         self.waiting = [m for m in self.waiting if at - m["at"] < WEIGHT[m["what"]][1]]
+        # After two reactions to gifts it is the chat's turn, or a stream full of gifts would never answer anybody. Only a crash or a lost streak still goes first.
+        if self.gifts >= 2 and (asked := [m for m in self.waiting if m["what"] == "chat" and at - m["at"] > HEARD]) and not any(m["what"] in ("crash", "streak over") for m in self.waiting):
+            return asked[0]
         # Comments grow more important while they wait, so that a stream full of gifts still answers its chat.
         return max(self.waiting, key=lambda m: m["weight"] + (min(30, 0.4 * (at - m["at"])) if m["what"] == "chat" else 0), default=None)
 
@@ -103,7 +108,11 @@ class Director:
             # A crash and the streak that ended with it are one story.
             these, s = [g for g in self.waiting if g["what"] == m["what"] or {g["what"], m["what"]} <= {"crash", "streak over", "pile", "close"}], situations.moment(m)
         self.waiting = [g for g in self.waiting if g not in these]
+        self.gifts = self.gifts + 1 if m["what"] == "gift" else 0 if m["what"] == "chat" else self.gifts
         extra = {"way": self.form(s["form"]), "loud": situations.LOUD[s["form"]]} if s.get("form") else {}
+        if extra and len(these) == 1 and any(g["what"] in ("gift", "chat") for g in self.waiting):  # somebody else is waiting: a few words are enough
+            told, least, most = extra["way"]
+            extra["way"] = told, min(least, 3), min(most, situations.RUSH)
         return {**s, **extra, "weight": m["weight"], "moments": these, "busy": len(self.waiting) > 0 or len(these) > 2 or m["what"] in ("close", "crash")}
 
     def back(self, topic):
@@ -436,7 +445,7 @@ class Talker:
                 self.post(release=gifts)  # the event happens now, and the reaction follows it
             ended = self.stats[-1]["end"] if self.stats else 0
             calm, chatting = line.topic.get("quiet"), line.topic["kind"] == "chat"
-            self.start_at = max(now + (REACT if gifts else 0), self.calm_at if calm else 0, 0 if line.topic.get("short") else ended + self.director.dice.uniform(*(READING if chatting else BREATH)))
+            self.start_at = max(now + (REACT if gifts else 0), self.calm_at if calm else 0, 0 if line.topic.get("short") else ended + self.director.dice.uniform(*(BREATH if not chatting else GLANCE if self.director.waiting else READING)))
         if now < self.start_at:
             return
         new, done = line.take()

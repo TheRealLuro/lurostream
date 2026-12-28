@@ -14,22 +14,25 @@ WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash":
 
 # How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
 # answers that are all built alike are what gives a robot away.
+# A reaction takes three to five seconds. Whatever comes in meanwhile has to wait for its end, so long ones made gifts wait for 20 seconds.
 FORMS = {
-    "hurt": [("Shout what it does to you this second, then go after them by name.", 7, 24), ("Beg them to take it back, then threaten them as a joke.", 8, 24), ("Act like it does nothing to you while you are clearly losing it.", 7, 24),
-             ("Accuse them of planning this all day.", 7, 22), ("Talk to yourself to stay calm, and fail.", 7, 22), ("Ask the rest of chat if they just saw that, and get them on your side.", 7, 24),
-             ("One outraged question, then a short threat.", 5, 16), ("Swear that you will remember this, and what happens to them once it is over.", 8, 26)],
-    "help": [("Scream for joy, their name first.", 4, 15), ("Call them the best person in this chat, and say why.", 7, 24), ("Rub it in to everybody who tried to stop you.", 7, 24), ("Thank them like they just saved your life.", 7, 24),
-             ("Say what you can do now that you could not do a second ago.", 7, 22), ("Promise them something silly for it.", 7, 24)],
-    "lost": [("Pure disbelief first, then who did it.", 6, 24), ("Blame everything except yourself.", 8, 28), ("Go quiet for a moment, say how good that run was, then swear revenge.", 9, 30), ("Threaten to turn the stream off, and do not mean it.", 7, 26)],
-    "crowd": [("Total chaos. Yell how much is happening at once, then laugh about how unfair it is.", 10, 32), ("Ask all of them at once what you ever did to them.", 9, 28), ("Rattle off everything that is happening in one breath, and give up at the end.", 12, 34),
-              ("Declare war on the whole chat.", 8, 28), ("Beg everybody to stop for five seconds.", 8, 26)],
-    "won": [("Brag about it, as loud as you can.", 5, 20), ("Act bored, because it was so easy.", 5, 20), ("Ask chat if that is really all they have.", 6, 22), ("Dare the next person to try.", 6, 22), ("Laugh at whoever thought this would stop you.", 6, 22), ("Talk about yourself like a sports commentator.", 8, 26)],
-    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 7, 26), ("Turn it around on them.", 4, 18), ("Tell the tiny story behind your answer.", 16, 42), ("Think out loud and change your mind halfway.", 10, 32),
-             ("Make fun of them for asking, then answer anyway.", 7, 26), ("Brag about it like it is a world record.", 7, 24), ("Answer it, then drag it into the game you are playing.", 9, 30), ("Answer it straight, like to a friend.", 6, 28)],
-    "chats": [("Quick fire. A few words for each of them, with their names.", 8, 34), ("Answer each of them, and play them off against each other.", 12, 38)],
-    "quiet": [("Two or three sentences, easy and relaxed.", 8, 34), ("One sentence, half to yourself.", 4, 16), ("Start in the middle of a thought.", 8, 30)],
+    "hurt": [("Shout what it does to you this second, then go after them by name.", 4, 13), ("Beg them to take it back, then threaten them as a joke.", 5, 14), ("Act like it does nothing to you while you are clearly losing it.", 4, 13),
+             ("Accuse them of planning this all day.", 4, 12), ("Talk to yourself to stay calm, and fail.", 4, 13), ("Ask the rest of chat if they just saw that, and get them on your side.", 5, 14),
+             ("One outraged question, then a short threat.", 4, 12), ("Swear that you will remember this, and what happens to them once it is over.", 5, 15)],
+    "help": [("Scream for joy, their name first.", 3, 10), ("Call them the best person in this chat, and say why.", 5, 14), ("Rub it in to everybody who tried to stop you.", 4, 13), ("Thank them like they just saved your life.", 4, 13),
+             ("Say what you can do now that you could not do a second ago.", 4, 13), ("Promise them something silly for it.", 5, 14)],
+    "lost": [("Pure disbelief first, then who did it.", 4, 14), ("Blame everything except yourself.", 5, 16), ("Go quiet for a moment, say how good that run was, then swear revenge.", 6, 18), ("Threaten to turn the stream off, and do not mean it.", 5, 15)],
+    "crowd": [("Total chaos. Yell how much is happening at once, then laugh about how unfair it is.", 6, 18), ("Ask all of them at once what you ever did to them.", 5, 16), ("Rattle off everything that is happening in one breath, and give up at the end.", 8, 20),
+              ("Declare war on the whole chat.", 5, 16), ("Beg everybody to stop for five seconds.", 5, 15)],
+    "won": [("Brag about it, as loud as you can.", 3, 12), ("Act bored, because it was so easy.", 3, 12), ("Ask chat if that is really all they have.", 4, 12), ("Dare the next person to try.", 4, 12), ("Laugh at whoever thought this would stop you.", 4, 13), ("Talk about yourself like a sports commentator.", 6, 16)],
+    "close": [("Shout at yourself to hurry.", 3, 10), ("Swear that you will still make it.", 3, 11), ("Beg the clock to slow down.", 3, 11)],
+    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 28), ("Think out loud and change your mind halfway.", 7, 20),
+             ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then drag it into the game you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
+    "chats": [("Quick fire. A few words for each of them, with their names.", 6, 20), ("Answer each of them, and play them off against each other.", 8, 24)],
+    "quiet": [("Two or three sentences, easy and relaxed.", 7, 22), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 20)],
 }
-LOUD = {"lost": 1.35, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
+RUSH = 9  # the most words while more is waiting to be said
+LOUD = {"lost": 1.35, "close": 1.2, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
 DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
@@ -121,7 +124,7 @@ def comments(ms):
     """What viewers wrote. Several that wait together get one answer that takes them all."""
     if len(ms) == 1:
         who = called(ms[0]["user"])
-        return dict(kind="chat", form="chat", user=who, message=ms[0]["text"], note=f"Answer exactly this, so that people who missed the comment still get it, and call {who} by name.", names=[who])
+        return dict(kind="chat", form="chat", user=who, message=ms[0]["text"], note=f"Answer what they wrote, so that people who missed the comment still get it, and call {who} by name.", names=[who])
     told = " ".join(f'{called(m["user"])}: "{m["text"]}"' for m in ms)
     return dict(kind="chat", form="chats", user="", message=told, note="These came in together. Everybody gets an answer, by name.", names=[called(m["user"]) for m in ms], every=True)
 
@@ -146,7 +149,7 @@ def moment(m):
         return dict(kind="bad moment", message=f"{len(m['events'])} things are going wrong at once: {several(m['events'])}. {several([called(u) for u in m['users'][:3]]) if m['users'] else 'Chat'} did this.",
                     moods=LOST + ["laughing"], form="crowd", names=[called(u) for u in m["users"][:3]], note="Overwhelmed, but funny. Name at least one of them.")
     if what == "close":
-        return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], busy=True, note="Sweating. Short and fast.")
+        return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], busy=True, form="close", note="Sweating. Short and fast.")
     raise KeyError(what)
 
 

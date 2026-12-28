@@ -77,6 +77,9 @@ def opening(text):
     return re.findall(r"[a-z']+", text.lower())[:2]
 
 
+HANGING = re.compile(r"(?:(?:(?<=[.!?])|,)\s*(?:and |but |so |like,? )*you know what[.!?]+)+$", re.I)  # announces something that never comes
+
+
 def fresh(text, before):
     """Without whole sentences that were just said."""
     said = {re.sub(r"\W+", " ", part).strip().lower() for line in before[-4:] for part in re.split(r"(?<=[.!?])\s+", line)}
@@ -194,9 +197,9 @@ class Brain:
         usual = self.always(without, game=True)
         near = self.similar(s["kind"], s["message"], without, about="dodging-politics" if politics else None)[-4:]
         best, parroted = None, set()
-        for _ in range(tries):
+        for _ in range(tries + bool(s.get("topic"))):  # a short line about an event misses it more easily, and costs less to write again
             out = self.go_on([a for a in usual + [a for a in near if a not in usual] if a["id"] not in parroted], recent[-2:], now, s.get("moods") or MOODS, ("normal", "slow", "fast") if calm else ("fast", "normal"), size[1])
-            text = fresh(out["text"], before) if out else ""
+            text = HANGING.sub("", fresh(out["text"], before)) if out else ""
             if not text or not allowed(text) or (real and CLAIMS.search(text)):
                 continue
             runs = {a["id"]: copied(text, [a["said"]]) for a in self.answers}
@@ -233,10 +236,11 @@ class Brain:
         for scene, a in [(situation(a["kind"], a["user"], a["message"]), {**a, "text": a["said"]}) for a in shown] + [(r["now"], r) for r in recent]:
             messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({a['mood']}, {a['speed']}) {a['text']}"}]
         body = {"messages": messages + [{"role": "user", "content": now}], "temperature": 1.0, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True,
-                "max_tokens": 20 + round(1.7 * most),
+                "max_tokens": 14 + round(1.5 * most),
                 # Luro likes to say a sentence over and over. This makes every further round less likely.
                 "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2, "dry_penalty_last_n": 120,
-                "grammar": 'root ::= "(" (%s) ", " (%s) ") " [^\\n()\\[\\]]+' % tuple(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)),
+                # After so many sentences the line is over. It then ends by itself, where a limit on the words would cut it off in the middle.
+                "grammar": 'root ::= "(" (%s) ", " (%s) ") " part (" " part){0,%d}\npart ::= [^\\n()\\[\\].!? ] [^\\n()\\[\\].!?]+ ("..." | "?!" | "." | "!" | "?")' % (*(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)), max(1, round(most / 7))),
                 "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
         request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=60) as reply:

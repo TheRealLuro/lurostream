@@ -57,6 +57,38 @@ def test_every_comment_gets_an_answer_even_between_gifts():
     assert told[0] == "gift" and "chat" in told
 
 
+def test_a_comment_gets_its_turn_after_two_gifts_however_big_the_next_one_is():
+    d = director()
+    d.waiting = [{"what": "chat", "user": "lena", "text": "are you tired", "at": 0, "weight": WEIGHT["chat"][0], "id": None}]
+    told = []
+    for k in range(4):
+        d.hear(gift(k, coins=1000), k * 4)
+        told.append(d.choose(k * 4, calm=False)["moments"][0]["what"])
+    assert told == ["gift", "gift", "chat", "gift"]  # the third gift comes right after the answer
+    # A lost streak still goes first.
+    d.gifts, d.waiting = 5, [{"what": "chat", "user": "lena", "text": "hi", "at": 0, "weight": WEIGHT["chat"][0], "id": None}]
+    d.hear({"what": "streak over", "levels": 9, "level": 1, "streak": 0, "best": 9}, 20)
+    assert d.choose(20, calm=False)["moments"][0]["what"] == "streak over"
+
+
+def test_lines_are_short_and_shorter_still_while_somebody_waits():
+    for family in ("hurt", "help", "lost", "crowd", "won", "close"):
+        assert all(most <= 20 for _, _, most in situations.FORMS[family]), family
+    d = director()
+    d.hear(gift(1), 0)
+    assert d.choose(0.1, calm=False)["way"][2] > situations.RUSH
+    d.hear(gift(2), 1), d.waiting.append({"what": "chat", "user": "lena", "text": "hi", "at": 1, "weight": WEIGHT["chat"][0], "id": None})
+    assert d.choose(1.1, calm=False)["way"][2] <= situations.RUSH
+
+
+def test_a_line_does_not_end_with_an_announcement():
+    from brain import HANGING
+    assert HANGING.sub("", "Jayden! What the heck? You know what?") == "Jayden! What the heck?"
+    assert HANGING.sub("", "Mia, bro... You know what? And you know what?") == "Mia, bro..."
+    assert HANGING.sub("", "You know what? Fine.") == "You know what? Fine."
+    assert HANGING.sub("", "Yo, Cableguy, you know what?") == "Yo, Cableguy" and HANGING.sub("", "Do you know what?") == "Do you know what?"
+
+
 def test_lines_are_built_in_different_ways():
     d = director()
     for family, ways in situations.FORMS.items():
