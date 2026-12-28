@@ -524,6 +524,7 @@ def main():
     talker = Talker(brain, speech, mixer, director, a.port, tell, loudness(a.data))
     picker = Picker(brain.embed, Settings(max_age=90, same_person=(5, 8), risky=(5, 10)), log=a.data / "picked.jsonl")
     brain.line(dict(kind="chat", message="are we live", user="chat"))  # the first answer is slow, so nobody has to wait for it
+    brain.line(dict(kind="good moment", message="You are live.", user="", form="help"))  # and so is the first shout
     if not speech.ready.wait(300) or speech.child.poll() is not None:
         raise RuntimeError("The voice did not start. It needs about 3.4 GB of free graphics memory")
     if a.wav:

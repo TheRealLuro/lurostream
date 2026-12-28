@@ -31,3 +31,8 @@ def test_said_the_way_it_sounds(written, said):
 def test_doing_it_twice_changes_nothing():
     for text in ("I have 32GB at 3 AM, $5 for the 1st 10,000!", "Um, so, I'm- W's, a 5070."):
         assert spoken(spoken(text)) == spoken(text)
+
+
+def test_a_number_with_a_point_is_never_taken_for_a_year():
+    assert spoken("1.25 times") == "One point two five times" and spoken("it took 12.5 seconds") == "It took twelve point five seconds"
+    assert spoken("in 2026") == "In twenty twenty six"

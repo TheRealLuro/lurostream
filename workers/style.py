@@ -28,6 +28,31 @@ def habits(texts):
             "asks": round(sum("?" in t for t in texts) / n, 2), "shouts": round(sum("!" in t for t in texts) / n, 2), "different": round(len({w for ws in lines for w in ws}) / max(1, sum(map(len, lines))), 2)}
 
 
+def once(text):
+    """Without words that are said again and again: "bro, bro, bro, stop" is "bro stop". For comparing what lines say."""
+    ws = words(text)
+    return " ".join(w for i, w in enumerate(ws) if i == 0 or w != ws[i - 1])
+
+
+def punch(text, most=18):
+    """The first seconds of an answer, up to a place where it could have ended: the reflex, before the owner goes on talking."""
+    parts, out = re.split(r"(?<=[.!?])\s+", text.strip()), []
+    for p in parts:
+        if out and len(" ".join([*out, p]).split()) > most:
+            break
+        out.append(p)
+    ws = " ".join(out).split()
+    if len(ws) > most:  # one endless sentence ends at its last comma
+        end = max((i for i, w in enumerate(ws[:most]) if w.endswith(",")), default=most - 1)
+        ws = [*ws[:end], ws[end].rstrip(",") + "."]
+    return " ".join(ws)
+
+
+def flat(text):
+    """An event that is only talked about: nothing said twice, nobody called, no shout."""
+    return not (repeats(words(text)) or "!" in text or re.search(r"\b(chat|guys|mods?|everyone|everybody|y'all)\b", text, re.I))
+
+
 def repeats(ws):
     """Says a word or a short phrase twice in a row, like "bro, bro" or "take it back, take it back"."""
     return any(ws[i:i + k] == ws[i + k:i + 2 * k] for k in (1, 2, 3, 4) for i in range(len(ws) - 2 * k + 1))
@@ -84,11 +109,13 @@ class Style:
         same = len(pairs(ws) & set().union(*map(pairs, old))) if old else 0
         return max(0, same - 1) * 0.7 + (2 if ws and any(b and b[0] == ws[0] for b in old[-3:]) else 0)
 
-    def far(self, text, size, short=False):
+    def far(self, text, size, short=False, loud=False):
         """How far the shape of a line is from what it should be: too short, too long, too stiff or too chopped."""
         least, most = size
         now, out = habits([text]), 0
         out += max(0, least - now["words"]) / 2 + max(0, now["words"] - most)
+        if loud:  # "No! No! No! Chat!" is how the owner reacts. Only a line that is nothing but shouts says too little
+            return out + (2 if len(set(words(text))) < 4 and least > 3 else 0)
         if not short and self.habits["words"]:
             out += max(0, now["sentence"] - self.habits["sentence"] - 5) + self.chopped(text) + self.stacked(text)
         return out

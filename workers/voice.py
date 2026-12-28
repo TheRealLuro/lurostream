@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from pacing import Pacer, Tempo, parts
+from pacing import Pacer, Tempo, fault, parts, shortened
 from spoken import spoken
 
 # Whatever the engine prints goes to the log, so it cannot break the answers.
@@ -66,18 +66,36 @@ def paced(tts, text, voice, mood, speed, cancel):
             yield end, rate
 
 
+TRIES = 3
 LONGEST = 0.45  # seconds: the longest silence inside a line that is spoken whole. The owner's quick talk has none much longer
 
 
 def whole(tts, text, voice, mood, speed, cancel):
-    """Speaks the text in one go, so its melody runs through to the end."""
-    pacer = None
-    for piece, rate in tts.stream(text=text, speaker=voice, instruct=mood + SPEEDS.get(speed, ""), max_new_tokens=longest(text), cancel_event=cancel):
-        pacer = pacer or Pacer(rate, short=LONGEST)
-        if len(piece := pacer.feed(piece)):
+    """Speaks the text in one go, so its melody runs through to the end. About one line in ten comes out wrong. As talking takes eight times as long
+    as making it, every line is checked before anybody hears it, and made again if it is not what was written."""
+    import numpy as np
+
+    best, words = None, max(1, len(text.split())) * (1.25 if speed == "slow" else 1)
+    for _ in range(TRIES):
+        made, rate = [], 24000
+        for piece, rate in tts.stream(text=text, speaker=voice, instruct=mood + SPEEDS.get(speed, ""), max_new_tokens=int(min(longest(text), 40 + 12 * words)), cancel_event=cancel):
+            made.append(np.asarray(piece, np.float32))
+        if cancel.is_set() or not made:
+            break
+        sound = np.concatenate(made)
+        wrong = fault(sound, rate, words)
+        if best is None or wrong < best[0]:
+            best = wrong, sound, rate
+        if not wrong:
+            break
+        print(f"made again, {wrong:.1f} wrong: {text[:60]}", file=sys.stderr, flush=True)
+    if best is None or cancel.is_set():
+        return
+    wrong, sound, rate = best
+    pacer = Pacer(rate, short=LONGEST)
+    for piece in (pacer.feed(shortened(sound, rate, words) if wrong else sound), pacer.part_done()):
+        if len(piece):
             yield piece, rate
-    if pacer and len(end := pacer.part_done()):
-        yield end, rate
 
 
 def main(talker, tokenizer, voice):

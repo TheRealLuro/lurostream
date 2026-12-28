@@ -4,6 +4,8 @@ None of this is ever said out loud. Luro reads it, looks at how the owner talks,
 """
 import re
 
+from spoken import number
+
 GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "strimmer": "cutting a huge lawn with a strimmer",
          "leaf-blower": "blowing autumn leaves into shredders"}
 HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "laughing", "shocked"], ["shocked", "annoyed"]
@@ -16,32 +18,58 @@ WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash":
 # answers that are all built alike are what gives a robot away.
 # A reaction takes three to five seconds. Whatever comes in meanwhile has to wait for its end, so long ones made gifts wait for 20 seconds.
 FORMS = {
-    "hurt": [("Shout what it does to you this second, then go after them by name.", 4, 13), ("Beg them to take it back, then threaten them as a joke.", 5, 14), ("Act like it does nothing to you while you are clearly losing it.", 4, 13),
-             ("Accuse them of planning this all day.", 4, 12), ("Talk to yourself to stay calm, and fail.", 4, 13), ("Ask the rest of chat if they just saw that, and get them on your side.", 5, 14),
-             ("One outraged question, then a short threat.", 4, 12), ("Swear that you will remember this, and what happens to them once it is over.", 5, 15)],
-    "help": [("Scream for joy, their name first.", 3, 10), ("Call them the best person in this chat, and say why.", 5, 14), ("Rub it in to everybody who tried to stop you.", 4, 13), ("Thank them like they just saved your life.", 4, 13),
-             ("Say what you can do now that you could not do a second ago.", 4, 13), ("Promise them something silly for it.", 5, 14)],
-    "lost": [("Pure disbelief first, then who did it.", 4, 14), ("Blame everything except yourself.", 5, 16), ("Go quiet for a moment, say how good that run was, then swear revenge.", 6, 18), ("Threaten to turn the stream off, and do not mean it.", 5, 15)],
-    "crowd": [("Total chaos. Yell how much is happening at once, then laugh about how unfair it is.", 6, 18), ("Ask all of them at once what you ever did to them.", 5, 16), ("Rattle off everything that is happening in one breath, and give up at the end.", 8, 20),
-              ("Declare war on the whole chat.", 5, 16), ("Beg everybody to stop for five seconds.", 5, 15)],
-    "won": [("Brag about it, as loud as you can.", 3, 12), ("Act bored, because it was so easy.", 3, 12), ("Ask chat if that is really all they have.", 4, 12), ("Dare the next person to try.", 4, 12), ("Laugh at whoever thought this would stop you.", 4, 13), ("Talk about yourself like a sports commentator.", 6, 16)],
+    "hurt": [("One word again and again in shock, then ask if this is serious.", 4, 14),
+             ("Call for the mods to get rid of them, as a joke.", 4, 14),
+             ("Complain how close you were, until they showed up.", 5, 15),
+             ("Tell them to take it back, more than once.", 4, 13),
+             ("Swear that it will not stop you, because nobody is better at this.", 5, 15),
+             ("Ask chat if they just saw that.", 4, 14),
+             ("Point them out to the whole chat.", 4, 14),
+             ("Say that you give up, over and over, and do not mean it.", 4, 13),
+             ("Threaten what happens to them once this is over.", 5, 14)],
+    "help": [("Thank them twice, fast, and call them something great.", 4, 14),
+             ("Get the whole chat to celebrate them.", 5, 14),
+             ("Scream for joy first, then thank them.", 3, 12),
+             ("Say that nobody can stop you now, thanks to them.", 5, 14),
+             ("Tell chat to look at what a real supporter does.", 5, 14),
+             ("Promise them something silly for it.", 5, 14)],
+    "lost": [("No, again and again, and then who did it.", 4, 14),
+             ("Say that it is over, as if the world ended.", 4, 14),
+             ("Blame all of chat, and never yourself.", 5, 15),
+             ("Want them banned, as a joke.", 4, 13),
+             ("Ask how that could even happen.", 4, 14),
+             ("Swear that the next run goes further.", 5, 15)],
+    "crowd": [("Panic. Short shouts about everything that goes wrong.", 6, 18),
+             ("Ask all of chat what you ever did to them.", 5, 16),
+             ("It cannot be serious. Say how many came at once.", 6, 18),
+             ("Give up in front of everybody, loudly.", 5, 16),
+             ("Declare war on the whole chat.", 5, 16),
+             ("Call for the mods against all of them.", 5, 16)],
+    "won": [("Say that this is why nobody is better than you.", 4, 14),
+             ("Tell them to clip it.", 4, 12),
+             ("Tell chat to celebrate you.", 4, 13),
+             ("Act bored, because it was so easy.", 3, 12),
+             ("Dare the next one to try.", 4, 12),
+             ("Laugh at whoever thought this would stop you.", 4, 13),
+             ("Talk about yourself like a sports commentator.", 6, 16)],
     "close": [("Shout at yourself to hurry.", 3, 10), ("Swear that you will still make it.", 3, 11), ("Beg the clock to slow down.", 3, 11)],
     "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 28), ("Think out loud and change your mind halfway.", 7, 20),
              ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then drag it into the game you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 20), ("Answer each of them, and play them off against each other.", 8, 24)],
     "quiet": [("Two or three sentences, easy and relaxed.", 7, 22), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 20)],
 }
+EVENTS = {"hurt", "help", "lost", "crowd", "won", "close"}  # shouted as a reflex. Everything else is talking
 RUSH = 9  # the most words while more is waiting to be said
 LOUD = {"lost": 1.35, "close": 1.2, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
 DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
-FRONT = {"ttv", "itz", "itzz", "its", "xxx", "xx", "x", "im", "iam"}
+FRONT = {"xoxo", "ttv", "itz", "itzz", "its", "xxx", "xx", "x", "im", "iam"}
 TAILS = {"plays", "gaming", "games", "live", "ttv", "official", "wav", "real", "the"}
 
 
 def called(name):
-    """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Xoxo Ren, and "user8273649261" is User Eight Two."""
+    """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Ren, and "user8273649261" is User Eight Two."""
     if m := re.fullmatch(r"\W*user\W*(\d{3,})\W*", name or "", re.I):  # what TikTok calls people who never picked a name
         return "User " + " ".join(DIGITS[int(d)] for d in m[1][:2])
     words = re.findall(r"[^\W\d_]+", name or "")
@@ -71,7 +99,7 @@ SMALL = {"the", "you", "your", "and", "with", "for", "that", "this", "from", "ou
 # What people say instead of the name of an event.
 SAID = {"fog": "see blind vision", "blur": "see blurry vision blind", "blind": "see dark", "dark": "see light", "reverse": "backwards controls wrong flipped", "slow": "slow crawl speed", "stall": "stuck engine broke dead start",
         "jail": "locked cage out free prison", "push": "shoved wall hit", "restart": "start zero again beginning gone", "reset": "start zero again beginning gone streak", "teleport": "where am", "upside": "flip head",
-        "spin": "dizzy round", "wind": "blow blew storm", "grass": "grow lawn cut", "leaves": "leaf pile mess", "shredder": "machine jam", "speed": "fast slow quick", "shield": "safe touch protect", "tornado": "wind storm"}
+        "spin": "dizzy round spun", "wind": "blow blew storm", "grass": "grow lawn cut", "leaves": "leaf pile mess", "shredder": "machine jam", "speed": "fast slow quick", "shield": "safe touch protect", "tornado": "wind storm"}
 
 
 def topic(ms):
@@ -103,7 +131,7 @@ def gifts(ms):
         told.append(f"{called(m['user'])} sent {m['gift']}{again} and {'helped you' if m['kind'] == 'help' else 'got you'} with {m['event']}: {m['does'][0].lower()}{m['does'][1:]}")
     hurt = any(m["kind"] == "hinder" for m in ms)
     people = several([called(m["user"]) for m in ms])
-    plan = f"This hits you right now. Say what is happening to you, in your own words, and talk straight to {people}, by name."
+    plan = f"{several([m['event'] for m in ms])} hits you right now. Shout about what it does to you, in your own words, so that everybody knows what happened, and talk straight to {people}, by name."
     if hurt and max(m["coins"] * m["count"] for m in ms) >= 99:
         plan += " It was a big gift, so there is a thank you in it."
     return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", message=" ".join(told), note=f"{score(ms[-1])} {plan}", moods=HURT if hurt else HELP,
@@ -117,7 +145,7 @@ def crowd(ms):
     events = lambda some: several([m["event"] for m in some][:5])
     told = f"{len(ms)} events hit you at the same time, from {who}." + (f" Against you: {events(bad)}." if bad else "") + (f" For you: {events(good)}." if good else "")
     return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one, and say how much is going wrong. Go after one or two of them by name.",
-                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, topic=topic(ms) | {"all", "every", "same", "once", "every"[:5], "too"}, thanks=False)
+                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, topic=topic(ms) | {"all", "every", "same", "once", "too", number(len(ms))}, thanks=False)
 
 
 def comments(ms):

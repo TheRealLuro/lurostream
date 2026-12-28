@@ -142,7 +142,7 @@ def test_memory_of_a_viewer(tmp_path):
 
 def test_names_and_limits():
     assert [called(n) for n in ("jayden_07", "mia.plays", "ty_the_guy", "xoxo_ren", "dre.wav", "TTV_Dre", "xXx_sniper_xXx", "itzz_mia22", "user8273649261", "\U0001f525Marcus\U0001f525", "999")] \
-        == ["Jayden", "Mia", "Ty Guy", "Xoxo Ren", "Dre", "Dre", "Sniper", "Mia", "User Eight Two", "Marcus", "999"]
+        == ["Jayden", "Mia", "Ty Guy", "Ren", "Dre", "Dre", "Sniper", "Mia", "User Eight Two", "Marcus", "999"]
     assert asks_if_real("are you a real person?") and asks_if_real("u a bot?") and not asks_if_real("do you like robots")
     assert allowed("You can't beat me, bro. I'm gonna kill this level.") and not allowed("go kill yourself") and not allowed("i know where he lives")
 
@@ -317,3 +317,21 @@ def test_whoever_sends_or_writes_something_hears_their_name():
     assert named("big tony, stop", "Big Tony") and not named("tonight is my night", "Big Tony") and not named("Miami is nice", "Mia")
     assert hail("I cannot see!", ["Mia"]) == "I cannot see, Mia!"
     assert hail("I am walking into every single tree in this garden, bro.", ["Mia", "Lena"]) == "Mia and Lena! I am walking into every single tree in this garden, bro."
+
+
+def test_events_are_a_reflex_and_not_a_report():
+    from brain import deaf, ended, miscounts
+    from style import flat, once, punch
+    assert punch("No! No! No! No! Chat! It's over. It's game over, guys.") == "No! No! No! No! Chat! It's over. It's game over, guys."
+    long = "Bro, bro, bro. Oh my gosh. Mods, ban this guy. He seriously needs to be banned. Why would this guy do this, bro? We were so close."
+    assert punch(long) == "Bro, bro, bro. Oh my gosh. Mods, ban this guy. He seriously needs to be banned."
+    assert len(punch("Oh wow, thank you for the lion, I am totally not grateful for that at all, matter of fact, take it back, I do not want it").split()) <= 18
+    assert flat("Big Tony, thank you for the sunglasses, but you put me in a jail...") and not flat("Tony, Tony, why?") and not flat("Chat, look at him.") and not flat("No way!")
+    assert once("Bro, bro, bro, stop, stop it") == "bro stop it"
+    assert ended("Mia, take it back! But, but, you know") == "Mia, take it back!" and ended("Oh no") == "Oh no"
+    assert miscounts("Six events at once!", "4 events hit you") == 1 and miscounts("Four events at once!", "4 events hit you") == 0
+    assert deaf("Call for the mods to get rid of them, as a joke.", "Mia, stop!") == 2 and deaf("Call for the mods to get rid of them, as a joke.", "Mods, get Mia out of here!") == 0
+    assert deaf("Tell them to take it back, more than once.", "Take it back, take it back!") == 0 and deaf(None, "Hey.") == 0
+    d = director()
+    d.hear(gift(1), 0)
+    assert d.choose(0.1, calm=False)["form"] in situations.EVENTS and "chat" not in situations.EVENTS
