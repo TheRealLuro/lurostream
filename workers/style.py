@@ -55,17 +55,27 @@ class Style:
         h = self.habits
         if short or not h["words"]:
             return ("Four to nine words, shouted." if short else "Two or three short sentences."), 2, 12 if short else 45
-        bursts, whole = max(2, round(h["sentences"] * (0.55 if busy else 1))), max(9, round(h["words"] * (0.55 if busy else 1)))
-        twice = " Say one word or a few words twice in a row, like you do when you are excited." if h["repeats"] > 0.25 else ""
-        return f"You talk in bursts: {bursts} very short sentences of {max(2, h['sentence'] - 1)} to {h['sentence'] + 3} words, about {whole} words in all.{twice}", round(whole * 0.5), round(whole * 1.5)
+        whole = max(9, round(h["words"] * (0.55 if busy else 0.9)))
+        plan = "React, then one jab or question for them." if busy else "One thought that keeps going: you react, you say what it does to you, then a question or a jab for them."
+        twice = " When something shocks you, you may say it twice." if h["repeats"] > 0.25 else ""
+        return f"About {whole} words in quick sentences that follow from each other, like talking without stopping. {plan}{twice}", round(whole * 0.5), round(whole * 1.6)
+
+    @staticmethod
+    def chopped(text):
+        """How much a line is a pile of slang and scraps instead of talking: "Yep, yep, bro, man, yo, chat, gonna be good"."""
+        ws = words(text)
+        parts = [words(p) for p in re.split(r"[.!?]+", text) if words(p)]
+        filler = sum(w in SLANG or w in ("oh", "gosh") for w in ws) / max(1, len(ws))
+        scraps = sum(len(p) < 3 for p in parts) / max(1, len(parts))
+        return (3 if len(ws) > 6 and filler > 0.4 else 0) + (2 if len(parts) > 2 and scraps > 0.5 else 0)
 
     def far(self, text, short=False, busy=False):
-        """How far the shape of a line is from the owner's: too short, too long, or long sentences instead of bursts."""
+        """How far the shape of a line is from the owner's: too short, too long, too stiff or too chopped."""
         _, least, most = self.size(short, busy)
         now, out = habits([text]), 0
         out += max(0, least - now["words"]) / 2 + max(0, now["words"] - most)
         if not short and self.habits["words"]:
-            out += max(0, now["sentence"] - self.habits["sentence"] - 3) + (1.5 if self.habits["repeats"] > 0.5 and not now["repeats"] else 0)
+            out += max(0, now["sentence"] - self.habits["sentence"] - 5) + self.chopped(text)
         return out
 
     @staticmethod
