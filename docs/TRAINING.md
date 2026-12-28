@@ -108,6 +108,9 @@ player to do worse in the real game, and measure how much. Do not use this with 
 | `--crowd` | mixed | |
 | `--resume` | | Goes on from a saved player. Its `SENSES` have to be the same |
 | `--score` | your `SCORE` | |
+| `--mine` | | A folder with games a person played, to learn from: see `games/README.md` |
+| `--copy` | off | Begins by copying those games. Takes up to a minute |
+| `--like-me` | 0.1 | How much playing like that person still counts afterwards |
 
 It prints a line now and then. `reward` should rise, your score should rise with it, and `loose` should slowly fall.
 

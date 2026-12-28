@@ -25,6 +25,9 @@
   if (!steady) new EventSource("/_live").onmessage = (m) => (page.arrive ?? page.live)(JSON.parse(m.data));
   // While the player is on, your own mouse and keys must not push its hand.
   // The walking games also want the mouse pointer to themselves. The player has it from the start.
+  // When the owner plays, both are really theirs.
+  page.mine = ask.has("mine");
+  if (page.mine) return;
   Element.prototype.requestPointerLock = () => Promise.resolve();
   Object.defineProperty(document, "pointerLockElement", { get: () => (page.before ? document.getElementById("game") : null) });
   for (const type of ["pointerdown", "pointermove", "pointerup", "mousemove", "mousedown", "mouseup", "wheel", "blur", "keydown", "keyup"])

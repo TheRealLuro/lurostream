@@ -80,6 +80,23 @@ Practice pays for metres of line, and takes something away for being beside it, 
 mouse, tapping keys and wasting time. The numbers are in `lib/walk.mjs`. They also count when two players are compared. Swinging the
 strimmer from side to side cuts more grass a minute than a clean line, so the level goals are set for clean lines.
 
+## Learning from how you play
+
+`node games/watch.mjs strimmer --mine data/games/mine` (or `leaf-blower`) opens the game for you instead of the player. In the hub it is
+**Games**, **You play**. From the moment you start until you close it, `watch/mine.mjs` writes down ten moments a second:
+
+- **`<name>.bin`:** everything the player would sense, and what your hands did: walk, side, run, turn, blow. This is what it learns from.
+- **`<name>.jsonl`:** the same moments by name, one line each: position, rotation, speed, steps, points, dangers, the nearest grass or
+  leaves, the shredders, the wind and every event with its time left.
+- **`<name>.json`:** what the numbers in the `.bin` mean.
+
+Nothing is written while the game is paused. The files stay in that folder on this PC and out of git.
+
+`nonstop.py` uses them by itself. After 3 new minutes the next round starts by copying them (`mine.py`, `train.py --mine --copy`), goes on
+practising from there, and playing like you keeps counting a little. Ten to fifteen minutes a game is a good amount. The log says how much
+of your play it could explain, tested on moments it had not seen. If you play with other senses than before, old recordings still work:
+what they do not have counts as 0.
+
 ## Ten steps of events
 
 Practice goes from rare to many: from one gift every 40 seconds at step 1 to one every 3 at step 10. A typical TikTok live is close to

@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { serve, CHROME } from "../watch.mjs";
 
-export async function open(game, query, { player, width = 1280, height = 720 } = {}) {
-  const server = await serve(game, { port: 0, ...(player ? { player } : {}) });
+export async function open(game, query, { player, mine, width = 1280, height = 720 } = {}) {
+  const server = await serve(game, { port: 0, ...(player ? { player } : {}), ...(mine ? { mine } : {}) });
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "film-"));
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, `--window-size=${width},${height}`, "--hide-scrollbars", "--mute-audio", "--no-first-run", "--use-angle=d3d11", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const where = await new Promise((ok, bad) => {
@@ -40,6 +40,8 @@ export async function open(game, query, { player, width = 1280, height = 720 } =
   }
   return {
     run, problems,
+    /** A real key or mouse event, as if someone sat at the PC. */
+    hands: (method, params) => call(`Input.${method}`, params),
     picture: async (quality = 88) => Buffer.from((await call("Page.captureScreenshot", { format: "jpeg", quality, optimizeForSpeed: true })).data, "base64"),
     async close() {
       socket.close(); chrome.kill(); server.close(); server.closeAllConnections();

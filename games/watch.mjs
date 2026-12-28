@@ -15,7 +15,16 @@ import { coinsOf, eventFor, chosen, Once } from "./gifts.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html; charset=utf-8", json: "application/json", jpg: "image/jpeg", png: "image/png", glb: "model/gltf-binary", woff2: "font/woff2", svg: "image/svg+xml" };
 
-export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`), settings } = {}) {
+/** Writes down what the owner did. Only this page can send it, and only to its own three files. */
+function keep(q, a, url, folder, give) {
+  const file = url.searchParams.get("name") ?? "", kind = url.searchParams.get("kind") ?? "";
+  if (q.method !== "POST" || !/^[a-z-]+-\d{14}$/.test(file) || !["json", "bin", "jsonl"].includes(kind)) { a.writeHead(400); return a.end(); }
+  const got = []; let size = 0;
+  q.on("data", (d) => { if ((size += d.length) < 2e7) got.push(d); });
+  q.on("end", () => { fs.mkdirSync(folder, { recursive: true }); fs.appendFileSync(path.join(folder, `${file}.${kind}`), Buffer.concat(got)); give("ok"); });
+}
+
+export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`), settings, mine = path.join(HERE, "../data/games/mine") } = {}) {
   const held = files(game), live = new Set(), once = new Once();
   const send = (out) => { for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`); };
   /** One gift of so many coins. The event it sets off, or null. */
@@ -42,6 +51,7 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
         let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => { facts = got; give("ok"); });
         return;
       }
+      if (name === "_mine") return void keep(q, a, url, mine, give);
       if (name === "tiktok") {
         if (q.method !== "POST") { a.writeHead(405); return a.end(); }
         let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; });
@@ -73,7 +83,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [game = "dropper", ...rest] = process.argv.slice(2), ask = new URLSearchParams();
   for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
   if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
-  const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}) });
+  const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}) });
+  if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
   const url = `http://127.0.0.1:${server.address().port}/?${ask}`;
   console.log(url);
   if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check"], { detached: true, stdio: "ignore" }).unref();

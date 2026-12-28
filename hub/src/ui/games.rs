@@ -6,6 +6,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// A typical TikTok live is close to this step, see games/README.md.
 const TYPICAL: u32 = 4;
+/// Minutes of the owner's own play for one game.
+const ENOUGH: f32 = 10.0;
 const CROWDS: [&str; 4] = ["No events", "A typical live", "Your busiest chat", "10 events at once"];
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -13,6 +15,7 @@ pub enum Page {
     #[default]
     Live,
     Progress,
+    You,
     Events,
 }
 
@@ -27,6 +30,8 @@ pub struct GamesState {
     crowd: usize,
     watching: Option<Watching>,
     page: Page,
+    /// Viewers' events while the owner plays.
+    busy: bool,
     pub(super) wall: Wall,
     /// What the owner set, once it was read.
     pub(super) chat: Option<Chat>,
@@ -59,6 +64,7 @@ impl HubApp {
                         ui.add_space(10.0);
                     }
                 }),
+                Page::You => self.scrolling(ui, Self::you_play),
                 Page::Events => self.scrolling(ui, Self::events_page),
             }
         });
@@ -86,8 +92,57 @@ impl HubApp {
             2 => chat.crowd(&chat.goal.to_string(), id),
             _ => "pile10".to_owned(),
         };
-        let opened = Watching::start(id, &crowd);
+        let opened = Watching::start(id, &crowd, None);
         self.games.watching = self.check(opened);
+    }
+
+    /// Opens the real game for the owner, and writes down everything they do in it.
+    fn play_myself(&mut self, id: &str) {
+        self.games.watching = None;
+        let chat = self.games.chat.clone().unwrap_or_default();
+        let crowd = chat.crowd(&if self.games.busy { TYPICAL.to_string() } else { "none".to_owned() }, id);
+        let opened = Watching::start(id, &crowd, Some(&self.lib.dir().join("games/mine")));
+        self.games.watching = self.check(opened);
+    }
+
+    fn you_play(&mut self, ui: &mut Ui) {
+        ui.label("Play the game yourself, and your player learns to play like you. The hub writes down your keys and mouse, where you are, which way you face, your points and every event.");
+        ui.add_space(4.0);
+        ui.label(theme::muted("W A S D to walk, the mouse to turn, Shift to run, and hold Space or the left mouse button to use the machine. Press Esc to take a break. Nothing is written down until you go on."));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label("While you play:");
+            ui.radio_value(&mut self.games.busy, false, "No events");
+            ui.radio_value(&mut self.games.busy, true, "A typical live");
+        });
+        ui.add_space(8.0);
+        for (id, name) in GAMES.into_iter().filter(|g| g.0 != "dropper") {
+            let (played, learned) = (games::played(self.lib.dir(), id), self.lane(id).learned);
+            let mut play = false;
+            theme::card(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    ui.label(theme::bold(name).size(16.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        play = ui.add(theme::primary(&format!("Play {name}"))).clicked();
+                    });
+                });
+                ui.add(egui::ProgressBar::new((played / ENOUGH).min(1.0)).desired_height(8.0).fill(theme::ACCENT));
+                ui.label(if played >= ENOUGH { format!("{played:.1} minutes recorded. That is enough. More still helps.") } else { format!("{played:.1} of {ENOUGH:.0} minutes recorded.") });
+                let next = if played - learned >= games::NEW_PLAY {
+                    "Its next round of training copies how you play."
+                } else if learned > 0.0 {
+                    "Your player has learned from this."
+                } else {
+                    "It starts to learn from you after 3 minutes."
+                };
+                ui.label(theme::small(next));
+            });
+            ui.add_space(10.0);
+            if play {
+                self.play_myself(id);
+            }
+        }
     }
 
     fn training_switch(&mut self, ui: &mut Ui) {
@@ -122,7 +177,7 @@ impl HubApp {
         }));
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            for (page, name) in [(Page::Live, "Live view"), (Page::Progress, "Progress"), (Page::Events, "Events")] {
+            for (page, name) in [(Page::Live, "Live view"), (Page::Progress, "Progress"), (Page::You, "You play"), (Page::Events, "Events")] {
                 ui.selectable_value(&mut self.games.page, page, name);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

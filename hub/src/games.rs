@@ -35,6 +35,8 @@ pub struct Lane {
     pub minutes: f32,
     /// How often a better player took over.
     pub better: u32,
+    /// How many minutes of the owner's own play it has copied.
+    pub learned: f32,
     /// For each step, how much of its play with no viewers is left. 1 is all of it.
     pub kept: BTreeMap<String, f32>,
     /// For each crowd, the scores of the player from the first day and of the best one now, on the same tries.
@@ -89,13 +91,42 @@ pub fn stop(data: &Path) -> Result<()> {
     std::fs::write(data.join("games/stop"), "").context("Could not stop the training")
 }
 
-/// The best player so far in the real game, in a window of its own. The window closes when this is dropped.
+/// Minutes of new play that make the next round copy the owner. The same as `NEW_PLAY` in games/nonstop.py.
+pub const NEW_PLAY: f32 = 3.0;
+
+/// How many minutes the owner has played a game themselves, with everything written down. Ten moments a second.
+pub fn played(data: &Path, game: &str) -> f32 {
+    #[derive(Deserialize)]
+    struct About {
+        senses: Vec<String>,
+        hands: Vec<String>,
+    }
+    let moments = |about: PathBuf| -> Option<u64> {
+        let name = about.file_stem()?.to_str()?;
+        // The date at the end keeps two games apart when one's name starts with the other's.
+        let when = name.strip_prefix(game)?.strip_prefix('-')?;
+        if about.extension()? != "json" || !when.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let a: About = serde_json::from_slice(&std::fs::read(&about).ok()?).ok()?;
+        Some(std::fs::metadata(about.with_extension("bin")).ok()?.len() / (4 * (a.senses.len() + a.hands.len()).max(1) as u64))
+    };
+    let files = std::fs::read_dir(data.join("games/mine")).into_iter().flatten().flatten();
+    files.filter_map(|f| moments(f.path())).sum::<u64>() as f32 / 600.0
+}
+
+/// The real game in a window of its own, with the best player so far or with the owner playing. The window closes when this is dropped.
 pub struct Watching(Child);
 
 impl Watching {
-    pub fn start(game: &str, crowd: &str) -> Result<Self> {
+    /// With `folder` the owner plays, and what they do is written down there.
+    pub fn start(game: &str, crowd: &str, folder: Option<&Path>) -> Result<Self> {
         let mut cmd = Command::new("node");
-        cmd.arg(script("games", "watch.mjs")?).args([game, "--crowd", crowd]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        cmd.arg(script("games", "watch.mjs")?).args([game, "--crowd", crowd]);
+        if let Some(folder) = folder {
+            cmd.arg("--mine").arg(folder);
+        }
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         hide_console(&mut cmd);
         Ok(Self(cmd.spawn().context("Could not open the game. It needs Node")?))
     }

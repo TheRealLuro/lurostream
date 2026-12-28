@@ -711,6 +711,26 @@ fn the_games_tab_shows_each_player_and_can_stop_the_training() {
     assert!(h.query_by_label("Saving and stopping").is_some());
 }
 
+#[test]
+fn the_owner_can_play_and_sees_how_much_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    let mine = training(&h, u32::MAX - 3).join("mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    // Two senses and five things the hands do, ten times a second for four minutes, and a game that was closed at once.
+    std::fs::write(mine.join("strimmer-20261227180000.json"), r#"{"senses":["a","b"],"hands":["walk","side","run","turn","blow"]}"#).unwrap();
+    std::fs::write(mine.join("strimmer-20261227180000.bin"), vec![0u8; 4 * 7 * 2400]).unwrap();
+    std::fs::write(mine.join("strimmer-20261227180500.json"), "{").unwrap();
+    click(&mut h, "Games");
+    click(&mut h, "You play");
+    assert!(h.query_by_label("4.0 of 10 minutes recorded.").is_some());
+    assert!(h.query_by_label("0.0 of 10 minutes recorded.").is_some());
+    assert!(h.query_by_label("Its next round of training copies how you play.").is_some());
+    assert!(h.query_by_label("It starts to learn from you after 3 minutes.").is_some());
+    assert!(h.query_by_label("Play Strimmer").is_some() && h.query_by_label("Play Leaf Blower").is_some() && h.query_by_label("Play Dropper").is_none());
+    shot(&mut h, "you-play");
+}
+
 /// With `LIVE_FROM` set to the folder of a training that runs, the picture shows the real thing.
 #[test]
 fn the_live_view_shows_every_practice_game_at_once() {
