@@ -138,7 +138,9 @@ def test_memory_of_a_viewer(tmp_path):
     assert later.about("mia.plays") == ""  # not here yet today
     later.person("mia.plays")
     told = later.about("mia.plays")
-    assert "2 streams" in told and "streak of 12" in told and "puppy" in told and "make you lose" in told
+    assert "streams" not in told and "streak of 12" in told and "puppy" in told and "make you lose" in told
+    told = later.about("mia.plays", gift=True)  # a gift is answered with what it did, not with a file about the viewer
+    assert "streak of 12" in told and "puppy" not in told and "make you lose" not in told
 
 
 def test_names_and_limits():
@@ -449,7 +451,7 @@ def test_comments_that_wait_together_are_answered_one_by_one():
     def line(s, recent, about, tries):
         asked.append((s["user"], s["message"], len(recent), about)); return {"text": f"To {s['user']}.", "mood": "chill", "speed": "fast"}
     two = [dict(what="chat", user="Lena", text="w stream"), dict(what="chat", user="Marcus", text="skill issue")]
-    out = Brain.lines(SimpleNamespace(line=line), {**situations.comments(two), "moments": two}, [], lambda u: f"knows {u}")
+    out = Brain.lines(SimpleNamespace(line=line), {**situations.comments(two), "moments": two}, [], lambda u, gift=False: f"knows {u}")
     assert out["text"] == "To Lena. To Marcus." and [a[0] for a in asked] == ["Lena", "Marcus"]
     assert [a[2] for a in asked] == [0, 1] and asked[1][3] == "knows Marcus"  # the second answer knows the first
 

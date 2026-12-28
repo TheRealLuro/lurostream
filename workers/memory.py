@@ -38,20 +38,19 @@ class Memory:
         p = self.person(name)
         p["said"] = (p["said"] + [{"them": text, "you": answer}])[-KEEP:]
 
-    def about(self, name):
-        """What is worth knowing before talking to somebody, or nothing."""
+    def about(self, name, gift=False):
+        """What is worth knowing before talking to somebody, or nothing. A reaction to a gift is about what just happened, so only an old score counts there.
+        How often somebody was here stays out: it was read out like a file ("You have been here six times")."""
         p, t = self.people.get(name), self.today.get(name)
         if not p or not t:
             return ""
         out = []
-        if p["visits"] > 1:
-            out.append(f"has been here on {p['visits']} streams")
         if p["ended"]:
             out.append(f"once ended a streak of {p['ended']}")
-        if p["hurt"] + p["helped"] > 1:
+        if p["hurt"] + p["helped"] > 1 and not gift:
             out.append("mostly tries to make you lose" if p["hurt"] > p["helped"] * 1.5 else "mostly helps you" if p["helped"] > p["hurt"] * 1.5 else "sometimes helps and sometimes hurts you")
-        if p["said"]:
-            out.append("said earlier: " + "; ".join(f'"{s["them"]}"' + (f' (you: "{s["you"]}")' if s.get("you") else "") for s in p["said"][-2:]))
+        if p["said"] and not gift:
+            out.append("said earlier: " + "; ".join(f'"{s["them"]}"' for s in p["said"][-2:]))
         return f"What you remember about {called(name)}: {', '.join(out)}." if out else ""
 
     def somebody(self, dice):

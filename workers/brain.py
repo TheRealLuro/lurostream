@@ -169,6 +169,7 @@ def habits(text, before, scene):
     starts = lambda t: re.match(r"[A-Z]\w+(?: [A-Z]\w+)?(?:,| \w+ed\b| (?:just|made|sent|put|gave|got|says|said|built|cut|locked)\b)", t) is not None
     return (0.7 * max(0, len(here - {"just"}) - 1) + 0.9 * len(here & lately) + (2 if before and starts(text) and starts(before[-1]) else 0)
             + (4 if re.search(r"\b(second|third|fourth|fifth) time\b", text, re.I) and "time already" not in scene else 0)
+            + (3 if re.search(r"\b(he|she|him|his|her)\b", text, re.I) and not re.search(r"\b(he|she|him|his|her)\b", scene, re.I) else 0)  # nobody knows that about a viewer
             + (4 if re.search(r"\bagain\b", text, re.I) and "time already" not in scene and "again" not in scene else 0))
 
 
@@ -329,11 +330,11 @@ class Brain:
         near = self.near @ self.embed([message])[0]
         return [self.example(self.clear[i]) for i in np.argsort(-near)[:shown][::-1] if near[i] > 0.3]
 
-    def lines(self, s, recent=(), about=lambda user: ""):
+    def lines(self, s, recent=(), about=lambda user, gift=False: ""):
         """Like line(), but comments that wait together get one answer each, said one after the other. In one line for two people, Luro mixed them up or forgot one."""
         ms = s.get("moments") or ()
         if s.get("form") != "chats" or len(ms) < 2:
-            return self.line(s, recent, " ".join(filter(None, (about(u) for u in dict.fromkeys(m.get("user") for m in ms) if u))))
+            return self.line(s, recent, " ".join(filter(None, (about(u, s["kind"] != "chat") for u in dict.fromkeys(m.get("user") for m in ms) if u))))
         said = []
         for m in ms:
             if one := self.line({**comments([m]), "way": ("", 5, 18)}, [*recent, *said], about(m["user"]), tries=2):

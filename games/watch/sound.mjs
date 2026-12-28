@@ -1,6 +1,6 @@
 // The sound of the stream, all of it: whoever opens the page needs no other source. The voice comes in from the talker (GET /_voice). The game's own sound goes through one knob (see first.js): it always runs under the voice, at one level. Gifts, levels and
 // crashes get short sounds, made here from plain tones, so there is no music that somebody else owns. Dropper has no sound of its own and gets wind.
-const GAME = { dropper: 0.27, strimmer: 0.36, "leaf-blower": 0.44 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
+const GAME = { dropper: 0.2, strimmer: 0.27, "leaf-blower": 0.32 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
 
 /** The last thing before the speakers. It catches the peaks, so a scream is loud but never crackles. */
 function limiter(ctx) {
