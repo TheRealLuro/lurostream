@@ -120,7 +120,7 @@ def hail(text, names, answer=False):
     """Puts the names of people a line forgot where a person would say them: "Yo, what is that" becomes "Yo Mia, what is that".
     An `answer` starts with what it says and has the name after it: "Yes, I do." becomes "Yes, I do, Mia."."""
     who = several(names)
-    if answer and (first := re.match(r"[^.!?]+(?=[.!?])", text)) and len(first[0].split()) <= 12:
+    if (answer or re.match(r"(bro|dude|guys|chat)\b", text, re.I)) and (first := re.match(r"[^.!?]+(?=[.!?])", text)) and len(first[0].split()) <= 12:
         return f"{first[0]}, {who}{text[first.end():]}"
     if first := re.match(r"(yo|bro|dude|hey|no|okay|wow|oh my gosh|what|come on|thank you|thanks|let's go)\b(?:, (?:yo|bro|no)\b)*[,.!]+ ", text, re.I):
         return f"{text[:first.end(1)]} {who}, {text[first.end():][:1].lower() if not STAYS.match(text[first.end():]) else 'I'}{text[first.end() + 1:]}"

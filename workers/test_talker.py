@@ -152,6 +152,36 @@ def test_names_and_limits():
     assert allowed("You can't beat me, bro. I'm gonna kill this level.") and not allowed("go kill yourself") and not allowed("i know where he lives")
 
 
+def test_luro_talks_with_the_owners_sayings_where_the_owner_puts_them():
+    bad = [{"said": "Oh my gosh, are we serious? We were right there, we were right there!", "kind": "bad moment"}, {"said": "Are we serious, bro? That hurt. Matter of fact, I quit.", "kind": "bad moment"},
+           {"said": "No! No! Bro, stop that. Matter of fact, get out.", "kind": "bad moment"}]
+    s, dice = Style(bad + [{"said": "I like pizza.", "kind": "chat"}] * 3), np.random.default_rng(4)
+    assert set(s.rates["bad moment"]) == {"are we serious", "matter of fact", "bro"} and s.share["chat"] == 0
+    hints = [s.flavour("bad moment", [], dice) for _ in range(40)]
+    assert any("matter of fact" in h and "after" in h.lower() for h in hints) and not any('Start with "matter' in h for h in hints)  # it comes second, never first
+    assert not any("are we serious" in s.flavour("bad moment", ["Are we serious? That was my lawn."], dice) for _ in range(20))  # it was just said
+    assert not any(s.flavour("chat", [], dice) for _ in range(10))  # says none of them to chat
+    plain, theirs = "The rain has made the lawn grow back.", "Are we serious? The grass is back, bro."
+    assert s.dry("bad moment", plain, []) > s.dry("bad moment", theirs, []) and s.dry("bad moment", theirs, [theirs]) > 1
+    said = {s.twice_over("bad moment", theirs, [], dice) for _ in range(20)}
+    assert "Are we serious? Are we serious? The grass is back, bro." in said
+    assert s.twice_over("bad moment", "Mia, no! That is mean.", [], dice) == "Mia, no! That is mean."
+    assert Style([]).flavour("bad moment", [], dice) == "" and Style([]).dry("bad moment", plain, []) == 0  # nobody has recorded anything yet
+
+
+def test_two_people_are_not_called_in_one_breath():
+    assert situations.hail("Bro, what is going on? Stop it.", ["Mia"]) == "Bro, what is going on, Mia? Stop it."
+    from brain import piled
+    assert piled("Oh my gosh, bro, Mia, stop!", ["Mia"]) and piled("Guys, River?", ["River"]) and not piled("Bro, stop! Mia, why?", ["Mia"])
+
+
+def test_the_owners_own_reactions_have_a_place_for_the_name(tmp_path):
+    from demos import own
+    (tmp_path / "own_lines.txt").write_text("# note\nare you good | chill | I am good.\nbad moment | broke it | annoyed | {n}, why?\ngood moment | You won | hype | Yes!\n", encoding="utf-8")
+    chat, bad, good = own(tmp_path)
+    assert chat["kind"] == "chat" and bad["kind"] == "bad moment" and bad["said"] == f"{bad['user']}, why?" and good["user"] == ""
+
+
 def test_the_owners_slang_and_nobody_elses():
     s = Style([{"said": "Bro, are we serious? Yo, chat."}, {"said": "Bro... That's crazy, chat."}, {"said": "Yo, bro, thank you."}])
     assert s.often[0] == "bro" and s.foreign("Yo fam, that is bussin, bro.") == ["bussin", "fam"]
@@ -433,7 +463,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0,
+    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]

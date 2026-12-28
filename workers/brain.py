@@ -43,7 +43,7 @@ No emoji and no stage directions."""
 LIVE = """You are a live streamer playing a game and talking to chat. You are told what just happened, and you write what you say out loud, word for word, with how you say it in front: (mood, speed).
 Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. One or two whole sentences that belong together.
 The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did what to whom.
-Talk like in the earlier lines: loud, cocky, funny, a little dramatic, never like an assistant. Say the viewer's name once.
+Talk like in the earlier lines, with the same words and the same grammar: loud, cocky, funny, a little dramatic, never like an assistant. When it hits you, say it twice. Say the viewer's name once.
 When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji."""
 CLEAR = 3  # from here on a line makes sense, see sense()
@@ -69,7 +69,7 @@ def start_luro():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(LURO if luro else QWEN),
-                               "-ngl", "99", "-c", "24576", "-np", "4", "--jinja",  # four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
+                               "-ngl", "99", "-c", "24576", "-np", "4", "--jinja", "--cache-ram", "0",  # it kept 5 GB of old prompts in memory, and the desks have theirs anyway. Four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
                                *(["--swa-full"] if luro else []), *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if luro and LIKE and LIKE_ME.exists() else []),
                                 "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
@@ -129,6 +129,13 @@ FILLERS = re.compile(r"\b(honestly|seriously|basically|literally|totally|absolut
 
 
 LIMP = re.compile(r"\b(nice one|i appreciate|appreciate (?:the|it|that)|i guess|kind of|sort of|a classic|it's (?:also|just|still)|that's just|not (?:even )?sure|pretty much|at least|i suppose|a bit|quite|simple as that|i need a (?:minute|moment)|whatever|annoying|ridiculous)\b", re.I)
+
+
+def piled(text, names):
+    """Calls two people in one breath, like "bro, Mia" or "guys, River": nobody talks like that."""
+    who = "|".join(map(re.escape, names)) or "$^"
+    call = "bro|dude|man|yo|guys|chat|everyone"
+    return len(re.findall(rf"\b(?:{call}),? (?:{who})\b|\b(?:{who}),? (?:{call})\b|\b(?:{call}), (?:{call})\b", text, re.I))
 
 
 def picks_up(message, text, first=14):
@@ -232,10 +239,10 @@ class Brain:
         from picker import MiniLM
 
         self.address, self.answers = address, build(data)
-        self.style = Style(self.answers)
+        self.own = own(data)
+        self.style = Style(self.answers, self.own)
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])}
-        self.own = own(data)
         self.lines_near = [*LINES, *self.own]
         self.shown = [once(d["said"]) for d in self.lines_near]
         self.thanked = np.array([d.get("big", False) for d in self.lines_near])
@@ -332,7 +339,9 @@ class Brain:
         """What is in front of every line, always the same, so Luro reads it only once: some of each kind, and the owner's own answers that somebody else can follow."""
         spread = lambda some, n: [some[int(i)] for i in np.linspace(0, len(some) - 1, min(n, len(some)))] if some else []
         of = lambda kind: [a for a in LINES if a["kind"] == kind]
-        kinds = spread(of("bad moment"), 7), spread(of("chat"), 7), spread(of("good moment"), 5), spread(of("quiet"), 4), spread(self.own, 5)
+        mine = lambda kind: [a for a in self.own if a["kind"] == kind]
+        half = lambda kind, n: [*spread(of(kind), n - len(m)), *m] if (m := spread(mine(kind), n * 3 // 5)) else spread(of(kind), n)
+        kinds = half("bad moment", 9), half("chat", 9), half("good moment", 8), spread(of("quiet"), 4)
         return [self.example(a) for some in zip_longest(*kinds) for a in some if a]  # mixed, so no kind is far away
 
     @staticmethod
@@ -348,11 +357,13 @@ class Brain:
         elif s["kind"] == "quiet":
             near += self.dice.normal(size=len(near)) * 0.15  # there are only few kinds of quiet moments, so they get other examples every time
         near = near + 0.3 * (self.thanked == (s.get("note") == BIG)) + self.dice.normal(size=len(near)) * 0.04
-        out, seen = [], set()
+        out, seen, own_ones = [], set(), 0
         for i in np.argsort(-near):
-            a = self.lines_near[i]
-            if a["kind"] == s["kind"] and a["about"] not in seen:
+            a, mine = self.lines_near[i], i >= len(LINES)
+            # Some of the closest are always the owner's own, because the others only know what an event is, and not how the owner talks about it.
+            if a["kind"] == s["kind"] and a["about"] not in seen and (own_ones < 2 if mine else len(out) - own_ones < shown - min(2, len(self.own))):
                 out.append(self.example(a)), seen.add(a["about"])
+                own_ones += mine
             if len(out) == shown:
                 break
         return out[::-1]
@@ -385,7 +396,11 @@ class Brain:
         for _ in range(tries):
             if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
                 break
-            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], now, near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
+            said = [self.style.flavour(s["kind"], before, self.dice, len(set(s.get("names") or ())) == 1) for _ in (0, 1)]  # each of the two gets other words of the owner to talk with
+            if s["kind"] == "chat":
+                said[1] = ""  # not every answer has a saying in it, and a forced one is worse than none
+            told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
+            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
                     continue
@@ -395,7 +410,7 @@ class Brain:
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
-                         + (5 if hollow(text) else 0) + self.beside(s, text))
+                         + (5 if hollow(text) else 0) + self.beside(s, text) + self.style.dry(s["kind"], text, before) + 2.5 * piled(text, s.get("names") or ()))
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
             if best and best[0] < 2:
@@ -405,6 +420,8 @@ class Brain:
             return None
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
+        if not hurry:
+            best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
         return best[1]
 
     @staticmethod

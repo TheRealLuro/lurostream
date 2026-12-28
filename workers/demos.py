@@ -11,9 +11,16 @@ NAMES = "Kody Rosa Jules Theo Wes Pia Nico Sam Ash Kev Dana Milo Bo Remy Gus Ivy
 
 
 def own(data):
-    """The owner's own answers that somebody else can follow, picked by hand: <data>/own_lines.txt, "comment | mood | what they said"."""
+    """The owner's own answers that somebody else can follow, picked by hand: <data>/own_lines.txt, "comment | mood | what they said". What they said in a game
+    has "good moment" or "bad moment" in front, and {n} where the name of the viewer goes."""
     file = Path(data).resolve() / "own_lines.txt"
-    return [dict(kind="chat", about=message, user="", message=message, mood=mood, said=said) for message, mood, said in rows(file, 3)] if file.exists() else []
+    if not file.exists():
+        return []
+    out = [dict(kind="chat", about=message, user="", message=message, mood=mood, said=said) for message, mood, said in rows(file, 3)]
+    for i, (kind, message, mood, said) in enumerate(rows(file, 4)):
+        who = NAMES[(5 * i + 3) % len(NAMES)] if "{n}" in said else ""
+        out.append(dict(kind=kind, about=message, user=who, message=message + ".", mood=mood, said=said.replace("{n}", who)))
+    return out
 
 
 def rows(name, width):

@@ -2,6 +2,8 @@
 import re
 from collections import Counter
 
+import numpy as np
+
 SLANG = set("""bro bruh bruv dude man homie fam chat yo ayo yooo nah nope yup yep yeah gonna wanna gotta ain't y'all lowkey highkey deadass fire lit goat goated cracked cooked
 cooking washed trash garbage cap bet sus mid based cringe salty clutch clutched rekt noob bot sweaty tryhard sheesh slay vibe vibes vibing dope sick insane crazy wild wack whack legit literally
 frfr goofy ahh rizz sigma gyat bussin drip flex flexing hype hyped pog poggers kekw lmao lol dawg dog king queen legend bestie sis babe folks buddy pal mate lads boys guys heck damn dang crap hell freaking
@@ -12,6 +14,26 @@ ALWAYS = set("bro chat yo yeah gonna guys nah yep man".split())  # said all the 
 PLAIN = set("""about after again anything because been before being chat could does doing down even every from game going happens have here into just keep kept like more most much near nobody nothing
 only other over really right same some stop stopped still than that their them then there these they thing things think this those through time tried want were what when where which while will with without
 your yours you're level sent gift gifts helped until away back""".split())
+
+
+# Things streamers say, for finding out which of them are the owner's and how often. The first ones are only a way to call somebody.
+CALLS = {w: rf"\b{w}\b" for w in ("bro", "dude", "man", "yo", "guys", "chat", "everyone", "y'all", "buddy", "boys", "my friend", "my guy")}
+SAYINGS = {**{w: rf"\b{w}\b" for w in ("oh my gosh", "oh my god", "what the heck", "what the hell", "you know what", "matter of fact", "let's go", "come on", "hold on", "honestly", "seriously", "literally", "trust me", "i swear",
+                                       "for real", "no cap", "you feel me", "whatever", "that's tough", "pretty much", "at the end of the day", "not gonna lie", "to be fair", "by the way", "alright", "it's over", "i give up",
+                                       "clip that", "take it back", "no shot", "say less", "facts", "my bad", "good lord", "holy", "here we go", "we're good", "i can't", "i love that", "no worries", "that's why")},
+           "there's no way": r"\b(there's|there is) no way\b", "are we serious": r"\bare we (dead )?serious\b", "are you serious": r"\bare you (dead )?serious\b", "are you kidding me": r"\bare you kidding\b", "i'm kidding": r"\b(i'm|just) kidding\b",
+           "that's crazy": r"\b(that's|that is|you're|are|is) (actually )?crazy\b", "that's wild": r"\b(that's|that is) (actually )?wild\b", "that's insane": r"\b(that's|that is) (actually )?insane\b", "that's awesome": r"\bawesome\b", "that's amazing": r"\bamazing\b",
+           "i'm the goat": r"\bi('m| am) (just )?the goat\b", "you are the goat": r"\b(you|they)(('| a)?re) the goat\b", "i'm the king": r"\bi('m| am) the king\b", "spam w's": r"\bspam w's\b", "mods, ban this guy": r"\bmod'?s?\b.{0,12}\bban", "get out of here": r"\bget out\b",
+           "it was all you guys": r"\bit was (all )?you guys\b", "i told you": r"\bi told (you|y'all)\b", "you guys are crazy": r"\byou guys are crazy\b"}
+
+
+SHOUT = re.compile(r"(no|yes|yo|stop|wait|come on|oh no|go|look at that|get out)\b[^,]*$", re.I)
+
+
+def said_in(text, some):
+    """Which of these expressions are in a text."""
+    plain = text.lower().replace("\u2019", "'").replace(",", "")
+    return {k for k, find in some.items() if re.search(find, plain)}
 
 
 def words(text):
@@ -59,7 +81,8 @@ def repeats(ws):
 
 
 class Style:
-    def __init__(self, answers):
+    def __init__(self, answers, clean=()):
+        """`clean` are answers that are easy to follow. They are the first choice for showing how something is said."""
         said = [words(a["said"]) for a in answers]
         self.known = {w for ws in said for w in ws}
         used = Counter(w for ws in said for w in set(ws) if w in SLANG)
@@ -68,8 +91,64 @@ class Style:
         self.starts = [s for s, n in starts.most_common(8) if n >= 2]
         loud = [a["said"] for a in answers if a.get("kind") in ("bad moment", "good moment", "gift")]
         self.habits = habits(loud or [a["said"] for a in answers])
+        # How often the owner says what, when something goes wrong, when something goes right, and in answers to chat.
+        self.rates, self.share, self.twice, self.uses = {}, {}, {}, {}
+        for kind, of in (("bad moment", ("bad moment",)), ("good moment", ("good moment", "gift")), ("chat", ("chat", "quiet"))):
+            some = [a["said"] for a in answers if a.get("kind") in of]
+            count = Counter(k for t in some for k in said_in(t, {**CALLS, **SAYINGS}))
+            self.rates[kind] = {k: n / len(some) for k, n in count.items() if n > 1}
+            self.share[kind] = sum(bool(said_in(t, SAYINGS)) for t in some) / max(1, len(some))
+            self.twice[kind] = sum(repeats(words(t)) for t in some) / max(1, len(some))
+        for x in (self.rates, self.share, self.twice):
+            x["quiet"] = x["chat"]
+        self.sayings = set().union(*self.rates.values()) - set(CALLS)
+        # Whole sentences that show how the owner uses each saying, and whether it usually comes first.
+        for t in [a["said"] for a in [*clean, *answers]]:
+            for i, part in enumerate(p for p in re.split(r"(?<=[.!?])\s+", t) if p):
+                for k in said_in(part, SAYINGS) & self.sayings:
+                    at = re.search(SAYINGS[k], part.lower().replace("\u2019", "'").replace(",", ""))
+                    self.uses.setdefault(k, []).append((i == 0 and at.start() < 14, part.strip()))
         thick = sorted(self.slang(ws) for ws in said if len(ws) > 6)
         self.thick = thick[int(len(thick) * 0.9)] if thick else 0.2  # nine out of ten answers have less slang than this
+
+    def flavour(self, kind, before, dice, alone=False):
+        """What the owner might say this time, as a hint: one of their sayings the way they use it, or how they call people.
+        Each as often as they really do it, and nothing that was just said. When somebody did it `alone`, not everybody gets the blame."""
+        lately = [said_in(t, {**CALLS, **SAYINGS}) for t in before[-4:]]
+
+        def one(some, back):
+            used = set().union(*lately[-back:]) if lately else set()
+            left = {k: r for k, r in self.rates.get(kind, {}).items() if k in some and k not in used and not (alone and "you guys" in k)}
+            p = np.array([*left.values()])
+            return [*left][dice.choice(len(p), p=p / p.sum())] if left else None
+
+        out = []
+        if dice.random() < self.share.get(kind, 0) and (k := one(SAYINGS, 4)):
+            uses = [(first, t) for first, t in self.uses.get(k, ()) if 3 <= len(t.split()) <= 14][:4]
+            first = uses and sum(f for f, _ in uses) > len(uses) / 2
+            out.append((f'Start with "{k}"' if first else f'After you said what happened, say "{k}"' if kind != "chat" else f'Say "{k}" in it') + (f', like you did here: "{uses[dice.integers(len(uses))][1]}"' if uses else ""))
+        if (not out or dice.random() < 0.3) and (k := one(CALLS, 1)):
+            out.append(f'Say "{k}" once')
+        return ". ".join(out)
+
+    def twice_over(self, kind, text, before, dice, names=()):
+        """Says a short shout twice, like "Are we serious? Are we serious?", if the owner does that and as often as they do. Asked for it, Luro wrote "I'm gonna say it twice"."""
+        parts = re.split(r"(?<=[.!?])\s+", text)
+        if repeats(words(text)) or (before and repeats(words(before[-1]))) or dice.random() > self.twice.get(kind, 0):
+            return text
+        for i, p in enumerate(parts):
+            if p[-1:] in "!?" and len(p.split()) < 5 and not any(n in p for n in names) and (said_in(p, SAYINGS) & self.sayings or SHOUT.match(p)):
+                return " ".join([*parts[:i], p, p, *parts[i + 1:]])
+        return text
+
+    def dry(self, kind, text, before):
+        """How little a line sounds like the owner: none of their expressions in it, or the same saying as a moment ago."""
+        if not self.sayings:
+            return 0
+        now = said_in(text, {**CALLS, **SAYINGS})
+        lately = set().union(*(said_in(t, SAYINGS) for t in before[-4:]))
+        few = (2 if "moment" in kind else 0.8) * self.share.get(kind, 0)  # the owner hardly ever reacts to the game without one of them, but often answers a comment plainly
+        return (0 if now & set(self.rates.get(kind, {})) else few) + 1.5 * len(now & lately) + 1.5 * len(now & set(SAYINGS) - self.sayings) + 1.2 * max(0, len(now) - 3)
 
     @staticmethod
     def slang(ws):
