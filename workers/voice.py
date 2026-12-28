@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from pacing import Pacer, Tempo, fault, parts, shortened
+from pacing import Pacer, Tempo, fault, haste, parts, shortened
 from spoken import spoken
 
 # Whatever the engine prints goes to the log, so it cannot break the answers.
@@ -93,9 +93,11 @@ def whole(tts, text, voice, mood, speed, cancel):
         return
     wrong, sound, rate = best
     pacer = Pacer(rate, short=LONGEST)
-    for piece in (pacer.feed(shortened(sound, rate, words) if wrong else sound), pacer.part_done()):
-        if len(piece):
-            yield piece, rate
+    sound = np.concatenate([pacer.feed(shortened(sound, rate, words) if wrong else sound), pacer.part_done()])
+    if (speed_up := haste(sound, rate, words)) > 1.02 and speed != "slow":
+        sound = Tempo(rate, speed_up).feed(sound, last=True)
+    if len(sound):
+        yield sound, rate
 
 
 def main(talker, tokenizer, voice):

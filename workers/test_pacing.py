@@ -86,3 +86,12 @@ def test_a_line_that_babbles_or_stops_or_loses_words_is_noticed():
     assert fault(babble, rate, 7) > 1 and fault(np.concatenate([talk(1), rest(1.8), talk(1)]), rate, 6) > 0.3
     assert fault(talk(1), rate, 14) > 1 and fault(rest(2), rate, 3) == 100
     assert len(shortened(babble, rate, 7)) / rate < 3.7 and sounding(shortened(babble, rate, 7), rate).sum() * 0.02 > 2.9
+
+
+def test_a_slow_line_is_sped_up_to_the_owners_pace_and_no_further():
+    from pacing import haste
+    rate = 24000
+    talk = lambda seconds: (0.2 * np.sin(2 * np.pi * 180 * np.arange(int(seconds * rate)) / rate)).astype(np.float32)
+    assert haste(talk(3.5), rate, 10) == 1 and 1.05 < haste(talk(4.3), rate, 10) < 1.15 and haste(talk(9), rate, 10) == 1.18 and haste(talk(3), rate, 1) == 1
+    fast = Tempo(rate, haste(talk(4.3), rate, 10)).feed(talk(4.3), last=True)
+    assert 3.75 < len(fast) / rate < 4.05
