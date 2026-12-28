@@ -1,6 +1,7 @@
 // Opens the real game with the trained player in it:   node games/watch.mjs dropper --crowd normal
 // Only this PC can reach it. Viewer events can be sent the way the app sends them:
 //   http://127.0.0.1:7410/gift?giftName=Push&username=someone
+// With --stream tall (or wide), OBS and TikTok LIVE Studio can open http://127.0.0.1:7410/stream as a web source of 1080x1920 (or 1920x1080).
 // Real gifts come in at http://127.0.0.1:7410/tiktok, from a webhook for "any gift" in Hype My Stream. Their coins pick the event.
 // To try that without a stream:   http://127.0.0.1:7410/gift?coins=30&username=someone
 import http from "node:http";
@@ -25,7 +26,8 @@ function keep(q, a, url, folder, give) {
   q.on("end", () => { fs.mkdirSync(folder, { recursive: true }); fs.appendFileSync(path.join(folder, `${file}.${kind}`), Buffer.concat(got)); give("ok"); });
 }
 
-export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`), settings, mine = path.join(HERE, "../data/games/mine") } = {}) {
+export function serve(game, { port = 7410, player = path.join(HERE, "players", `${game}.json`), settings, mine = path.join(HERE, "../data/games/mine"), page = "stream=tall&crowd=none" } = {}) {
+  const boot = `${game}-${Date.now()}`; // tells an open page that it is looking at another start
   const held = files(game), live = new Set(), once = new Once();
   const send = (out) => { for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`); };
   /** One gift of so many coins. The event it sets off, or null. */
@@ -36,13 +38,13 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
   };
   let facts = "null";
   // The talker hears what happens here, and answers with what it says and which gifts may go ahead.
-  const talkers = new Set(), present = () => send({ type: "talk", listening: talkers.size > 0 });
+  const talkers = new Set(), ears = new Set(), present = () => send({ type: "talk", listening: talkers.size > 0 });
   const body = (q, then) => { let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => then(got)); };
   /** What each price does, with the changes from the hub, the cheapest first. */
   const menu = () => {
     const rows = new Map(), changes = chosen(settings).coins?.[game] ?? {};
     for (const [event, { coins }] of Object.entries(PRICES.events[game] ?? {})) { const c = changes[event] ?? coins; if (c > 0) rows.set(c, [...(rows.get(c) ?? []), event]); }
-    return [...rows].sort((a, b) => a[0] - b[0]).map(([coins, events]) => ({ coins, events: events.slice(0, 4) }));
+    return [...rows].sort((a, b) => a[0] - b[0]).map(([coins, events]) => ({ coins, events: events.slice(0, 4), kinds: Object.fromEntries(events.slice(0, 4).map((e) => [e, PRICES.events[game][e].kind])) }));
   };
   const server = http.createServer((q, a) => {
     const url = new URL(q.url, "http://127.0.0.1"), name = decodeURIComponent(url.pathname).slice(1);
@@ -52,15 +54,20 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
       if (q.headers.origin && q.headers.origin !== `http://127.0.0.1:${server.address().port}`) { a.writeHead(403); return a.end(); }
       if (name === "" || name === "index.html") return give(held.get("index.html").toString("utf8").replace(/<script type="module"/, `<script>window.__game="${game}"</script><script src="/_watch/first.js"></script><script type="module"`).replace("</body>", `<script type="module" src="/_watch/play.mjs"></script></body>`), "html");
       if (name === GAMES[game].script) return give(tapped(game, false), "js");
+      // The same link for every game, so a stream program has to be set up only once.
+      if (name === "stream") { a.writeHead(302, { location: `/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}`, "cache-control": "no-store" }); return a.end(); }
       if (name === "_player.json") return give(fs.readFileSync(player), "json");
       const own = /^_(watch|play)\/([\w-]+\.m?js)$/.exec(name);
       if (own) return give(fs.readFileSync(path.join(HERE, own[1], own[2])), "js");
-      if (name === "_live") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(":\n\n"); live.add(a); present(); return void q.on("close", () => live.delete(a)); }
+      if (name === "_live") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(`data: ${JSON.stringify({ type: "hello", boot })}\n\n`); live.add(a); present(); return void q.on("close", () => live.delete(a)); }
       if (name === "_menu") return give(JSON.stringify(menu()), "json");
       if (name === "events.mjs") return give(fs.readFileSync(path.join(HERE, "events.mjs")), "mjs");
       if (name === "_moments" && q.method === "POST") return void body(q, (got) => { for (const t of talkers) t.write(`data: ${got.replaceAll("\n", " ")}\n\n`); give("ok"); });
       if (name === "_moments") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(`data: ${JSON.stringify({ what: "hello", game })}\n\n`); talkers.add(a); present(); return void q.on("close", () => { talkers.delete(a); present(); }); }
       if (name === "_talk" && q.method === "POST") return void body(q, (got) => { let d; try { d = JSON.parse(got); } catch { a.writeHead(400); return a.end(); } send({ type: "talk", release: d.release, caption: d.caption }); give("ok"); });
+      // The voice goes from the talker to the page as it is made.
+      if (name === "_voice" && q.method === "POST") { q.on("data", (d) => { for (const e of ears) e.write(d); }); return void q.on("end", () => give("ok")); }
+      if (name === "_voice") { a.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" }); a.flushHeaders(); ears.add(a); return void q.on("close", () => ears.delete(a)); }
       if (name === "_facts") {
         if (q.method !== "POST") return give(facts, "json");
         let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => { facts = got; give("ok"); });
@@ -98,9 +105,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [game = "dropper", ...rest] = process.argv.slice(2), ask = new URLSearchParams();
   for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
   if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
-  const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}) });
+  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen"]) shown.delete(k);
+  const server = await serve(game, { port: Number(ask.get("port") ?? 7410), ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
   const url = `http://127.0.0.1:${server.address().port}/?${ask}`;
   console.log(url);
-  if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, ask.get("stream") === "tall" ? "--window-size=576,1064" : "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check"], { detached: true, stdio: "ignore" }).unref();
+  if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, ask.get("stream") === "tall" ? "--window-size=576,1064" : "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check", ...(ask.has("stream") ? ["--autoplay-policy=no-user-gesture-required"] : [])], { detached: true, stdio: "ignore" }).unref();
 }

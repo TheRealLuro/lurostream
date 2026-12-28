@@ -18,11 +18,28 @@
       Math.random = () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
     }
   } else window.requestAnimationFrame = (f) => draw(run(f));
+  // All sound of the game goes through one knob, so that a voice can be heard over it.
+  if (window.AudioNode) {
+    const knobs = new Map(), connect = AudioNode.prototype.connect; let level = 1;
+    AudioNode.prototype.connect = function (to, ...rest) {
+      if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
+      let k = knobs.get(this.context);
+      if (!k) { k = new GainNode(this.context, { gain: level }); connect.call(k, to); knobs.set(this.context, k); }
+      return connect.call(this, k, ...rest);
+    };
+    page.sound = { knobs, straight: (from, ctx) => connect.call(from, ctx.destination), turn(v, slow) { level = v; for (const [c, k] of knobs) k.gain.setTargetAtTime(v, c.currentTime, slow); } };
+  }
   // Viewer events come in the way the app sends them.
   const hear = new Set();
   window.towerBridge = { onLiveEvent: (f) => hear.add(f) };
   page.live = (e) => { for (const f of hear) f(e); };
-  if (!steady) new EventSource("/_live").onmessage = (m) => (page.arrive ?? page.live)(JSON.parse(m.data));
+  if (!steady) new EventSource("/_live").onmessage = (m) => {
+    const g = JSON.parse(m.data);
+    if (g.type !== "hello") return (page.arrive ?? page.live)(g);
+    // Another game was started at the same address. A stream program keeps its page open, so the page changes by itself.
+    if (page.boot && page.boot !== g.boot && ask.has("stream")) location.replace("/stream");
+    page.boot = g.boot;
+  };
   // While the player is on, your own mouse and keys must not push its hand.
   // The walking games also want the mouse pointer to themselves. The player has it from the start.
   // When the owner plays, both are really theirs.

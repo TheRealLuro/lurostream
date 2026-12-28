@@ -3,7 +3,7 @@
 import { Moments, standing } from "/_play/moments.mjs";
 const HOLD = 5; // seconds a gift waits at most, so a talker that hangs can never stop the game
 
-export function talk(page, game, me, levels, happened = () => {}, caption = () => {}) {
+export function talk(page, game, me, levels, happened = () => {}, caption = () => {}, moment = () => {}) {
   const moments = new Moments(game), held = new Map();
   let clock = 0, since = 0, listening = false, line = Promise.resolve();
   // One after another, so they arrive in the order in which they happened.
@@ -28,7 +28,7 @@ export function talk(page, game, me, levels, happened = () => {}, caption = () =
       clock += dt;
       for (const h of [...held.values()]) if (h.until <= clock) happen(h);
       if ((since += dt) < 0.1) return;
-      for (const m of moments.step(since, now())) tell(m);
+      for (const m of moments.step(since, now())) { tell(m); moment(m); }
       since = 0;
     },
   };

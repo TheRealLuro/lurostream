@@ -8,6 +8,7 @@ import { Levels } from "/_play/levels.mjs";
 import { mirror, notebook } from "/_watch/mine.mjs";
 import { talk } from "/_watch/talk.mjs";
 import { stream } from "/_watch/stream.mjs";
+import { phone } from "/_watch/phone.mjs";
 
 const page = window.__harness, game = window.__game, ask = new URLSearchParams(location.search);
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
@@ -48,11 +49,12 @@ page.arrive = (g) => (g.type === "talk" ? link.hear(g) : waiting.push(g));
 // The garden games get their levels from us.
 const levels = me.streak ? null : new Levels(game, page.tap);
 // With ?stream the picture is made for viewers, and the small panel makes room for it.
-const over = ask.has("stream") ? stream(page, game, me, levels) : null;
+const over = ask.has("stream") ? stream(page, game, me, levels, ask.get("stream") === "tall") : null;
+const app = over && ask.has("phone") ? phone() : null; // what a phone would draw on top
 const streak = over ? nothing : levels ? badge(levels, `our-best-streak-${game}`, true) : badge(me.streak);
 if (levels) { const send = page.live; page.live = (g) => { levels.note(g); if (mine) gifts.push({ event: g.giftName, by: g.username }); send(g); }; }
 page.levels = levels;
-const link = (page.link = talk(page, game, me, levels, over?.happened, over?.caption));
+const link = (page.link = talk(page, game, me, levels, (m) => { over?.happened(m); app?.gift(m); }, (c) => over?.voice(c.seconds), over?.moment));
 page.before = (t) => {
   // The owner is reading the menu or has paused: the clock, the viewers and the notebook wait too.
   if (mine && !(page.tap.playing && document.pointerLockElement)) { last = t; return; }
@@ -67,6 +69,7 @@ page.before = (t) => {
   me.frame(dt);
   link.frame(dt);
   over?.frame(dt);
+  app?.frame(dt);
   show();
   streak();
   if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify(levels ? { ...me.facts(), levels: levels.facts() } : me.facts()) }).catch(() => {}); }
