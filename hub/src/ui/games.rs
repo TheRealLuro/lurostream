@@ -84,15 +84,39 @@ impl HubApp {
 
     /// Opens the real game with the best player in it.
     pub(super) fn watch(&mut self, id: &str) {
+        self.open_game(id, self.games.crowd, None);
+    }
+
+    /// The same, with everything viewers should see on top.
+    pub(super) fn watch_stream(&mut self, id: &str, crowd: usize, tall: bool) {
+        self.open_game(id, crowd, Some(tall));
+    }
+
+    pub(super) fn close_game(&mut self) {
+        self.games.watching = None;
+    }
+
+    pub(super) fn crowd_picker(ui: &mut Ui, crowd: &mut usize) {
+        egui::ComboBox::from_id_salt("watch-crowd").selected_text(CROWDS[*crowd]).width(150.0).show_ui(ui, |ui| {
+            for (i, name) in CROWDS.iter().enumerate() {
+                ui.selectable_value(crowd, i, *name);
+            }
+        });
+    }
+
+    fn open_game(&mut self, id: &str, crowd: usize, stream: Option<bool>) {
         self.games.watching = None; // both would use the same address
+        if self.games.chat.is_none() {
+            self.games.chat = Some(Chat::read(self.lib.dir()));
+        }
         let chat = self.games.chat.clone().unwrap_or_default();
-        let crowd = match self.games.crowd {
+        let crowd = match crowd {
             0 => chat.crowd("none", id), // real gifts still come in, with the limits the owner set
             1 => chat.crowd(&TYPICAL.to_string(), id),
             2 => chat.crowd(&chat.goal.to_string(), id),
             _ => "pile10".to_owned(),
         };
-        let opened = Watching::start(id, &crowd, None);
+        let opened = Watching::start(id, &crowd, None, stream);
         self.games.watching = self.check(opened);
     }
 
@@ -101,7 +125,7 @@ impl HubApp {
         self.games.watching = None;
         let chat = self.games.chat.clone().unwrap_or_default();
         let crowd = chat.crowd(&if self.games.busy { TYPICAL.to_string() } else { "none".to_owned() }, id);
-        let opened = Watching::start(id, &crowd, Some(&self.lib.dir().join("games/mine")));
+        let opened = Watching::start(id, &crowd, Some(&self.lib.dir().join("games/mine")), None);
         self.games.watching = self.check(opened);
     }
 
@@ -184,11 +208,7 @@ impl HubApp {
                 if self.games.watching.is_some() && ui.button("Close the game").clicked() {
                     self.games.watching = None;
                 }
-                egui::ComboBox::from_id_salt("watch-crowd").selected_text(CROWDS[self.games.crowd]).width(150.0).show_ui(ui, |ui| {
-                    for (i, name) in CROWDS.iter().enumerate() {
-                        ui.selectable_value(&mut self.games.crowd, i, *name);
-                    }
-                });
+                Self::crowd_picker(ui, &mut self.games.crowd);
                 ui.label("Watch in 3D with");
             });
         });

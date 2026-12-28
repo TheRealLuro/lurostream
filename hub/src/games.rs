@@ -120,11 +120,15 @@ pub struct Watching(Child);
 
 impl Watching {
     /// With `folder` the owner plays, and what they do is written down there.
-    pub fn start(game: &str, crowd: &str, folder: Option<&Path>) -> Result<Self> {
+    /// With `stream` the picture is made for viewers, wide or tall.
+    pub fn start(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<bool>) -> Result<Self> {
         let mut cmd = Command::new("node");
         cmd.arg(script("games", "watch.mjs")?).args([game, "--crowd", crowd]);
         if let Some(folder) = folder {
             cmd.arg("--mine").arg(folder);
+        }
+        if let Some(tall) = stream {
+            cmd.args(["--stream", if tall { "tall" } else { "wide" }]);
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         hide_console(&mut cmd);

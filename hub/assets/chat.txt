@@ -414,6 +414,14 @@ the live just hit 50,000 likes
 the like goal was just reached
 is your top gifter right now
 just passed bigsteve as top gifter
+sent a Rose and flipped your controls with it
+sent a Doughnut and pushed you
+sent a Galaxy and restarted your whole game
+sent Sunglasses and put you in jail
+sent a Paper Crane and gave you a shield
+sent a Money Gun and skipped you a level
+sent their fifth Rose today, all of them to hurt you
+sent the first gift of the stream
 
 [game bad]
 smashed the ice around your ship with a kraken
@@ -457,6 +465,36 @@ Everything you built is gone
 You got last place
 You were winning and then you were not
 The checkpoint did not save
+flipped your controls, so left is right now
+pushed you right before the gap
+sped the whole game up
+covered the pipe in black fog
+blurred your whole screen
+made the camera wobble the whole way down
+made every obstacle spin twice as fast
+sent you back a level
+restarted your level when you were almost at the end
+sent you all the way back to level 1
+started a reset timer and nobody is saving you
+ended your streak of 14 with one Push
+ended your best streak ever, one level before the record
+grew all the grass back right behind you
+stalled your engine in the middle of the lawn
+rolled fog over the whole lawn
+turned your screen upside down
+is spinning your whole screen
+put you in jail with 20 seconds left on the clock
+teleported you to the other side of the garden
+dropped a truck full of leaves right where you just cleaned
+let a dog run through your pile of leaves
+sent a leaf tornado through everything you did
+jammed every shredder at once
+reversed your blower, so it pulls the leaves back
+sent a cheap gift five times in a row just to annoy you
+sent four bad things at the same time
+You crashed on an easy one with nobody bothering you
+You ran out of time with 98 percent done
+You lost a streak of 20
 
 [game good]
 melted half the map for you with a volcano
@@ -500,6 +538,65 @@ You broke the record
 Your dumb plan actually worked
 You got the perfect score
 You survived with one health left
+sent you a shield right before the crash
+slowed the whole game down for you
+froze all the obstacles so you can fly through
+skipped you to the next level
+stopped the reset timer with 3 seconds left
+gave you a ride-on mower
+sent a tornado that ripped out half the grass for you
+sent a combine harvester to do your work
+turned your blower into a flamethrower
+sent a leaf vacuum so you just walk through it
+broke you out of jail
+tried to stop you and you cleared the level anyway
+You finished the level upside down
+You cleared the level with one second left
+You just beat your best streak
+You survived four bad events at once
+You are at 10 levels in a row
+
+[tease]
+Nobody has stopped you for five minutes. Rub it in.
+You are at 12 in a row and chat is quiet.
+Dare chat to end your streak.
+Tell chat that a Rose is not going to stop you.
+Somebody tried to stop you and it did nothing.
+Tell chat why they can't beat you.
+You are one level away from your record. Talk it up.
+Chat keeps sending small gifts. Ask if that is all they got.
+Tell the person who ended your last streak that you are coming back.
+The same viewer tried to stop you three times and failed.
+Explain to somebody new how gifts change the game.
+Tell chat what happens when they send a big one.
+Nothing is happening. Talk about how easy this is.
+Brag about how clean your lines are.
+You are cutting grass on stream. Joke about it.
+You are blowing leaves on a Saturday night. Joke about it.
+Talk through your next move like a pro player.
+Say what you will do if you reach 20 in a row.
+Ask chat who thinks you will lose this level.
+Bet chat that you can finish this level upside down.
+Call out the people who are watching and not saying anything.
+Welcome the people who just came in while you play.
+Tell chat you are not even trying yet.
+You nearly lost and got away with it. Act like it was planned.
+Two viewers are fighting over helping and hurting you. Pick on both.
+Somebody only sends gifts that help you. Call them your lawyer.
+Your run is going too well. Say something about it.
+You just restarted. Tell chat this is the real run.
+It has been calm for a minute. Say it is too calm.
+Tell a short story while you play.
+Ask chat a question while you play.
+Talk about being tired but not stopping.
+Tell chat what the goal is for today.
+Say what it would take to make you quit.
+Thank everybody who has been here since the start.
+Hype yourself up before the hard part.
+Pretend you are a sports commentator for your own game.
+Tell chat the game is broken because you are too good.
+You only have 15 seconds left. Talk yourself through it.
+Tell chat to send their worst.
 
 [suggestion]
 go left go left GO LEFT

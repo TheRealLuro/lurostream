@@ -448,6 +448,43 @@ fn luro_reacts_to_the_fake_chat_and_the_voice_says_it() {
     h.get_by_label("Start Luro");
 }
 
+#[test]
+fn the_stream_shows_what_it_says_and_takes_comments() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Live");
+    h.get_by_label("Start the stream");
+    h.get_by_label("Tall, for TikTok");
+    // Without a trained voice it says so, and opens nothing.
+    click(&mut h, "Start the stream");
+    h.get_by_label("Train your voice first. The stream talks with your own voice.");
+    click(&mut h, "Dismiss");
+    let code = "import sys,json\np=lambda **k: print(json.dumps(k),flush=True)\np(ready=True)\np(said=dict(id=1,mood='shocked',text='Mia! Are we serious right now?',about='gift',to='Mia sent a Doughnut'))\np(said=dict(id=2,mood='laughing',text='That did nothing, bro.',about='survived',to='Push ran out'))\np(error='it was cut off')\nfor l in sys.stdin:\n c=json.loads(l)['chat']\n p(said=dict(id=3,mood='chill',text='You said '+c['text'],about='chat',to=c['user']))";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    h.state_mut().use_for_talking(Some(hub::talk::Talk::start_with(cmd, dir.path().join("talk.log")).unwrap()));
+    let until = |h: &mut Harness<'_, HubApp>, label: &str| {
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+            if h.query_by_label(label).is_some() { return; }
+        }
+        panic!("never saw {label}");
+    };
+    until(&mut h, "Mia! Are we serious right now?");
+    until(&mut h, "That did nothing, bro.");
+    until(&mut h, "One line did not work out. it was cut off");
+    h.get_by_label("Write a comment as a viewer").focus();
+    h.run_steps(2);
+    h.get_by_label("Write a comment as a viewer").type_text("hi bro");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    until(&mut h, "You said hi bro");
+    shot(&mut h, "stream");
+    click(&mut h, "Stop the stream");
+    h.get_by_label("Start the stream");
+}
+
 /// Answers like a worker: reads a JSON request a line and writes what `reply` makes of it.
 fn worker(reply: &str) -> std::process::Command {
     let mut cmd = std::process::Command::new("python");

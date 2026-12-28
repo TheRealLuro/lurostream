@@ -12,6 +12,7 @@ pub mod checklist;
 pub mod quality;
 pub mod session;
 pub mod stage;
+pub mod talk;
 pub mod thumbs;
 pub mod ui;
 pub mod train;

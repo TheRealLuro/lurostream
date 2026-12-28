@@ -6,6 +6,8 @@ import { panel } from "/_watch/panel.mjs";
 import { badge } from "/_watch/streak.mjs";
 import { Levels } from "/_play/levels.mjs";
 import { mirror, notebook } from "/_watch/mine.mjs";
+import { talk } from "/_watch/talk.mjs";
+import { stream } from "/_watch/stream.mjs";
 
 const page = window.__harness, game = window.__game, ask = new URLSearchParams(location.search);
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
@@ -42,24 +44,29 @@ function decide() {
 if (mine) addEventListener("pagehide", () => book.send(true));
 // Gifts from outside. With as many events on as the streamer allows, the next one waits its turn.
 const waiting = [];
-page.arrive = (g) => waiting.push(g);
+page.arrive = (g) => (g.type === "talk" ? link.hear(g) : waiting.push(g));
 // The garden games get their levels from us.
 const levels = me.streak ? null : new Levels(game, page.tap);
-const streak = levels ? badge(levels, `our-best-streak-${game}`, true) : badge(me.streak);
+// With ?stream the picture is made for viewers, and the small panel makes room for it.
+const over = ask.has("stream") ? stream(page, game, me, levels) : null;
+const streak = over ? nothing : levels ? badge(levels, `our-best-streak-${game}`, true) : badge(me.streak);
 if (levels) { const send = page.live; page.live = (g) => { levels.note(g); if (mine) gifts.push({ event: g.giftName, by: g.username }); send(g); }; }
 page.levels = levels;
+const link = (page.link = talk(page, game, me, levels, over?.happened, over?.caption));
 page.before = (t) => {
   // The owner is reading the menu or has paused: the clock, the viewers and the notebook wait too.
   if (mine && !(page.tap.playing && document.pointerLockElement)) { last = t; return; }
   const dt = last === null ? 1 / 60 : Math.min(0.1, (t - last) / 1000);
   last = t;
-  for (const g of viewers.wait(dt, me.progress)) page.live(g);
-  while (waiting.length && viewers.fits(waiting[0])) { viewers.note(waiting[0]); page.live(waiting.shift()); }
+  for (const g of viewers.wait(dt, me.progress)) link.enter(g);
+  while (waiting.length && viewers.fits(waiting[0])) { viewers.note(waiting[0]); link.enter(waiting.shift()); }
   if (viewers.pile) page.tap.hurry?.();
   since += dt;
   if (since >= EVERY - 0.004) { since = since > 2 * EVERY ? 0 : since - EVERY; if (me.alive) decide(); }
   levels?.frame(dt);
   me.frame(dt);
+  link.frame(dt);
+  over?.frame(dt);
   show();
   streak();
   if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify(levels ? { ...me.facts(), levels: levels.facts() } : me.facts()) }).catch(() => {}); }

@@ -1,0 +1,207 @@
+"""The talker's decisions with a made-up clock, a made-up Luro and a made-up voice. Needs no graphics card."""
+import random
+import time
+
+import numpy as np
+import pytest
+
+import talker
+from brain import fresh
+from limits import allowed, asks_if_real
+from memory import Memory
+from situations import WEIGHT, called, moment
+from style import Style, habits, repeats
+from talker import RATE, Director, Mixer, Talker
+
+GOAL = {"done": 5, "all": 10, "left": 30}
+
+
+def gift(id=1, user="mia.plays", event="Push", kind="hinder", coins=30, times=1, **more):
+    return {"id": id, "what": "gift", "user": user, "event": event, "kind": kind, "does": "Shoves you.", "gift": "Doughnut", "coins": coins, "count": 1, "times": times, "level": 3, "streak": 2, "best": 9, "goal": GOAL, **more}
+
+
+def director():
+    d = Director(Memory(), random.Random(1))
+    d.hear({"what": "hello", "game": "dropper"}, 0)
+    return d
+
+
+def test_gifts_that_come_together_get_one_reaction():
+    d = director()
+    d.hear(gift(1), 0), d.hear(gift(2, "jayden_07", "Blur", coins=1), 0.1), d.hear(gift(3, "mia.plays", "Push", times=2), 0.2)
+    t = d.choose(0.3, calm=False)
+    assert [m["id"] for m in t["moments"]] == [1, 3, 2] and "Mia" in t["message"] and "Jayden" in t["message"] and not d.waiting
+
+
+def test_what_matters_most_comes_first_and_old_news_is_dropped():
+    d = director()
+    d.hear(gift(1), 0)
+    d.hear({"what": "streak over", "levels": 9, "level": 1, "streak": 0, "best": 9, "by": {"user": "mia.plays", "event": "Push"}}, 0.5)
+    first = d.choose(1, calm=False)
+    assert first["moments"][0]["what"] == "streak over" and "Mia" in first["message"] and "9" in first["message"]
+    assert d.choose(1, calm=False)["moments"][0]["what"] == "gift"
+    d.hear({"what": "close", "level": 1, "left": 9, "share": 0.8, "streak": 0, "best": 9}, 2)
+    assert d.choose(2 + WEIGHT["close"][1] + 0.1, calm=False) is None
+
+
+def test_it_keeps_talking_when_nothing_happens_but_not_about_the_same_thing():
+    d = director()
+    assert d.choose(0, calm=True) is None  # it does not know the game yet
+    d.hear(gift(1, coins=1), 0)
+    d.choose(0, calm=False)
+    topics = [d.choose(1, calm=True) and d.memory.topics[-1] for _ in range(30)]
+    assert all(topics) and all(len(set(topics[i:i + 4])) == 4 for i in range(27)) and d.choose(1, calm=False) is None
+
+
+def test_every_moment_can_be_told():
+    by = {"user": "x_y", "event": "Push"}
+    where = {"level": 4, "streak": 3, "best": 5}
+    for m in ({"what": "streak over", "levels": 3, "by": by}, {"what": "crash", "by": None}, {"what": "record"}, {"what": "level", "despite": ["Fog Bank"]}, {"what": "survived", "user": "a.b", "event": "Blur"},
+              {"what": "pile", "events": ["A", "B", "C", "D"], "users": ["mia", "bob"]}, {"what": "close", "left": 8, "share": 0.7}):
+        s = moment({**where, **m})
+        assert s["message"] and s["moods"] and s["note"], m
+
+
+def test_memory_of_a_viewer(tmp_path):
+    file = tmp_path / "viewers.json"
+    m = Memory(file)
+    m.gift(gift()), m.gift(gift()), m.ended("mia.plays", 12), m.chat("mia.plays", "i just got a puppy", "What is its name?")
+    m.save()
+    later = Memory(file)
+    assert later.about("mia.plays") == ""  # not here yet today
+    later.person("mia.plays")
+    told = later.about("mia.plays")
+    assert "2 streams" in told and "streak of 12" in told and "puppy" in told and "make you lose" in told
+
+
+def test_names_and_limits():
+    assert [called(n) for n in ("jayden_07", "mia.plays", "ty_the_guy", "xoxo_ren", "dre.wav")] == ["Jayden", "Mia", "Ty Guy", "Xoxo Ren", "Dre"]
+    assert asks_if_real("are you a real person?") and asks_if_real("u a bot?") and not asks_if_real("do you like robots")
+    assert allowed("You can't beat me, bro. I'm gonna kill this level.") and not allowed("go kill yourself") and not allowed("i know where he lives")
+
+
+def test_the_owners_slang_and_nobody_elses():
+    s = Style([{"said": "Bro, are we serious? Yo, chat."}, {"said": "Bro... That's crazy, chat."}, {"said": "Yo, bro, thank you."}])
+    assert s.often[0] == "bro" and "chat" in s.note() and s.foreign("Yo fam, that is bussin, bro.") == ["bussin", "fam"]
+    assert "crazy" not in s.note(["That's crazy."]) and s.worn("Bro, that is crazy.", ["So crazy, bro."]) == ["crazy"]
+    assert repeats(["bro", "bro", "no"]) and repeats("take it back take it back".split()) and not repeats("bro no bro".split())
+    assert habits(["Bro, bro! Are we serious?", "Nice."])["asks"] == 0.5
+    fog = "Mia got you with Fog Bank: fog hides the lawn."
+    assert s.vague("Bro, that is wild right there.", fog) and not s.vague("Bro, I can't see the lawn!", fog)
+
+
+def test_what_was_just_said_is_not_said_again():
+    before = ["Yo, Mia, that fog made me chill out, bro."]
+    assert fresh("Yo, Mia, that fog made me chill out, bro. That did nothing. Try harder!", before) == "That did nothing. Try harder!"
+    assert fresh("Bro! No way.", ["Bro! Come on now."]) == "Bro! No way."
+
+
+def test_a_line_ends_at_its_next_pause_and_never_inside_a_word():
+    mix = Mixer()
+    t = np.arange(RATE) / RATE
+    word = (0.3 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
+    mix.start(np.concatenate([word, np.zeros(RATE // 4, np.float32), word, word]), True)
+    mix.pull(RATE // 2)
+    left = mix.wrap_up()
+    assert 0.5 < left < 0.65 and mix.left() == pytest.approx(left, abs=0.02)
+    heard = mix.pull(int(left * RATE) + 4800)
+    assert np.abs(heard[-4800:]).max() < 0.02 and np.abs(heard[-4800:]).max() > 0  # the room goes on
+
+
+class World:
+    """Luro takes a second, the voice is seven times faster than talking, and the clock only moves when told."""
+
+    def __init__(self, monkeypatch, luro=0.0, words=12):
+        self.now, self.said, self.posts, self.words, self.asked = 0.0, [], [], words, []
+        monkeypatch.setattr(talker.time, "perf_counter", lambda: self.now)
+        self.mix, self.d = Mixer(), director()
+        self.t = Talker(self, self, self.mix, self.d, 0, lambda **m: self.said.append((self.now, m)))
+        self.t.post = lambda **m: self.posts.append((self.now, m))
+        self.t.jobs = self  # Luro answers on this clock
+        self.slow, self.pending, self.making, self.loud = 1.0, [], [], []
+
+    def put(self, topic):
+        self.pending.append((self.now + self.slow, topic))
+        self.asked.append(topic)
+
+    def say(self, line):
+        seconds = 1.2 if line.topic.get("short") else self.words / 2.7
+        self.making.append([line, seconds, self.now + 0.05])
+
+    @staticmethod
+    def speech(start, n):
+        """Words of 0.3 s with a dip in between, and a real pause every 2.6 s."""
+        t = start + np.arange(n) / RATE
+        return np.where(t % 2.6 > 2.45, 0.0, np.where(t % 0.36 > 0.3, 0.09, 0.3)).astype(np.float32)
+
+    def run(self, seconds, events=()):
+        events, end = sorted(events, key=lambda e: e[0]), self.now + seconds
+        while self.now < end:
+            self.now = round(self.now + 0.01, 3)
+            while events and events[0][0] <= self.now:
+                self.d.hear(events.pop(0)[1], self.now)
+            for due, topic in [p for p in self.pending if p[0] <= self.now]:
+                self.pending.remove((due, topic))
+                self.t.results.put((topic, {"text": " ".join(["word"] * (5 if topic.get("short") else self.words)), "mood": "hype", "speed": "normal"}))
+            for job in list(self.making):
+                line, left, due = job
+                if due <= self.now:
+                    piece = min(left, 0.32)
+                    line.pieces.put(self.speech(getattr(line, "at", 0.0), int(piece * RATE)))
+                    line.at = getattr(line, "at", 0.0) + piece
+                    job[1], job[2] = left - piece, self.now + 0.045
+                    if job[1] <= 0:
+                        line.whole = True
+                        self.making.remove(job)
+            self.t.finished(self.now)
+            self.t.step(self.now)
+            self.loud.append(np.abs(self.mix.pull(RATE // 100)).max() > 0.05)
+
+    def gaps(self, least=0.17):
+        on, out, n = "".join("1" if v else "0" for v in self.loud).strip("0"), [], 0
+        for c in on:
+            if c == "1":
+                out += [n / 100] if n else []
+                n = 0
+            else:
+                n += 1
+        return [g for g in out if g >= least]  # shorter ones are pauses inside a line
+
+
+def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
+    w = World(monkeypatch)
+    w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(20)])
+    gaps = w.gaps()
+    assert len(gaps) >= 8 and max(gaps) < 0.65 and min(gaps) > 0.1, gaps
+
+
+def test_the_event_and_the_voice_come_together(monkeypatch):
+    w = World(monkeypatch)
+    w.run(12, [(6, gift(7, coins=30))])
+    freed = next(t for t, m in w.posts if 7 in m.get("release", ()))
+    heard = next(t for t, m in w.said if m["said"]["about"] == "gift")
+    assert 0.2 <= heard - freed <= 0.6 and freed - 6 < 5.5
+
+
+@pytest.mark.parametrize("at", [9.0, 11.0, 13.0, 14.0, 15.5, 17.0, 18.3, 20.0])
+def test_a_lost_streak_is_shouted_at_once_and_explained_right_after(monkeypatch, at):
+    """However inconvenient the moment is: in the middle of a line, between two lines, or while Luro is writing."""
+    w = World(monkeypatch, words=16)
+    w.run(at + 8, [(0.2, gift(1)), (at, {"what": "streak over", "levels": 12, "level": 1, "streak": 0, "best": 12, "by": {"user": "mia.plays", "event": "Push"}})])
+    after = [(round(t - at, 2), m["said"]["about"]) for t, m in w.said if t >= at]
+    assert after[0][1] in ("a shout", "streak over") and after[0][0] < 1.6, after
+    told = next(t for t, about in after if about == "streak over")
+    assert told < 3.4 and max(w.gaps(), default=0) < 4.5, (after, w.gaps())
+
+
+def test_there_is_a_shout_ready_even_on_a_busy_stream(monkeypatch):
+    w = World(monkeypatch)
+    w.run(25, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(8)])
+    assert w.t.spare and w.t.spare.whole
+
+
+def test_quiet_streams_are_kept_alive(monkeypatch):
+    w = World(monkeypatch)
+    w.run(60, [(0.1, gift(1, coins=1))])
+    gaps = w.gaps()
+    assert sum(w.loud) / len(w.loud) > 0.5 and max(gaps) < 4.5, gaps

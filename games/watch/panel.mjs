@@ -6,7 +6,7 @@ export function panel(page, me, book) {
 #player-panel canvas{display:block;margin:0 auto 8px;width:112px;height:112px}#player-panel b{float:right;font-variant-numeric:tabular-nums}</style><canvas width="224" height="224"></canvas><div></div>`;
   document.body.append(box);
   const pen = box.querySelector("canvas").getContext("2d"), text = box.querySelector("div");
-  box.hidden = new URLSearchParams(location.search).has("nopanel");
+  box.hidden = ["nopanel", "stream"].some((k) => new URLSearchParams(location.search).has(k));
   window.addEventListener("keydown", (e) => { if (e.key === "h") box.hidden = !box.hidden; });
   const dot = (x, y, r, c) => { pen.fillStyle = c; pen.beginPath(); pen.arc(x, y, r, 0, 7); pen.fill(); };
   const line = (x, y, to, down) => { pen.strokeStyle = "#ffd23f"; pen.lineWidth = 6; pen.lineCap = "round"; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + to, y + down); pen.stroke(); };

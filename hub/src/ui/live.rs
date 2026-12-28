@@ -88,6 +88,8 @@ impl HubApp {
         });
         egui::CentralPanel::default().frame(frame(theme::BG)).show(ui, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
+                self.stream_section(ui);
+                ui.add_space(20.0);
                 self.react_section(ui);
                 ui.add_space(20.0);
                 self.say_section(ui);
@@ -109,6 +111,12 @@ impl HubApp {
     pub fn picked_voice(&mut self) -> Option<String> {
         self.pick_voice();
         self.live.picked.as_deref().and_then(Path::file_stem).map(|n| n.to_string_lossy().into_owned())
+    }
+
+    /// The file of that voice.
+    pub(super) fn voice_file(&mut self) -> Option<PathBuf> {
+        self.pick_voice();
+        self.live.picked.clone().or_else(|| self.live.trained.as_ref()?.first().cloned())
     }
 
     fn voice_section(&mut self, ui: &mut Ui) {
@@ -380,6 +388,10 @@ impl HubApp {
 
     /// Silence at once, whatever is playing or waiting.
     pub(super) fn hush(&mut self) {
+        if let Some(talk) = &mut self.stream.talk {
+            let sent = talk.hush();
+            self.check(sent);
+        }
         self.twin.quiet();
         for out in &mut self.live.outputs {
             out.stop();

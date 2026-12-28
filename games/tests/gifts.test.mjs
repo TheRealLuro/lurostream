@@ -30,7 +30,7 @@ test("a webhook for any gift reaches the game once, and other websites cannot se
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gifts-")), settings = path.join(dir, "events.json");
   fs.writeFileSync(settings, JSON.stringify({ coins: { dropper: { Blur: 0, "Wobble Camera": 0 } } }));
   const server = await serve("dropper", { port: 0, settings }), home = `http://127.0.0.1:${server.address().port}`, got = [];
-  const ear = http.get(`${home}/_live`, (r) => r.on("data", (d) => { for (const l of String(d).split("\n")) if (l.startsWith("data: ")) got.push(JSON.parse(l.slice(6))); }));
+  const ear = http.get(`${home}/_live`, (r) => r.on("data", (d) => { for (const l of String(d).split("\n")) if (l.startsWith("data: ")) { const m = JSON.parse(l.slice(6)); if (m.type === "gift") got.push(m); }; }));
   const post = (body, headers = {}) => fetch(`${home}/tiktok`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
   try {
     await new Promise((r) => setTimeout(r, 150));
@@ -42,6 +42,6 @@ test("a webhook for any gift reaches the game once, and other websites cannot se
     assert.equal((await post(rose, { origin: "https://example.com" })).status, 403);
     assert.equal((await (await fetch(`${home}/gift?coins=30&username=me`)).json()).event, "Push");
     await new Promise((r) => setTimeout(r, 150));
-    assert.deepEqual(got, [{ type: "gift", username: "pixelpanda", giftName: "Extra Leeway", count: 1 }, { type: "gift", username: "me", giftName: "Push", count: 1 }]);
+    assert.deepEqual(got, [{ type: "gift", username: "pixelpanda", giftName: "Extra Leeway", count: 1, coins: 1, sentGift: "Rose" }, { type: "gift", username: "me", giftName: "Push", count: 1, coins: 30 }]);
   } finally { ear.destroy(); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

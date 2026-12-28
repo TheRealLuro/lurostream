@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { files, GAMES } from "./lib/files.mjs";
 import { tapped } from "./lib/load.mjs";
 import { coinsOf, eventFor, chosen, Once } from "./gifts.mjs";
+import PRICES from "./play/prices.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html; charset=utf-8", json: "application/json", jpg: "image/jpeg", png: "image/png", glb: "model/gltf-binary", woff2: "font/woff2", svg: "image/svg+xml" };
@@ -28,12 +29,21 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
   const held = files(game), live = new Set(), once = new Once();
   const send = (out) => { for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`); };
   /** One gift of so many coins. The event it sets off, or null. */
-  const pay = (coins, username) => {
+  const pay = (coins, username, sentGift) => {
     const giftName = eventFor(game, coins, chosen(settings).coins?.[game]);
-    if (giftName) send({ type: "gift", username: String(username || "A viewer").slice(0, 32), giftName, count: 1 });
+    if (giftName) send({ type: "gift", username: String(username || "A viewer").slice(0, 32), giftName, count: 1, coins, ...(sentGift ? { sentGift: String(sentGift).slice(0, 40) } : {}) });
     return giftName;
   };
   let facts = "null";
+  // The talker hears what happens here, and answers with what it says and which gifts may go ahead.
+  const talkers = new Set(), present = () => send({ type: "talk", listening: talkers.size > 0 });
+  const body = (q, then) => { let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => then(got)); };
+  /** What each price does, with the changes from the hub, the cheapest first. */
+  const menu = () => {
+    const rows = new Map(), changes = chosen(settings).coins?.[game] ?? {};
+    for (const [event, { coins }] of Object.entries(PRICES.events[game] ?? {})) { const c = changes[event] ?? coins; if (c > 0) rows.set(c, [...(rows.get(c) ?? []), event]); }
+    return [...rows].sort((a, b) => a[0] - b[0]).map(([coins, events]) => ({ coins, events: events.slice(0, 4) }));
+  };
   const server = http.createServer((q, a) => {
     const url = new URL(q.url, "http://127.0.0.1"), name = decodeURIComponent(url.pathname).slice(1);
     const give = (body, type) => { a.writeHead(200, { "content-type": TYPES[type] ?? "application/octet-stream", "cache-control": "no-store" }); a.end(body); };
@@ -45,7 +55,12 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
       if (name === "_player.json") return give(fs.readFileSync(player), "json");
       const own = /^_(watch|play)\/([\w-]+\.m?js)$/.exec(name);
       if (own) return give(fs.readFileSync(path.join(HERE, own[1], own[2])), "js");
-      if (name === "_live") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(":\n\n"); live.add(a); return void q.on("close", () => live.delete(a)); }
+      if (name === "_live") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(":\n\n"); live.add(a); present(); return void q.on("close", () => live.delete(a)); }
+      if (name === "_menu") return give(JSON.stringify(menu()), "json");
+      if (name === "events.mjs") return give(fs.readFileSync(path.join(HERE, "events.mjs")), "mjs");
+      if (name === "_moments" && q.method === "POST") return void body(q, (got) => { for (const t of talkers) t.write(`data: ${got.replaceAll("\n", " ")}\n\n`); give("ok"); });
+      if (name === "_moments") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(`data: ${JSON.stringify({ what: "hello", game })}\n\n`); talkers.add(a); present(); return void q.on("close", () => { talkers.delete(a); present(); }); }
+      if (name === "_talk" && q.method === "POST") return void body(q, (got) => { let d; try { d = JSON.parse(got); } catch { a.writeHead(400); return a.end(); } send({ type: "talk", release: d.release, caption: d.caption }); give("ok"); });
       if (name === "_facts") {
         if (q.method !== "POST") return give(facts, "json");
         let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => { facts = got; give("ok"); });
@@ -58,7 +73,7 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
         q.on("end", () => {
           let g; try { g = JSON.parse(got); } catch { a.writeHead(400); return a.end(); }
           const coins = coinsOf(g), wanted = g?.trigger === "gift" && once.first(q.headers["x-hypemystream-delivery-id"]);
-          give(JSON.stringify({ coins, event: wanted ? pay(coins, g.sender) : null }), "json");
+          give(JSON.stringify({ coins, event: wanted ? pay(coins, g.sender, g.giftName) : null }), "json");
         });
         return;
       }
@@ -87,5 +102,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
   const url = `http://127.0.0.1:${server.address().port}/?${ask}`;
   console.log(url);
-  if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check"], { detached: true, stdio: "ignore" }).unref();
+  if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, ask.get("stream") === "tall" ? "--window-size=576,1064" : "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check"], { detached: true, stdio: "ignore" }).unref();
 }

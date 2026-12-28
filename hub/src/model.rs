@@ -118,14 +118,15 @@ pub enum Reaction {
     Gift,
     GameBad,
     GameGood,
+    Tease,
     Suggestion,
     Troll,
     Politics,
 }
 
 impl Reaction {
-    pub const ALL: [Reaction; 8] = [
-        Self::Normal, Self::Opinion, Self::Gift, Self::GameBad, Self::GameGood, Self::Suggestion, Self::Troll, Self::Politics,
+    pub const ALL: [Reaction; 9] = [
+        Self::Normal, Self::Opinion, Self::Gift, Self::GameBad, Self::GameGood, Self::Tease, Self::Suggestion, Self::Troll, Self::Politics,
     ];
 
     pub fn name(self) -> &'static str {
@@ -135,6 +136,7 @@ impl Reaction {
             Self::Gift => "Gifts and follows",
             Self::GameBad => "Bad game moments",
             Self::GameGood => "Good game moments",
+            Self::Tease => "Teasing chat",
             Self::Suggestion => "Game suggestions",
             Self::Troll => "Trolls",
             Self::Politics => "Dodging politics",
@@ -148,6 +150,7 @@ impl Reaction {
             Self::Gift => "Thank people the way you would live.",
             Self::GameBad => "The game or a viewer just ruined it. Be dramatic.",
             Self::GameGood => "It went your way. Go wild.",
+            Self::Tease => "Nothing is going on. Keep it alive, brag, and tell chat they can't beat you.",
             Self::Suggestion => "Chat tells you what to do next.",
             Self::Troll => "Rude messages, handled your way.",
             Self::Politics => "Get out of it without picking a side.",
@@ -158,7 +161,7 @@ impl Reaction {
         match self {
             Self::Normal => 120,
             Self::Opinion => 80,
-            Self::Gift | Self::GameBad | Self::GameGood => 40,
+            Self::Gift | Self::GameBad | Self::GameGood | Self::Tease => 40,
             Self::Suggestion => 20,
             Self::Troll | Self::Politics => 30,
         }
@@ -169,6 +172,7 @@ impl Reaction {
         match self {
             Self::GameBad => &["shocked", "annoyed"],
             Self::GameGood => &["hype", "laughing"],
+            Self::Tease => &["laughing", "sarcastic", "hype"],
             _ => &[],
         }
     }

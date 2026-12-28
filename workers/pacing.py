@@ -29,8 +29,8 @@ def parts(text):
 class Pacer:
     """Give it the sound piece by piece and play what comes back. Silence is held back until it is clear how long it gets."""
 
-    def __init__(self, rate, pause=PAUSE):
-        self.size, self.short, self.pause = int(rate * FRAME), int(rate * SHORT), int(rate * pause)
+    def __init__(self, rate, pause=PAUSE, short=SHORT):
+        self.size, self.short, self.pause = int(rate * FRAME), int(rate * short), int(rate * pause)
         self.rest = self.held = np.zeros(0, np.float32)
         self.loud, self.talked, self.waiting = 0.05, False, False
         self.dice = np.random.default_rng(0)

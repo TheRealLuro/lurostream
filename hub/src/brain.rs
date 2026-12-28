@@ -73,6 +73,7 @@ impl Brain {
             Reaction::Gift => "gift",
             Reaction::GameBad => "bad moment",
             Reaction::GameGood => "good moment",
+            Reaction::Tease => "quiet",
             _ => "chat",
         };
         let request = serde_json::json!({ "id": id, "kind": kind, "user": event.user, "message": event.text });

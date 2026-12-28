@@ -97,6 +97,24 @@ practising from there, and playing like you keeps counting a little. Ten to fift
 of your play it could explain, tested on moments it had not seen. If you play with other senses than before, old recordings still work:
 what they do not have counts as 0.
 
+## The picture for viewers, and talking over it
+
+`node games/watch.mjs strimmer --crowd 4 --stream wide` opens the game with everything viewers should see: the keyboard and mouse as the
+player really uses them, the goal and the streak, what is going on and who sent it, what gifts do, and the words being said. `--stream tall`
+is an upright window for phones. It is all drawn by `watch/stream.mjs` from the player's own hands and numbers, so capture the window in OBS.
+
+The game tells a talker what happens, and the talker says when it is ready:
+
+| Address | What it does |
+|---|---|
+| `GET /_moments` | A stream of moments: `gift`, `crash`, `streak over`, `level`, `record`, `survived`, `pile` and `close` (see `play/moments.mjs`) |
+| `POST /_talk` with `{"release": [3]}` | Lets gift number 3 happen now |
+| `POST /_talk` with `{"caption": {"text", "seconds"}}` | Shows the words while they are said |
+| `GET /_facts` | Every number of the game, five times a second |
+
+While somebody listens to `/_moments`, a gift waits up to 5 seconds for its reaction, so the event and the voice come together. Viewers see a
+stream seconds late anyway. When nobody listens, nothing waits. `workers/talker.py` is the talker that comes with this project.
+
 ## Ten steps of events
 
 Practice goes from rare to many: from one gift every 40 seconds at step 1 to one every 3 at step 10. A typical TikTok live is close to

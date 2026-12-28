@@ -459,6 +459,7 @@ impl HubApp {
             let about = match s.turn.options[0].reaction {
                 Reaction::GameBad => "Everything just went wrong. Be dramatic, and blame whoever did it.",
                 Reaction::GameGood => "That went your way. Go wild, and hype up whoever did it.",
+                Reaction::Tease => "Keep the stream alive. Talk to chat like you would while you play.",
                 _ => &s.scene.situation,
             };
             ui.add(egui::Label::new(RichText::new(about).size(16.0)).wrap());

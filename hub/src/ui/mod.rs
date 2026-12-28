@@ -6,6 +6,7 @@ mod games;
 mod events;
 mod wall;
 mod live;
+mod stream;
 pub mod theme;
 mod train;
 pub mod twin;
@@ -61,6 +62,7 @@ pub struct HubApp {
     collect: collect::CollectState,
     data: data::DataState,
     live: live::LiveState,
+    stream: stream::StreamState,
     train: train::TrainState,
     games: games::GamesState,
     twin: twin::TwinState,
@@ -96,6 +98,7 @@ impl HubApp {
             collect: Default::default(),
             data: Default::default(),
             live: Default::default(),
+            stream: Default::default(),
             train: Default::default(),
             games: Default::default(),
             twin: Default::default(),
@@ -111,6 +114,7 @@ impl HubApp {
         self.run_transcripts(ui.ctx());
         self.run_voice(ui.ctx());
         self.run_brain(ui.ctx());
+        self.run_stream(ui.ctx());
         self.run_twin(ui.ctx());
         self.run_training(ui.ctx());
         self.run_session(ui);
