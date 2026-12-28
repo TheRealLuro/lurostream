@@ -12,7 +12,7 @@ if (typeof __quiet < "u" && __quiet) {
   Ux.loadModels(); // a browser does this once it is idle
 }
 (typeof __tap < "u" ? __tap : window.__tap)({
-  field: hx, body: $, events: Ux, scene: fx, mower: Ix, blade: Px, reset: Rx, finale: jS, gifts: a_, bridge: qx, held: fS,
+  field: hx, body: $, events: Ux, scene: fx, mower: Ix, blade: Px, reset: Rx, finale: jS, gifts: a_, bridge: qx, held: fS, camera: px, renderer: cx,
   HALF: 52, TUFTS: 1e6, CELL: ap, SIDE: op, RIDE: Ah, HEAD: Jb, CUT: Yb, JAIL: _g, START: Np, EDGE: Mp,
   get map() { return gp; },
   get riding() { return Fx; },

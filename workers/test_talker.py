@@ -463,7 +463,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
@@ -548,7 +548,7 @@ def test_every_event_has_lines_and_a_big_gift_that_hurts_gets_a_thank_you():
     from situations import BIG, DID
     from brain import THANKS
     for event in DID:
-        assert sum(d["about"] == event and not d.get("big") for d in LINES) == 2, event
+        assert sum(d["about"] == event and not d.get("big") for d in LINES) >= 2, event
     assert all(allowed(d["said"]) and "{" not in d["said"] for d in LINES)
     big = [d for d in LINES if d.get("big")]
     assert len(big) >= 15 and all(THANKS.search(d["said"]) and d["message"].endswith(f"[{BIG}]") for d in big)
@@ -569,3 +569,14 @@ def test_a_bad_username_is_never_read_out():
         assert called(name) == "Mystery Guest", name
     for name, said in (("jayden_07", "Jayden"), ("moth.king", "Moth King"), ("spicyramen", "Spicyramen"), ("grape_soda", "Grape Soda")):
         assert called(name) == said
+
+
+def test_help_is_told_as_help_and_not_blamed():
+    from brain import ungrateful
+    help = [gift(1, "ana", "Riding Mower", "help"), gift(2, "rob", "Tornado", "help"), gift(3, "kit", "Speed Up", "help")]
+    s = situations.crowd(help)
+    assert s["kind"] == "good moment" and s["thanks"] and s["message"].startswith("3 good things happen for you")
+    assert "good things" not in situations.crowd([*help, gift(4, "joy")])["message"]
+    assert ungrateful("good moment", "A tornado and a mower are hitting me at the same time, stop it!") > 0
+    assert ungrateful("good moment", "A mower? Ana, you are the goat, look at this grass go!") == 0
+    assert ungrateful("bad moment", "Why would you do that, stop it!") == 0

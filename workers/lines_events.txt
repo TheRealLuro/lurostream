@@ -185,3 +185,44 @@
 ! | Leaf Tornado | shocked | My pile, my pile, it's going everywhere! {n}, that was a big one, thank you, but look at what you did!
 ! | Move Shredder | annoyed | I walk all the way over here, and the shredder's gone. {n}, thank you for the big gift, but that's just cold.
 ! | Stall Blower | annoyed | No, no, don't die on me now! And the blower's off. {n}, thank you, bro, but I needed that thing!
+# Streamer words, one in each line: what the word means has to be clear from what happened.
+- | Slow Player | annoyed | Did you just nerf me? {n}, I'm walking like my grandma right now, take it back!
+- | Slow Player | laughing | Am I lagging, or is this just me? {n}, I'm so slow that the grass is winning.
+- | Narrow Blade | shocked | They nerfed my blade! {n}, how am I supposed to cut a whole field with a toothpick?
+- | Stall Engine | shocked | My engine's dead, I'm cooked! {n}, I had the cleanest row of my life right there.
+- | Stall Engine | annoyed | {n} just killed my engine. That's griefing, bro, that's straight up griefing!
+- | Tall Grass | shocked | Look at this grass, I can't even see over it! {n}, you're trolling me, this is taller than my car!
+- | Regrow Trail | annoyed | It's growing back right behind me! {n}, that's rage bait, and it's working.
+- | Regrow Trail | sarcastic | So I cut it, and it just comes back? {n}, you're trolling me so hard right now.
+- | Add Grass | annoyed | I already cut that! {n}, you're making me throw this whole level.
+- | Rain Shower | annoyed | Rain? Now? {n}, all my grass is coming back, I'm about to crash out!
+- | Upside Down | shocked | Everything's upside down! {n}, somebody clip this, because I have no idea where I'm going.
+- | Reverse Controls | shocked | Left is right, right is left, I'm so tilted! {n}, how do you even come up with this?
+- | Jail | annoyed | Jail? What did I do? {n}, you're an opp, I knew it from the start.
+- | Fog Bank | annoyed | I can't see anything! {n}, if I lose the streak in this fog, that L is on you.
+- | Meteor Garden | shocked | Meteors on my lawn, are we serious? {n}, that's the biggest L I've taken all day.
+! | Reset Game | shocked | No, no, no, everything's gone! {n}, thank you for the gift, but I'm about to crash out, that was my best run!
+- | Dog | laughing | The dog ran right through my pile! {n}, even the dog is trolling me now.
+- | Leaf Truck | shocked | A whole truck of leaves? {n}, I was almost done, bro, you're making me throw!
+- | Jam Shredders | annoyed | My shredders are jammed! {n}, that's griefing, I can't do anything now!
+- | Smaller Blower | annoyed | What is this, a hair dryer? {n}, you nerfed my blower, give it back!
+- | Stall Blower | shocked | My blower just died on me. {n}, you're making me throw, I was so close!
+- | Wind Gust | annoyed | All my leaves are flying away! {n}, that's rage bait, and I'm falling for it.
+- | Exploding Pumpkin | shocked | That pumpkin just blew up in my face! {n}, somebody clip that, oh my gosh.
+- | Leaf Monster | shocked | There's a monster in my garden, chat! {n}, clip that, it's bigger than my house!
+- | Speed Up | shocked | I'm falling way too fast! {n}, I'm cooked, I'm so cooked!
+- | Previous Level | annoyed | You sent me back a whole level? {n}, that's an L for me, but I'm coming right back.
++ | Speed Boost | hype | I'm so fast now, this is a speedrun! {n}, thank you, let's go!
++ | Speed Boost | hype | I just got buffed, chat! {n} made me fast, and now nobody can stop me.
++ | Wider Blade | hype | My blade is twice as wide, this thing is broken! {n}, thank you, now watch this.
++ | Triple Strimmer | shocked | Three strimmers? That's so broken! {n}, I'm not even playing anymore, I'm just winning.
++ | Robot Mower | laughing | The robots are doing my job. {n}, you're carrying this whole stream, thank you, bro.
++ | Ride Mower | hype | I'm on the big mower, now we're cooking! {n}, you're the MVP tonight.
++ | Remove From Jail | hype | I'm out, I'm free, we're so back! {n}, that was clutch, thank you!
++ | Reset Game Save | shocked | You just saved my whole run at the last second! {n}, that's the most clutch thing I've ever seen.
++ | Combine Harvester | shocked | Look at that thing, it's eating the whole field! {n}, clip that, that's a W for everybody.
++ | Bigger Blower | hype | My blower is huge now, I got buffed! {n}, every leaf in here is in trouble.
++ | Extra Shredder | hype | Another shredder? {n}, that's plus a thousand aura for you, thank you, bro!
++ | Leaf Magnet | laughing | The leaves are coming to me by themselves! {n}, that's broken, and I love it.
++ | Robot Vacuum | laughing | I got little robots cleaning up for me. {n}, you're carrying me, and I'm not even ashamed.
++ | Shield | hype | I got a shield! {n}, huge W, now let them try something.

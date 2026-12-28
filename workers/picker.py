@@ -332,6 +332,8 @@ class MiniLM:
         self.inputs = {i.name for i in self.net.get_inputs()}
 
     def __call__(self, texts: list[str]) -> np.ndarray:
+        if not texts:
+            return np.zeros((0, self.net.get_outputs()[0].shape[-1]), np.float32)
         batch = self.tok.encode_batch(texts)
         ids, mask = np.array([b.ids for b in batch]), np.array([b.attention_mask for b in batch])
         feed = {"input_ids": ids, "attention_mask": mask, "token_type_ids": np.zeros_like(ids)}

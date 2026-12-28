@@ -1,7 +1,7 @@
 use hub::chat::{BUNDLED, ChatBank, ChatEvent, Planner, Turn};
 use hub::library::Library;
 use hub::model::*;
-use hub::session::{Input, Session};
+use hub::session::{Ask, Input, Session};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -178,4 +178,152 @@ fn a_game_moment_brings_its_own_mood_and_leaves_the_situation_alone() {
     assert_eq!(s.scene.mood, "serious");
     s.redo(&mut lib).unwrap();
     assert_eq!((s.mood(), s.scene.mood.as_str()), ("annoyed", "serious"));
+}
+
+/// A microphone where the test says how loud it is at every moment.
+#[derive(Clone, Default)]
+struct Room {
+    since: Rc<Cell<Option<f32>>>,
+    now: Rc<Cell<f32>>,
+    loud: Rc<Cell<f32>>,
+}
+
+impl Input for Room {
+    fn sample_rate(&self) -> u32 { 1_000 }
+    fn level(&self) -> f32 { self.loud.get() }
+    fn seconds(&self) -> f32 { self.now.get() }
+    fn error(&self) -> Option<String> { None }
+    fn begin_take(&self) { self.since.set(Some(self.now.get())) }
+    fn end_take(&self) -> Option<Vec<f32>> {
+        self.since.take().map(|at| vec![0.2; ((self.now.get() - at) * 1_000.0) as usize])
+    }
+    fn take_seconds(&self) -> Option<f32> { self.since.get().map(|at| self.now.get() - at) }
+    fn stop(self: Box<Self>) -> anyhow::Result<()> { Ok(()) }
+}
+
+struct Scene { _dir: tempfile::TempDir, lib: Library, room: Room, s: Session }
+
+impl Scene {
+    fn new(hands_free: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        let room = Room::default();
+        let planner = Planner::new(ChatBank::parse(BUNDLED).unwrap(), &lib, 3);
+        let s = Session::talk("test".into(), Box::new(room.clone()), planner, &lib, hands_free);
+        Self { _dir: dir, lib, room, s }
+    }
+
+    /// Time goes by with this much sound in the room.
+    fn wait(&mut self, seconds: f32, loud: f32) {
+        self.room.loud.set(loud);
+        for _ in 0..(seconds * 20.0) as u32 {
+            self.room.now.set(self.room.now.get() + 0.05);
+            self.s.tick(self.room.now.get() as f64, &mut self.lib).unwrap();
+        }
+    }
+
+    fn saved(&self) -> Vec<f32> {
+        self.lib.items().filter(|i| i.status != Status::Rejected).map(|i| i.line.as_ref().unwrap().seconds).collect()
+    }
+}
+
+const QUIET: f32 = 0.001;
+const TALKING: f32 = 0.2;
+
+#[test]
+fn a_talk_needs_no_keys() {
+    let mut t = Scene::new(true);
+    assert_eq!(t.s.asks(), vec![Ask::Open]);
+    t.wait(3.0, TALKING);
+    assert!(!t.s.is_answering(), "nobody asked anything yet");
+
+    t.s.says("ana".into(), "what happened".into(), "laughing");
+    t.wait(1.0, QUIET);
+    assert!(t.s.is_answering());
+    t.wait(2.0, QUIET);
+    t.wait(3.0, TALKING);
+    t.wait(1.5, QUIET); // thinking is no end
+    t.wait(2.0, TALKING);
+    assert!(t.s.is_answering());
+    t.wait(2.2, QUIET);
+    assert!(!t.s.is_answering());
+
+    // The silence around it is gone: 6.5 seconds of answer and a little room.
+    let id = t.s.last.as_ref().unwrap().item_id.clone();
+    let item = t.lib.item(&id).unwrap();
+    assert_eq!(item.groups, vec![mood_group_id("laughing"), Reaction::Talk.group_id()]);
+    assert_eq!(item.line.as_ref().unwrap().chat_message, "what happened");
+    assert!((t.saved()[0] - 7.7).abs() < 0.3, "{:?}", t.saved());
+    assert_eq!(t.s.asks(), vec![Ask::Answer(id)]);
+    t.wait(5.0, TALKING);
+    assert!(!t.s.is_answering(), "the friend is still writing");
+    t.s.says("ana".into(), "no way".into(), "something odd");
+    assert_eq!(t.s.mood(), "chill");
+}
+
+#[test]
+fn silence_and_a_click_are_no_answers() {
+    let mut t = Scene::new(true);
+    t.s.says("ana".into(), "what happened".into(), "chill");
+    t.wait(10.0, QUIET);
+    t.wait(0.1, TALKING);
+    t.wait(30.0, QUIET);
+    assert!(t.saved().is_empty() && t.s.is_answering());
+    assert!(t.room.take_seconds().unwrap() < 21.0, "a take with nothing in it starts over");
+    t.wait(1.0, TALKING);
+    t.wait(2.5, QUIET);
+    assert!((t.saved()[0] - 2.2).abs() < 0.3, "{:?}", t.saved());
+}
+
+#[test]
+fn a_noisy_room_still_lets_an_answer_end() {
+    let mut t = Scene::new(true);
+    t.s.says("ana".into(), "what happened".into(), "chill");
+    t.wait(2.0, 0.006);
+    t.wait(3.0, TALKING);
+    t.wait(2.5, 0.006);
+    assert_eq!(t.saved().len(), 1);
+}
+
+#[test]
+fn with_keys_a_pause_never_ends_the_answer() {
+    let mut t = Scene::new(false);
+    t.s.says("ana".into(), "what happened".into(), "chill");
+    t.wait(3.0, TALKING);
+    assert!(!t.s.is_answering());
+    t.s.toggle(&mut t.lib).unwrap();
+    t.wait(1.0, TALKING);
+    t.wait(6.0, QUIET);
+    t.wait(1.0, TALKING);
+    assert!(t.s.is_answering());
+    t.s.toggle(&mut t.lib).unwrap();
+    assert!((t.saved()[0] - 8.0).abs() < 0.3, "{:?}", t.saved());
+}
+
+#[test]
+fn a_talk_answer_can_be_taken_back_relabelled_or_replaced_by_another_topic() {
+    let mut t = Scene::new(true);
+    t.s.asks();
+    t.s.says("ana".into(), "what happened".into(), "chill");
+    t.wait(1.0, QUIET);
+    t.wait(2.0, TALKING);
+    t.wait(2.5, QUIET);
+    let id = t.s.last.as_ref().unwrap().item_id.clone();
+    t.s.relabel(&mut t.lib, "annoyed").unwrap();
+    assert_eq!(t.lib.item(&id).unwrap().groups, vec![mood_group_id("annoyed"), Reaction::Talk.group_id()]);
+    t.s.heard("so there was a goat".into());
+    t.s.says("ana".into(), "a goat?".into(), "chill");
+    t.s.asks();
+
+    t.s.redo(&mut t.lib).unwrap();
+    assert_eq!(t.lib.item(&id).unwrap().status, Status::Rejected);
+    assert!(t.s.feed.is_empty() && t.s.saved_count == 0);
+    assert_eq!(t.s.asks(), vec![Ask::Again]);
+    t.s.says("ana".into(), "what happened".into(), "chill");
+    t.wait(1.0, TALKING);
+    t.s.skip(&t.lib);
+    assert!(!t.s.is_answering() && t.saved().is_empty());
+    assert_eq!(t.s.asks(), vec![Ask::Open]);
+    t.s.skip(&t.lib);
+    assert!(t.s.asks().is_empty(), "one new topic at a time");
 }

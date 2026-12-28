@@ -8,7 +8,9 @@
 | How it should behave in chat | `LIVE` in `workers/brain.py` for the stream, `RULES` for typed messages | It copies the recordings more than the instructions |
 | What it must not say | `workers/limits.py` | Checked in code before anything is spoken. Add your own blocks there, with a test |
 | Example reactions | `workers/lines_events.txt`, `workers/lines_talk.txt`, and your own in `data/own_lines.txt` | The first two are made up, so change them to fit the person. One line each: `kind \| what happened \| mood \| what is said`, with `{n}` for the name |
-| Sayings it looks for | `CALLS` and `SAYINGS` in `workers/style.py` | It counts them in the recordings, so only the ones the person really says are used |
+| Sayings it looks for | `CALLS` and `SAYINGS` in `workers/style.py` | It counts them in the recordings, so only the ones the person really says are used. `workers/lingo.py` finds new ones by itself and keeps them in `data/lingo.json` |
+| What the friend asks in **Just talk** | `workers/friend_topics.txt`, and `RULES` and `SHOWN` in `workers/friend.py` | One per line: `mood \| what the friend says`. Keep slang out, so the person uses their own |
+| Streamer words it knows | `ROWS` in `workers/streamer.py` | What each word means, when it fits, and an example |
 | What it talks about when chat is quiet | `data/topics.txt` | One per line: `topic \| what you think about it` |
 | Which gift does what | the hub, **Games**, or `data/games/events.json` | By coins. See `games/README.md` |
 | Another language model | set `BRAIN_MODEL` to a `.gguf` file | Any chat model that llama.cpp runs. Then check `workers/wording_score.py` |

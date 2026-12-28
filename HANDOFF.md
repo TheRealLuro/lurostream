@@ -33,8 +33,9 @@ The hub starts all of it: **Live**, **Quick start for TikTok**.
 | Leaf Blower player | Good in points, not in streaks | Shreds more than twice what a person did, but its streak is often only 1 to 2 levels |
 | Learning from your own play (`mine.py`, `replay.mjs`, **Games**, **You play**) | Works | Tests. Eleven minutes of play were enough to take over the way of mowing |
 | Viewer events | All 97 work | Each is checked against the real game by a test |
-| Recording, counting, sorting (`hub/`) | Works | 71 tests, and used for real sessions |
+| Recording, counting, sorting (`hub/`) | Works | 83 tests, and used for real sessions |
 | Voice training and live voice | Works | Scored 0.91 of 1 against real recordings, from 25 minutes of talking |
+| Recording by talking (`friend.py`, `lingo.py`) | New | Tested with old recordings as answers: a reply 2 to 3 seconds after the last word was heard, and it never stopped in the middle of 179 answers. About one follow-up in four is a bit odd |
 | Words (`brain.py`, `style.py`) | Works | Uses the owner's sayings in about 55 to 80% of its lines. The owner does in 69% |
 | Reaction time | 1 to 9 s | From the event to the first word, in a simulated busy hour. About 10 s when many gifts pile up |
 | Real TikTok comments and gifts | Comments work, **gifts are untested** | Tried on a public LIVE. Nobody sent a gift while it was connected |

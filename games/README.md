@@ -61,6 +61,8 @@ The game files stay as they came. The changes are made while a game loads, by `t
 - **Strimmer and Leaf Blower have endless levels:** clear so much before the clock runs out. Every level asks for a little more, and
   more grows back or falls while you work. What viewers add takes away from what is done, but never puts anyone in debt.
   The numbers are in `play/levels.mjs`.
+- **Running in Strimmer looks like running:** the camera bounces and sees a little wider while Shift is down. Only the picture changes, the blade
+  cuts where it always did. It is in `watch/running.mjs`.
 - **All three have a streak:** levels finished in a row. The screen says which viewer's event ended it.
 
 ## How the garden players find their way

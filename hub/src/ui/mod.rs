@@ -14,6 +14,8 @@ use crate::audio::Player;
 use crate::library::{Library, write_json};
 use crate::session::Session;
 use crate::thumbs::Thumbs;
+use crate::friend::{self, Friend};
+use crate::session::Ask;
 use crate::transcribe::{Event, Transcriber};
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +33,10 @@ pub enum Tab {
 #[serde(default)]
 pub struct Settings {
     pub mic_id: String,
+    /// Answer the fake live chat instead of talking with a friend.
+    pub fake_chat: bool,
+    /// In a talk, start and stop every answer with a key.
+    pub keys_only: bool,
     pub mute_headphones: bool,
     /// The TikTok name whose LIVE sends gifts and comments, as the owner typed it.
     pub tiktok: String,
@@ -51,6 +57,10 @@ pub struct HubApp {
     thumbs: Thumbs,
     transcriber: Option<Transcriber>,
     transcript_failures: usize,
+    /// Who the owner talks with while they record.
+    friend: Option<Friend>,
+    /// The number of the last thing it was asked. Older answers do not matter any more.
+    friend_ask: u64,
     checklist: checklist::ChecklistState,
     collect: collect::CollectState,
     data: data::DataState,
@@ -87,6 +97,8 @@ impl HubApp {
             transcriber: None,
             transcript_failures: 0,
             playing: String::new(),
+            friend: None,
+            friend_ask: 0,
             checklist: Default::default(),
             collect: Default::default(),
             data: Default::default(),
@@ -104,6 +116,7 @@ impl HubApp {
             .show(ui, |ui| self.tabs(ui));
         self.run_import(ui.ctx());
         self.run_transcripts(ui.ctx());
+        self.run_friend();
         self.run_voice(ui.ctx());
         self.run_brain(ui.ctx());
         self.run_stream(ui.ctx());
@@ -217,6 +230,54 @@ impl HubApp {
             }
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
+
+    /// Passes answers to the friend, and what it says to the session.
+    fn run_friend(&mut self) {
+        let Some(f) = &mut self.friend else { return };
+        let Some(s) = &mut self.session else {
+            self.friend = None;
+            return;
+        };
+        let mut sent = Ok(());
+        for ask in s.asks() {
+            self.friend_ask += 1;
+            let clip = if let Ask::Answer(id) = &ask { self.lib.item(id).map(|i| self.lib.path_of(i)) } else { None };
+            sent = sent.and(match (ask, clip) {
+                (Ask::Again, _) => f.again(self.friend_ask),
+                (_, Some(clip)) => std::path::absolute(clip).map_err(Into::into).and_then(|c| f.answer(self.friend_ask, &c)),
+                _ => f.open(self.friend_ask),
+            });
+        }
+        let mut gone = None;
+        for event in f.poll() {
+            match event {
+                friend::Event::Ready { thinks: true } => {}
+                friend::Event::Ready { .. } => self.notice = Some(Notice {
+                    text: "There is no room on the graphics card, so your friend only has set questions. Close the stream and games for a real talk.".into(),
+                    is_error: false,
+                }),
+                friend::Event::Heard { id, text } if id == self.friend_ask && !text.is_empty() => s.heard(text),
+                friend::Event::Says { id, user, text, mood } if id == self.friend_ask => s.says(user, text, &mood),
+                friend::Event::Sayings(found) => self.collect.learned(found),
+                friend::Event::Failed { id, why } if id == self.friend_ask => {
+                    self.notice = Some(Notice { text: format!("Your friend did not get that. {why}"), is_error: true });
+                    s.reopen();
+                }
+                friend::Event::Crashed(why) => gone = Some(why),
+                _ => {}
+            }
+        }
+        if self.check(sent).is_none() || gone.is_some() {
+            self.end_session();
+            let why = gone.unwrap_or_default();
+            self.check::<()>(Err(anyhow::anyhow!("The talk stopped, and your answers are saved. {why}")));
+        }
+    }
+
+    /// For tests: talks with this friend instead of the real one.
+    pub fn use_friend(&mut self, friend: Friend) {
+        self.friend = Some(friend);
     }
 
     fn save_settings(&mut self) {

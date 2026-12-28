@@ -30,7 +30,7 @@ fn file(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 fn starter_groups_appear_once_and_survive_reopening() {
     let dir = tempfile::tempdir().unwrap();
     let first = open(&dir).groups().len();
-    assert_eq!(first, 7 + 9);
+    assert_eq!(first, 7 + 10);
     let mut lib = open(&dir);
     assert_eq!(lib.groups().len(), first);
     let id = lib.add_group(GroupKind::Other, "Black hoodie", Targets { photos: 12, videos: 1, ..Default::default() }).unwrap();

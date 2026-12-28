@@ -14,7 +14,7 @@ from spoken import spoken
 # Never shown to Luro as an example, because on a stream they could be taken for real threats. The filter blocks them too.
 UNSAFE = re.compile(r"\b(?:where (?:he|she|they|you) lives?|find (?:his|her|their|your) (?:house|address)|take care of (?:him|her|them)|"
                     r"(?:kill|hurt) (?:him|her|them|you|your\s?sel(?:f|ves)|my\s?self)|kys)\b", re.I)
-KINDS = {"normal-chat": "chat", "game-suggestions": "chat", "trolls": "chat", "opinions": "chat", "dodging-politics": "chat",
+KINDS = {"just-talking": "chat", "normal-chat": "chat", "game-suggestions": "chat", "trolls": "chat", "opinions": "chat", "dodging-politics": "chat",
          "gifts-and-follows": "gift", "good-game-moments": "good moment", "bad-game-moments": "bad moment", "teasing-chat": "quiet"}
 
 
@@ -27,6 +27,9 @@ def situation(kind, user, message):
     if kind in ("good moment", "bad moment"):
         return f"{who}, and {user} did it: {message}" if user else f"{who}: {message}"
     return f"{who.format(user=user or 'Somebody')}: {message}" if kind == "chat" else f"{who.format(user=user or 'Somebody')} {message}"
+
+
+PRIVATE = "just-talking"  # what the owner tells a friend. It shows how they talk, but the stories are not for the stream
 
 
 def build(data):

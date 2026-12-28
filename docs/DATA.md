@@ -6,8 +6,13 @@ all from the same sessions.
 
 ## What to record
 
-Answer a pretend chat out loud, as if you were live. The **Collect** tab shows three messages at a time and you answer the one you would pick.
-One recording then teaches three things: how you sound, what you say, and which comments you choose.
+The **Collect** tab has two ways to record:
+
+- **Live chat:** answer a pretend chat out loud, as if you were live. It shows three messages at a time and you answer the one you would pick.
+  One recording then teaches three things: how you sound, what you say, and which comments you choose.
+- **Just talk:** a friend (the language model on your PC) asks something, listens and follows up on your answer. It hears when you start and stop, so there
+  is nothing to press. People use far more of their own words here. It teaches the voice, the pauses and the sayings, never the stories: no
+  sentence from a talk gets into the prompt for the stream. It needs about 6 GB of free graphics memory; without it there are only set questions.
 
 **55 minutes in total,** about 400 answers. Do it in parts:
 
@@ -29,6 +34,7 @@ One recording then teaches three things: how you sound, what you say, and which 
 
 | You answer | Answers |
 |---|---|
+| Just talking | 60 |
 | Normal messages | 120 |
 | Questions about your opinion | 80 |
 | Gifts and follows | 40 |

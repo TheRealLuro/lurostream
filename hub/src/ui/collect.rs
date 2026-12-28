@@ -5,7 +5,8 @@ use crate::checklist::{PARTS, voice_goals};
 use crate::chat::{BUNDLED, ChatBank, ChatEvent, Planner};
 use crate::model::*;
 use crate::quality::db;
-use crate::session::{Input, Session, TAKE_LIMIT_SECONDS};
+use crate::friend::Friend;
+use crate::session::{Input, PAUSE, Session, TAKE_LIMIT_SECONDS};
 use egui::{Align, Color32, Key, Layout, RichText, ScrollArea, Ui, vec2};
 use std::time::Duration;
 
@@ -16,6 +17,17 @@ pub struct CollectState {
     test: Option<Box<dyn Input>>,
     /// Slowly falling peak, so the meter is readable.
     held_level: f32,
+    /// The owner's own sayings that the twin knows, the most used first.
+    sayings: Vec<(String, u32)>,
+    /// How many of them were known when the talk began.
+    known: Option<Vec<String>>,
+}
+
+impl CollectState {
+    pub fn learned(&mut self, found: Vec<(String, u32)>) {
+        self.known.get_or_insert_with(|| found.iter().map(|(s, _)| s.clone()).collect());
+        self.sayings = found;
+    }
 }
 
 /// One for each message to choose from.
@@ -62,7 +74,7 @@ impl HubApp {
         if pressed(ui, Key::N) {
             s.skip(&self.lib);
         }
-        if pressed(ui, Key::S) {
+        if pressed(ui, Key::S) && s.talk.is_none() {
             s.new_scene(&self.lib);
         }
         for (i, (key, _)) in CHOICE_KEYS.into_iter().enumerate() {
@@ -72,7 +84,11 @@ impl HubApp {
         }
         for (key, mood) in DIGITS.into_iter().zip(MOODS) {
             if pressed(ui, key) {
-                s.set_mood(mood);
+                if s.talk.is_some() {
+                    result = std::mem::replace(&mut result, Ok(())).and(s.relabel(&mut self.lib, mood));
+                } else {
+                    s.set_mood(mood);
+                }
             }
         }
         self.check(result);
@@ -150,6 +166,7 @@ impl HubApp {
     fn progress_section(&mut self, ui: &mut Ui) {
         let current = self.session.as_ref().map(|s| s.mood().to_owned());
         let (part, goals) = voice_goals(&self.lib);
+        self.lingo(ui);
         ui.label(theme::bold(format!("Part {part} of {PARTS}")));
         let mut pick = None;
         for (n, goal) in goals.iter().enumerate() {
@@ -179,14 +196,59 @@ impl HubApp {
         }
     }
 
+    /// What the twin picked up of how the owner talks.
+    fn lingo(&mut self, ui: &mut Ui) {
+        if self.session.as_ref().is_none_or(|s| s.talk.is_none()) {
+            return;
+        }
+        ui.label(theme::bold("Your lingo"));
+        let known = self.collect.known.as_deref().unwrap_or_default();
+        if self.collect.sayings.is_empty() {
+            ui.add(egui::Label::new(theme::small("Sayings you use a lot show up here, and your twin starts using them.")).wrap());
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+                let new = self.collect.sayings.iter().filter(|s| !known.contains(&s.0));
+                for (saying, times) in new.chain(self.collect.sayings.iter().filter(|s| known.contains(&s.0))).take(16) {
+                    let color = if known.contains(saying) { theme::TEXT } else { theme::ACCENT };
+                    let text = RichText::new(format!("{saying}  {times}")).size(12.5).color(color);
+                    ui.add(egui::Button::new(text).fill(theme::LINE).corner_radius(8).min_size(vec2(0.0, 24.0)).sense(egui::Sense::hover()).wrap_mode(egui::TextWrapMode::Extend));
+                }
+            });
+        }
+        ui.add_space(12.0);
+    }
+
+    /// The two ways to record.
+    fn way_section(&mut self, ui: &mut Ui) {
+        let mut chat = self.settings.fake_chat;
+        ui.label(theme::bold("How you want to record"));
+        for (is_chat, name, how) in [
+            (false, "Just talk", "A friend asks you something, listens, and follows up on what you said. Best for your lingo and how you really talk."),
+            (true, "Live chat", "A pretend chat sends you messages, gifts and game moments. Best for your reactions."),
+        ] {
+            ui.radio_value(&mut chat, is_chat, theme::bold(name));
+            ui.horizontal(|ui| {
+                ui.add_space(24.0);
+                ui.add(egui::Label::new(theme::small(how)).wrap());
+            });
+        }
+        if chat != self.settings.fake_chat {
+            self.settings.fake_chat = chat;
+            self.save_settings();
+        }
+    }
+
     fn before_session(&mut self, ui: &mut Ui) {
         theme::page(ui, 640.0, |ui| {
             ui.add_space(24.0);
             ui.heading(format!("Record part {} of {PARTS}", voice_goals(&self.lib).0));
-            ui.add(egui::Label::new(theme::muted(
-                "A pretend live chat sends you messages, gifts and game moments. Answer them out loud the way you would on stream.",
-            )).wrap());
             ui.add_space(8.0);
+            theme::card(ui).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                self.way_section(ui);
+            });
+            ui.add_space(4.0);
             theme::card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 self.mic_section(ui);
@@ -195,10 +257,15 @@ impl HubApp {
             theme::card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(theme::bold("Before you start"));
+                let how = if self.settings.fake_chat {
+                    "React, don't read. 2 to 10 seconds is best, with a longer story now and then."
+                } else {
+                    "Talk like you do with a friend: tell the whole story, exaggerate, argue. Luro learns how you talk, never what you told."
+                };
                 for tip in [
                     "Headphones on, and the same distance from the mic every time.",
                     "No music, game sound, NVIDIA Broadcast or noise removal.",
-                    "React, don't read. 2 to 10 seconds is best, with a longer story now and then.",
+                    how,
                 ] {
                     ui.horizontal_top(|ui| {
                         ui.label(RichText::new("•").color(theme::ACCENT));
@@ -212,7 +279,7 @@ impl HubApp {
                 if ui.add_enabled(ready, theme::primary("Start session").min_size(vec2(150.0, 40.0))).clicked() {
                     self.start_session();
                 }
-                if ui.add(egui::Button::new("Edit chat messages").min_size(vec2(0.0, 40.0))).clicked() {
+                if self.settings.fake_chat && ui.add(egui::Button::new("Edit chat messages").min_size(vec2(0.0, 40.0))).clicked() {
                     let path = self.chat_file();
                     if let Some(path) = self.check(path) {
                         super::open_path(&path);
@@ -241,7 +308,14 @@ impl HubApp {
             let file = self.lib.dir().join("sessions").join(format!("{id}.wav"));
             let input = Recorder::start(&self.settings.mic_id, Some(&file))?;
             let planner = Planner::new(bank, &self.lib, now.timestamp_millis() as u64);
-            Ok(Session::new(id, Box::new(input), planner, &self.lib))
+            let session = if self.settings.fake_chat {
+                Session::new(id, Box::new(input), planner, &self.lib)
+            } else {
+                self.friend = Some(Friend::start(self.lib.dir())?);
+                self.collect.known = None;
+                Session::talk(id, Box::new(input), planner, &self.lib, !self.settings.keys_only)
+            };
+            Ok(session)
         })();
         self.session = self.check(started);
         if self.session.is_some() {
@@ -253,6 +327,10 @@ impl HubApp {
         let Some(s) = self.session.take() else { return };
         let count = s.saved_count;
         let result = s.stop();
+        // The friend only listened quickly. Luro learns from the careful text.
+        if self.friend.take().is_some() && count > 0 && self.transcriber.is_none() {
+            self.start_transcripts();
+        }
         if self.check(result).is_some() {
             self.say(match count {
                 0 => "Session ended. No answers were saved.".to_owned(),
@@ -262,7 +340,124 @@ impl HubApp {
         }
     }
 
+    /// A talk: what the friend said, and whether the microphone is listening.
+    fn talk_stage(&mut self, ui: &mut Ui) {
+        let Some(s) = &mut self.session else { return };
+        let Some(talk) = &mut s.talk else { return };
+        let (waiting, mut hands_free) = (talk.waiting, talk.hands_free);
+        let answering = s.input.take_seconds();
+        let friend = s.feed.iter().rev().find(|e| !e.user.is_empty()).map(|e| e.user.clone());
+        let heard = s.feed.back().is_some_and(|e| e.user.is_empty());
+        let mut result = Ok(());
+
+        let stroke = if answering.is_some() { theme::RED } else { theme::LINE };
+        theme::card(ui).stroke(egui::Stroke::new(1.5, stroke)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(190.0);
+            match s.turn.event().cloned() {
+                Some(e) => {
+                    ui.label(theme::bold(&e.user).size(15.0).color(name_color(&e.user)));
+                    ui.add(egui::Label::new(theme::bold(&e.text).size(25.0)).wrap());
+                }
+                None => {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Spinner::new());
+                        ui.label(theme::muted(match &friend {
+                            None => "Calling a friend. This takes about half a minute.".to_owned(),
+                            Some(name) if heard => format!("{name} is typing"),
+                            Some(name) => format!("{name} is listening to that"),
+                        }));
+                    });
+                }
+            }
+            ui.add_space(14.0);
+            if let Some(seconds) = answering {
+                ui.horizontal(|ui| {
+                    ui.label(theme::bold("Listening").size(18.0).color(theme::RED));
+                    ui.label(theme::small(format!("{seconds:.0} s")));
+                });
+                ui.label(theme::small(if hands_free { format!("Just talk. When you are quiet for {PAUSE:.0} seconds, your friend answers.") } else { "Press Space when you are done.".into() }));
+            } else if !waiting {
+                ui.label(theme::small(if hands_free { "Your turn" } else { "Press Space and talk." }));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if answering.is_some() {
+                    let done = egui::Button::new(theme::bold("Done (Space)").color(Color32::WHITE)).fill(Color32::from_rgb(176, 52, 58)).min_size(vec2(150.0, 42.0));
+                    if ui.add(done).clicked() {
+                        result = s.toggle(&mut self.lib);
+                    }
+                    if ui.add(egui::Button::new("Start over (R)").min_size(vec2(120.0, 42.0))).clicked() {
+                        result = s.redo(&mut self.lib);
+                    }
+                } else if ui.add_enabled(!waiting, theme::primary("Answer (Space)").min_size(vec2(150.0, 42.0))).clicked() {
+                    result = s.toggle(&mut self.lib);
+                }
+                if ui.add_enabled(!waiting, egui::Button::new("Something else (N)").min_size(vec2(140.0, 42.0))).clicked() {
+                    s.skip(&self.lib);
+                }
+            });
+            ui.add_space(6.0);
+            if ui.checkbox(&mut hands_free, "Listen by itself, without pressing anything").changed() {
+                if let Some(talk) = &mut s.talk {
+                    talk.hands_free = hands_free;
+                }
+                self.settings.keys_only = !hands_free;
+            }
+        });
+        if self.settings.keys_only == hands_free {
+            self.settings.keys_only = !hands_free;
+        }
+        ui.add_space(4.0);
+        self.check(result);
+        self.last_answer(ui, answering.is_some());
+    }
+
+    /// The answer that was just saved in a talk, and how it was said.
+    fn last_answer(&mut self, ui: &mut Ui, busy: bool) {
+        let Some(s) = &mut self.session else { return };
+        let Some(last) = s.last.clone() else { return };
+        let (mut result, mut play) = (Ok(()), false);
+        theme::card(ui).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(theme::bold("Your last answer"));
+                ui.label(theme::small(format!("{:.0} s", last.report.seconds)));
+                if last.report.warnings.is_empty() {
+                    ui.label(RichText::new("Sounds clean").color(theme::ACCENT));
+                }
+            });
+            for w in &last.report.warnings {
+                ui.add(egui::Label::new(RichText::new(w).color(theme::WARN)).wrap());
+            }
+            ui.label(theme::small("How did you say it? Click the right one, or press 1 to 7."));
+            ui.horizontal_wrapped(|ui| {
+                for (n, mood) in MOODS.into_iter().enumerate() {
+                    if ui.selectable_label(mood == last.mood, format!("{} {}", n + 1, theme::title_case(mood))).clicked() {
+                        result = s.relabel(&mut self.lib, mood);
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(!busy, |ui| {
+                    let playing = self.playing == last.item_id && self.player.is_playing();
+                    play = ui.button(if playing { "Stop" } else { "Play" }).clicked();
+                });
+                if ui.button("Take it back (R)").clicked() {
+                    result = s.redo(&mut self.lib);
+                }
+            });
+        });
+        self.check(result);
+        if play {
+            self.toggle_play(&last.item_id);
+        }
+    }
+
     fn stage(&mut self, ui: &mut Ui) {
+        if self.session.as_ref().is_some_and(|s| s.talk.is_some()) {
+            return self.talk_stage(ui);
+        }
         let Some(s) = &mut self.session else { return };
         let mut result = Ok(());
         let answering = s.input.take_seconds();
@@ -386,7 +581,7 @@ impl HubApp {
 
     fn chat_feed(&mut self, ui: &mut Ui) {
         let Some(s) = &self.session else { return };
-        ui.label(theme::bold("Live chat"));
+        ui.label(theme::bold(if s.talk.is_some() { "Your talk" } else { "Live chat" }));
         ui.separator();
         ScrollArea::vertical().stick_to_bottom(true).auto_shrink(false).show(ui, |ui| {
             for e in &s.feed {
@@ -396,6 +591,8 @@ impl HubApp {
                 if !e.user.is_empty() {
                     add(&e.user, name_color(&e.user));
                     add("  ", theme::TEXT);
+                } else if e.reaction == Reaction::Talk {
+                    add("You  ", theme::ACCENT);
                 }
                 add(&e.text, match e.reaction {
                     Reaction::GameBad => theme::RED,
