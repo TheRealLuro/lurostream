@@ -46,7 +46,6 @@ IN_HAND = 1.0  # seconds of a line that must be there before it starts
 TOGETHER = 2  # comments that wait together get one answer
 HEARD = 6.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
-ROOM = 0.0016  # the soft noise of a room, all the time, because pure silence between two lines sounds cut
 
 
 class Director:
@@ -121,13 +120,10 @@ class Director:
 
 
 class Mixer:
-    """All the sound there is: the room, and one line at a time."""
+    """All the voice there is: one line at a time, and silence between them. A made-up room noise ran here once, and it was heard as a drone under the whole stream."""
 
     def __init__(self):
         self.lock, self.line, self.at, self.done, self.gain = threading.Lock(), np.zeros(0, np.float32), 0, True, 1.0
-        dice = np.random.default_rng(1)
-        soft = np.convolve(dice.normal(size=RATE * 7 + 11), np.ones(12) / 12 ** 0.5, "valid").astype(np.float32)
-        self.room, self.turn = soft * ROOM, 0
         self.played = 0  # samples of the current line that were heard
 
     def start(self, sound, done):
@@ -174,8 +170,7 @@ class Mixer:
 
     def pull(self, n):
         with self.lock:
-            out = np.take(self.room, np.arange(self.turn, self.turn + n), mode="wrap").copy()
-            self.turn = (self.turn + n) % len(self.room)
+            out = np.zeros(n, np.float32)
             piece = self.line[self.at:self.at + n]
             out[:len(piece)] += piece
             self.at += len(piece)

@@ -7,7 +7,7 @@ import numpy as np
 
 SHORT = 0.2  # seconds: the longest silence without a "...". The owner's pauses from 0.35 s are the ones that get a "..."
 PAUSE = 0.4  # seconds, plus the soft end and start around it. The owner's usual pause is 0.5 s
-ROOM = 0.01  # the owner's room between words is about 37 dB softer than their voice. Pure silence sounds cut
+ROOM = 0.001  # hardly more than silence. At 0.01 the pauses inside a line were heard as hiss
 FRAME = 0.01
 
 

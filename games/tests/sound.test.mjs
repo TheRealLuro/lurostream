@@ -12,3 +12,15 @@ test("the games are heard on the stream page, and your own setting stays", async
     assert.equal(heard, "1"); assert.equal(stored, false); assert.notEqual(mine, "1");
   }
 });
+
+test("OBS can take the game and the voice as two inputs", async () => {
+  const { spawn } = await import("node:child_process");
+  const port = 7431, page = spawn(process.execPath, ["games/watch.mjs", "strimmer", "--stream", "tall", "--crowd", "none", "--port", String(port), "--noopen"], { stdio: "ignore" });
+  try {
+    const get = async (path) => { for (let i = 0; i < 40; i++) { try { return await fetch(`http://127.0.0.1:${port}${path}`); } catch { await new Promise((ok) => setTimeout(ok, 250)); } } };
+    const game = await get("/stream?sound=game"), voice = await get("/voice"), text = await voice.text();
+    assert.match(game.url + (await game.text()), /sound=game/);
+    assert.equal(voice.status, 200);
+    assert.match(text, /voice\(\)/); assert.doesNotMatch(text, /strimmer/i); // it plays the voice, and no second game
+  } finally { page.kill(); }
+});

@@ -55,7 +55,9 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
       if (name === "" || name === "index.html") return give(held.get("index.html").toString("utf8").replace(/<script type="module"/, `<script>window.__game="${game}"</script><script src="/_watch/first.js"></script><script type="module"`).replace("</body>", `<script type="module" src="/_watch/play.mjs"></script></body>`), "html");
       if (name === GAMES[game].script) return give(tapped(game, false), "js");
       // The same link for every game, so a stream program has to be set up only once.
-      if (name === "stream") { a.writeHead(302, { location: `/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}`, "cache-control": "no-store" }); return a.end(); }
+      if (name === "stream") { a.writeHead(302, { location: `/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}${url.searchParams.get("sound") === "game" ? "&sound=game" : ""}`, "cache-control": "no-store" }); return a.end(); }
+      // Only the voice, so that a stream program has a fader for it. It belongs to /stream?sound=game.
+      if (name === "voice") return give(`<!doctype html><meta charset="utf-8"><title>voice</title><script type="module">import { voice } from "/_watch/sound.mjs"; voice();</script>`, "html");
       if (name === "_player.json") return give(fs.readFileSync(player), "json");
       const own = /^_(watch|play)\/([\w-]+\.m?js)$/.exec(name);
       if (own) return give(fs.readFileSync(path.join(HERE, own[1], own[2])), "js");

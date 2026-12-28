@@ -55,7 +55,7 @@ export function stream(page, game, me, levels, tall = false) {
   box.append(make("style", "", STYLE));
   const card = (name, ...inside) => { const c = make("div", `card ${name}`); c.append(...inside); box.append(c); return c; };
   // The goal.
-  const top = make("div", "top"), streakIs = make("b"), title = make("span"), bar = make("div", "bar"), fill = make("i"), under = make("small"), clockIs = make("span", "clock"), hear = sound(page, game, me);
+  const top = make("div", "top"), streakIs = make("b"), title = make("span"), bar = make("div", "bar"), fill = make("i"), under = make("small"), clockIs = make("span", "clock"), hear = sound(page, game, new URLSearchParams(location.search).get("sound"));
   top.append(title, streakIs); bar.append(fill); const goal = tall ? card("goal", title, streakIs, bar, clockIs) : card("goal", top, bar, under);
   // The hands.
   const keys = make("div", "keys"), at = { W: "1/2", A: "2/1", S: "2/2", D: "2/3", F: "1/4", SHIFT: "3/1/4/3", SPACE: "3/3/4/5" }, shown = garden ? ["W", "A", "S", "D", ...(game === "leaf-blower" ? ["F"] : []), "SHIFT", "SPACE"] : ["SHIFT"];
@@ -115,14 +115,11 @@ export function stream(page, game, me, levels, tall = false) {
   return {
     /** Something a viewer sent has just happened. Names come from viewers, so they are only ever put in as text. */
     happened(m) {
-      hear.gift(m);
       by.set(m.event, m.user); sent.replaceChildren(make("span", "", tall ? m.user : `${m.user} sent ${m.gift}${m.count > 1 ? ` x${m.count}` : ""}`), make("br"), make("b", "", m.event));
       sent.className = `card sent on ${m.kind === "help" ? "helps" : "hurts"}`; sentUntil = clock + 2.8; box.classList.add("fresh");
     },
-    /** Something in the game: a level done, a crash, a streak that ended. */
-    moment(m) { hear.moment(m); },
     frame(dt) {
-      clock += dt; hear.frame(dt);
+      clock += dt; hear.frame();
       for (const [k, c] of caps) c.classList.toggle("on", garden ? !!me.keys[CODES[k]]?.down : me.shift.down);
       const [x, y] = garden ? [me.mouse.at[0], 0] : me.hand.at;
       body.style.transform = `translate(calc(${(x * (tall ? 0.6 : 2.2)).toFixed(3)}*var(--u)),calc(${(y * (tall ? 0.5 : 1.9)).toFixed(3)}*var(--u)))`;

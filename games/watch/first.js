@@ -21,14 +21,16 @@
   // The games start silent until somebody moves the slider in their menu. On the stream page they always play, and the page does the mixing.
   // Nothing is stored, so the setting for your own play stays.
   if (ask.has("stream")) { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return /^hms-.+-volume$/.test(k) ? "1" : get.call(this, k); }; }
-  // All sound of the game goes through one knob, so that a voice can be heard over it. For a stream it is evened out first: a roaring engine and a rustle are then about equally loud.
+  // All sound of the game goes through one knob, so that a voice can be heard over it. 
   if (window.AudioNode) {
     const knobs = new Map(), into = new Map(), ends = [], connect = AudioNode.prototype.connect; let level = 1;
     AudioNode.prototype.connect = function (to, ...rest) {
       if (!(to instanceof AudioDestinationNode)) return connect.call(this, to, ...rest);
       let k = knobs.get(this.context);
       if (!k) { k = new GainNode(this.context, { gain: level }); connect.call(k, to); knobs.set(this.context, k); ends.push([k, this.context, "game"]);
-        const even = ask.has("stream") ? new DynamicsCompressorNode(this.context, { threshold: -30, ratio: 4, knee: 12, attack: 0.02, release: 0.4 }) : k; if (even !== k) connect.call(even, k); into.set(this.context, even); }
+        // The low hum of the engines is taken down, because it covers a voice and never stops. Everything else stays as the game makes it.
+        const low = new BiquadFilterNode(this.context, { type: "highpass", frequency: ask.has("stream") ? 90 : 10 }), soft = new BiquadFilterNode(this.context, { type: "lowshelf", frequency: 350, gain: ask.has("stream") ? -9 : 0 });
+        connect.call(low, soft); connect.call(soft, k); into.set(this.context, low); ends.push([low, this.context, "raw"]); }
       return connect.call(this, into.get(this.context), ...rest);
     };
     page.sound = { knobs, ends, straight: (from, ctx) => { ends.push([from, ctx, "voice"]); return connect.call(from, ctx.destination); }, // ends: what is heard, for a recorder
@@ -43,7 +45,7 @@
     if (g.type === "talk" && !page.arrive) return void (page.early = g); // the talker was there before the game was loaded
     if (g.type !== "hello") return (page.arrive ?? page.live)(g);
     // Another game was started at the same address. A stream program keeps its page open, so the page changes by itself.
-    if (page.boot && page.boot !== g.boot && ask.has("stream")) location.replace("/stream");
+    if (page.boot && page.boot !== g.boot && ask.has("stream")) location.replace("/stream" + (ask.has("sound") ? "?sound=game" : ""));
     page.boot = g.boot;
   };
   // While the player is on, your own mouse and keys must not push its hand.

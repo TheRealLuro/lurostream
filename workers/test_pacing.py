@@ -34,11 +34,11 @@ def test_the_pause_between_parts_is_exact():
     assert 2.5 < len(x) / RATE < 2.75
 
 
-def test_a_pause_is_soft_room_sound_and_not_nothing():
+def test_a_pause_is_nearly_silent():
     x = run([talk(1), talk(1)])
     middle = x[int(RATE * 1.1):int(RATE * 1.4)]
     level = 20 * np.log10(np.sqrt((middle ** 2).mean()) / np.sqrt((talk(1) ** 2).mean()))
-    assert -42 < level < -36
+    assert -65 < level < -52  # louder than this was heard as hiss
 
 
 def test_the_size_of_the_pieces_does_not_matter():
