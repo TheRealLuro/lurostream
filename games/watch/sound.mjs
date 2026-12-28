@@ -2,7 +2,7 @@
 // program with a fader for each, /stream?sound=game plays only the game and /voice only the voice.
 // Dropper comes without any sound, so it gets some here. It counts as the game's own.
 // Nothing here evens out or fills up a quiet layer: a compressor turns everything soft up by itself, and that was heard as a drone under the whole stream.
-const GAME = { dropper: 0.8, strimmer: 0.3, "leaf-blower": 0.5 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
+const GAME = { dropper: 1.2, strimmer: 0.45, "leaf-blower": 0.75 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
 
 /** The last thing before the speakers. It catches the peaks, so a scream is loud but never crackles. */
 function limiter(ctx) {

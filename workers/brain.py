@@ -485,7 +485,7 @@ class Brain:
             if not text or out["cut"] or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
                 continue
             n = len(text.split())
-            wrong = 2 * max(0, n - BURST) + 3 * sum(w in text for w in who) + (3 if CLEVER.search(text) else 0) + 1.5 * max([0, *(copied(once(text), [once(b)]) - 2 for b in self.bursts[-6:])]) + 0.5 * max([0, *(copied(once(text), [once(b)]) - 3 for b in before)])
+            wrong = 2 * max(0, n - BURST) + 3 * sum(w in text for w in who) + (3 if CLEVER.search(text) else 0) + (1.5 if once(text) in [once(a["said"]) for a in mine] else 0) + 1.5 * max([0, *(copied(once(text), [once(b)]) - 2 for b in self.bursts[-6:])]) + 0.5 * max([0, *(copied(once(text), [once(b)]) - 3 for b in before)])
             if best is None or wrong < best[0]:
                 best = wrong, {**out, "text": text, "copied": 0, "again": 0, "now": scene, "sense": 5.0}
         if not best or best[0] > 6:
