@@ -88,10 +88,13 @@ def test_a_line_that_babbles_or_stops_or_loses_words_is_noticed():
     assert len(shortened(babble, rate, 7)) / rate < 3.7 and sounding(shortened(babble, rate, 7), rate).sum() * 0.02 > 2.9
 
 
-def test_a_slow_line_is_sped_up_to_the_owners_pace_and_no_further():
+def test_only_a_line_that_drags_or_rushes_is_changed():
     from pacing import haste
     rate = 24000
     talk = lambda seconds: (0.2 * np.sin(2 * np.pi * 180 * np.arange(int(seconds * rate)) / rate)).astype(np.float32)
-    assert haste(talk(3.5), rate, 10) == 1 and 1.05 < haste(talk(4.3), rate, 10) < 1.15 and haste(talk(9), rate, 10) == 1.1 and haste(talk(3), rate, 1) == 1
-    fast = Tempo(rate, haste(talk(4.3), rate, 10)).feed(talk(4.3), last=True)
-    assert 3.75 < len(fast) / rate < 4.05
+    assert haste(talk(4.0), rate, 10) == 1 and haste(talk(5.0), rate, 10, breaths=1.0) == 1 and 1.05 < haste(talk(4.55), rate, 10) < 1.1 and haste(talk(9), rate, 10) == 1.1 and haste(talk(3), rate, 1) == 1
+    fast = Tempo(rate, haste(talk(4.55), rate, 10)).feed(talk(4.55), last=True)
+    assert 4.05 < len(fast) / rate < 4.35
+    assert 0.92 < haste(talk(3.4), rate, 10) < 0.97 and haste(talk(2.0), rate, 10) == 0.87
+    calm = Tempo(rate, haste(talk(3.3), rate, 10)).feed(talk(3.3), last=True)
+    assert 3.45 < len(calm) / rate < 3.7

@@ -375,7 +375,7 @@ class Brain:
                 demo = copied(once(text), self.shown)
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
-                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud else 0) + 0.3 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
+                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud else 0) + 0.7 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
                          + (5 if hollow(text) else 0) + self.beside(s, text))
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}

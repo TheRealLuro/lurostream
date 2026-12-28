@@ -13,7 +13,8 @@ function limiter(ctx) {
 async function speech(ctx, to) {
   const RATE = 24000, up = new GainNode(ctx, { gain: 2.1 }), even = new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 2, attack: 0.004, release: 0.2, knee: 8 });
   let hand = 0.25; // seconds in hand. Every hiccup makes it longer, because a gap inside a word sounds like mumbling
-  up.connect(even); even.connect(to);
+  const soft = new GainNode(ctx, { gain: 0.68 }); // the owner wanted the voice a bit softer. It is turned down here, after the compressor, so that only the volume changes
+  up.connect(even); even.connect(soft); soft.connect(to);
   for (;; await new Promise((r) => setTimeout(r, 700))) try {
     const from = (await fetch("/_voice")).body.getReader(); let odd = new Uint8Array(0), next = 0;
     for (;;) {

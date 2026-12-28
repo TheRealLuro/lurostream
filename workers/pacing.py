@@ -157,9 +157,12 @@ def shortened(sound, rate, words):
     return out
 
 
-def haste(sound, rate, words, goal=0.39, most=1.1):
-    """How much faster a line has to be to sound like the owner, who needs 0.36 to 0.42 seconds a word. The voice is about 15 % slower. More than 10 % makes it sound squeezed."""
+def haste(sound, rate, words, breaths=0.0, calm=0.36, goal=0.42, most=1.1, least=0.87):
+    """How much faster a line that drags has to be, or slower (under 1) if it rushes. The voice takes 0.34 to 0.51 seconds a word, and lines that differ that much
+    after each other were heard as jumpy. Between `calm` and `goal` nothing is touched, and much more than 10 % either way would be heard. The
+    owner needs 0.36 to 0.42. `breaths` are the seconds of pause between its sentences, which do not count."""
     on = np.flatnonzero(sounding(sound, rate))
     if len(on) < 2 or words < 3:  # one long shout is not slow
         return 1.0
-    return float(np.clip((on[-1] - on[0]) * STEP / words / goal, 1.0, most))
+    pace = max(0.0, (on[-1] - on[0]) * STEP - breaths) / words
+    return float(np.clip(pace / goal, 1.0, most) if pace > calm else max(pace / calm, least))

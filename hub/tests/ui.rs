@@ -461,12 +461,23 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     h.get_by_label("Upright, for TikTok");
     // A stream program opens the picture itself, so it needs the link and the size.
     click(&mut h, "OBS or TikTok LIVE Studio");
+    h.get_by_label(hub::games::STREAM_LINK);
+    h.get_by_label("3. Turn on Custom resolution: 1080 wide, 1920 high. Then drag it over the whole picture.");
+    // Made-up viewers have no place on a real live, so it says so.
+    assert!(h.query_by_label_contains("The gifts and comments are made up for now").is_some());
+    shot(&mut h, "stream-link");
+    click(&mut h, "Use OBS instead");
+    h.run_steps(20);
     h.get_by_label(&format!("{}?sound=game", hub::games::STREAM_LINK));
     h.get_by_label("http://127.0.0.1:7410/voice");
-    h.get_by_label("Size: 1080 wide, 1920 high");
-    shot(&mut h, "stream-link");
     click(&mut h, "A window");
     assert!(h.query_by_label("http://127.0.0.1:7410/voice").is_none());
+    // One click sets everything for TikTok.
+    click(&mut h, "Quick start for TikTok");
+    h.get_by_label("Train your voice first. The stream talks with your own voice.");
+    click(&mut h, "Dismiss");
+    h.get_by_label("1. Click Add source, then Link.");
+    click(&mut h, "A window");
     // Without a trained voice it says so, and opens nothing.
     click(&mut h, "Start the stream");
     h.get_by_label("Train your voice first. The stream talks with your own voice.");

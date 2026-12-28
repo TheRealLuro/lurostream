@@ -23,6 +23,7 @@ LLAMA = "https://github.com/ggml-org/llama.cpp/releases/download/b13725/"
 MODELS = [
     ("speak", "Serveurperso/Qwen3-TTS-GGUF", ["qwen-talker-1.7b-customvoice-Q8_0.gguf", "qwen-tokenizer-12hz-Q8_0.gguf"], "qwen3-tts-gguf",
      "qwen-talker-1.7b-customvoice-Q8_0.gguf", 2.3, "Apache-2.0"),
+    ("speak", "Xenova/wav2vec2-base-960h", ["onnx/model.onnx", "vocab.json"], "wav2vec2", "model.onnx", 0.4, "Apache-2.0"),
     ("train", "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", None, "Qwen3-TTS-12Hz-1.7B-CustomVoice", "model.safetensors", 4.5, "Apache-2.0"),
     ("train", "Qwen/Qwen3-TTS-12Hz-1.7B-Base", None, "Qwen3-TTS-12Hz-1.7B-Base", "model.safetensors", 4.5, "Apache-2.0"),
     ("brain", "therealluro/Luro-Nemotron-3.5-Bolt-E4B-Heretic-GGUF", ["luro-nemotron-bolt-e4b-Q4_K_M.gguf"], "luro",

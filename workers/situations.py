@@ -13,48 +13,48 @@ GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "s
 HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "laughing", "shocked"], ["shocked", "annoyed"]
 WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["chill", "laughing", "sarcastic", "hype"]
 # How much each moment matters, and for how many seconds it is still worth a word.
-WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash": (55, 6), "close": (45, 5), "gift": (40, 20), "survived": (30, 6),
-          "chat": (25, 100), "level": (20, 5), "quiet": (0, 8)}
+WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
+          "chat": (25, 15), "level": (20, 5), "quiet": (0, 8)}
 
 # How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
 # answers that are all built alike are what gives a robot away.
 # A reaction takes three to five seconds. Whatever comes in meanwhile has to wait for its end, so long ones made gifts wait for 20 seconds.
 FORMS = {
-    "hurt": [("You cannot believe that they really did this to you, right now.", 9, 24),
-             ("You ask the mods to ban them for it, as a joke.", 9, 24),
-             ("You were doing so well, and then they had to do this.", 9, 24),
-             ("You want them to take it back, and you beg a little.", 9, 24),
-             ("It will not stop you, because nobody is better at this game than you.", 9, 24),
-             ("You show chat what they just did to you.", 9, 24),
-             ("You act like you give up, and then you go on anyway.", 9, 24),
-             ("You promise that you remember this, and that you get them back in the game.", 9, 24)],
-    "help": [("You thank them, and tell them what it changes for you.", 8, 22),
-             ("You get the whole chat to celebrate them for it.", 8, 22),
-             ("You scream for joy, and then you thank them.", 8, 22),
-             ("Now nobody can stop you, and that is thanks to them.", 8, 22),
-             ("You tell the haters in chat to look at what this person did.", 8, 22)],
-    "lost": [("You cannot accept that it is over because of this.", 9, 24),
-             ("You blame all of chat for it, and never yourself.", 9, 24),
-             ("You want them banned for it, as a joke.", 9, 24),
-             ("You were so close, and you tell them how close.", 9, 24),
-             ("You swear that the next run goes further.", 9, 24)],
-    "crowd": [("You panic about everything that goes wrong.", 10, 26),
-             ("You ask chat what you ever did to them.", 10, 26),
-             ("You cannot believe that they all did it at the same time.", 10, 26),
-             ("You declare war on the whole chat, as a joke.", 10, 26)],
-    "won": [("This is why nobody is better than you.", 7, 20),
-             ("You want somebody to clip that.", 7, 20),
-             ("You act like it was easy.", 7, 20),
-             ("You dare chat to try harder next time.", 7, 20),
-             ("You laugh at everybody who thought this would stop you.", 7, 20)],
+    "hurt": [("You cannot believe that they really did this to you, right now.", 9, 16),
+             ("You ask the mods to ban them for it, as a joke.", 9, 16),
+             ("You were doing so well, and then they had to do this.", 9, 16),
+             ("You want them to take it back, and you beg a little.", 9, 16),
+             ("It will not stop you, because nobody is better at this game than you.", 9, 16),
+             ("You show chat what they just did to you.", 9, 16),
+             ("You act like you give up, and then you go on anyway.", 9, 16),
+             ("You promise that you remember this, and that you get them back in the game.", 9, 16)],
+    "help": [("You thank them, and tell them what it changes for you.", 8, 15),
+             ("You get the whole chat to celebrate them for it.", 8, 15),
+             ("You scream for joy, and then you thank them.", 8, 15),
+             ("Now nobody can stop you, and that is thanks to them.", 8, 15),
+             ("You tell the haters in chat to look at what this person did.", 8, 15)],
+    "lost": [("You cannot accept that it is over because of this.", 9, 16),
+             ("You blame all of chat for it, and never yourself.", 9, 16),
+             ("You want them banned for it, as a joke.", 9, 16),
+             ("You were so close, and you tell them how close.", 9, 16),
+             ("You swear that the next run goes further.", 9, 16)],
+    "crowd": [("You panic about everything that goes wrong.", 10, 18),
+             ("You ask chat what you ever did to them.", 10, 18),
+             ("You cannot believe that they all did it at the same time.", 10, 18),
+             ("You declare war on the whole chat, as a joke.", 10, 18)],
+    "won": [("This is why nobody is better than you.", 7, 14),
+             ("You want somebody to clip that.", 7, 14),
+             ("You act like it was easy.", 7, 14),
+             ("You dare chat to try harder next time.", 7, 14),
+             ("You laugh at everybody who thought this would stop you.", 7, 14)],
     "close": [("Shout at yourself to hurry.", 3, 10), ("Swear that you will still make it.", 3, 11), ("Beg the clock to slow down.", 3, 11)],
-    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 28), ("Think out loud and change your mind halfway.", 7, 20),
+    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 20), ("Think out loud and change your mind halfway.", 7, 14),
              ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then find something in the game that is just like it you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
-    "chats": [("Quick fire. A few words for each of them, with their names.", 6, 20), ("Answer each of them, and play them off against each other.", 8, 24)],
-    "quiet": [("Two or three sentences, easy and relaxed.", 9, 28), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 20)],
+    "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
+    "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
 }
 EVENTS = {"hurt", "help", "lost", "crowd", "won", "close"}  # shouted as a reflex. Everything else is talking
-RUSH = 14  # the most words while more is waiting to be said
+RUSH = 11  # the most words while more is waiting to be said
 LOUD = {"lost": 1.35, "close": 1.2, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 

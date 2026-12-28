@@ -191,6 +191,26 @@ def test_a_line_ends_at_its_next_pause_and_never_inside_a_word():
     assert np.abs(heard[-2400:]).max() == 0  # between two lines there is nothing at all, no made-up room noise
 
 
+def test_a_comment_is_only_left_after_a_whole_sentence():
+    mix = Mixer()
+    word, comma = np.full(RATE, 0.3, np.float32), np.zeros(int(0.4 * RATE), np.float32)
+    mix.start(np.concatenate([word, comma, word, comma, word]), True, [2.46])  # a long pause after "well," and a sentence that is over at 2.4 s
+    mix.pull(RATE // 2)
+    assert mix.wrap_up(most=1.1, polite=True) is None and mix.left() > 3  # there is a pause, but the sentence goes on
+    mix.pull(RATE)
+    assert mix.wrap_up(most=1.1, polite=True) == pytest.approx(0.96, abs=0.02)
+
+
+def test_a_late_gift_goes_before_a_comment_and_old_comments_are_let_go():
+    d = director()
+    say = {"what": "chat", "user": "lena", "text": "hi", "weight": WEIGHT["chat"][0], "id": None}
+    d.gifts, d.waiting = 2, [{**say, "at": 0}]
+    d.hear(gift(1), 1)
+    assert d.choose(5, calm=False)["moments"][0]["what"] == "gift"  # the gift has waited four seconds
+    d.waiting = [{**say, "at": 0}]
+    assert not d.choose(20, calm=False)  # nobody answers something from twenty seconds ago
+
+
 class World:
     """Luro takes a second, the voice is seven times faster than talking, and the clock only moves when told."""
 
@@ -255,7 +275,7 @@ def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
     w = World(monkeypatch)
     w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(20)])
     gaps = w.gaps()
-    assert len(gaps) >= 8 and max(gaps) < 0.65 and min(gaps) > 0.1, gaps
+    assert len(gaps) >= 8 and max(gaps) < 0.95 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
 
 
 def test_an_event_is_louder_than_a_comment_however_softly_the_voice_said_it():

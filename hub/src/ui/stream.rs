@@ -38,10 +38,16 @@ impl HubApp {
         ui.heading("Stream");
         ui.label(theme::muted("The game with your keyboard, mouse and goals on screen, and your voice talking over it. No camera needed."));
         ui.add_space(8.0);
-        let (mut start, mut stop) = (false, false);
+        let (mut start, mut stop, mut quick) = (false, false, false);
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let on = self.stream.talk.is_some();
+            if !on {
+                let free = self.train.running.is_none();
+                quick = ui.add_enabled(free, theme::primary("Quick start for TikTok").min_size(vec2(220.0, 40.0))).on_disabled_hover_text("Wait until the voice training is done.").clicked();
+                ui.label(theme::small("Starts the game you pick below with your voice, and copies the link for TikTok LIVE Studio. Nothing goes online until you press Go LIVE there."));
+                ui.add_space(6.0);
+            }
             ui.add_enabled_ui(!on, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Game:");
@@ -78,8 +84,8 @@ impl HubApp {
             ui.horizontal(|ui| match &self.stream.talk {
                 None => {
                     let busy = self.train.running.is_some();
-                    start = ui.add_enabled(!busy, theme::primary("Start the stream").min_size(vec2(150.0, 34.0))).on_disabled_hover_text("Wait until the voice training is done.").clicked();
-                    ui.label(theme::small("Uses about 7 GB of graphics memory. Nothing goes online: OBS decides that."));
+                    start = ui.add_enabled(!busy, egui::Button::new("Start the stream").min_size(vec2(150.0, 34.0))).on_disabled_hover_text("Wait until the voice training is done.").clicked();
+                    ui.label(theme::small("Uses about 7 GB of graphics memory. Nothing goes online by itself."));
                 }
                 Some(t) => {
                     if t.ready {
@@ -92,19 +98,7 @@ impl HubApp {
                 }
             });
             if self.stream.picture.elsewhere {
-                ui.add_space(4.0);
-                ui.label("In OBS, add these two links as two browser sources, and tick \"Control audio via OBS\" for both. Then the game and your voice each have their own volume, and you can add music next to them.");
-                for (name, link) in [("Game", format!("{STREAM_LINK}?sound=game")), ("Voice", STREAM_LINK.replace("/stream", "/voice"))] {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(name);
-                        ui.monospace(&link);
-                        if ui.button("Copy").on_hover_text(format!("Copy the link for: {name}")).clicked() {
-                            ui.ctx().copy_text(link.clone());
-                        }
-                    });
-                }
-                ui.label(theme::small(format!("Only one input possible? {STREAM_LINK} carries everything together.")));
-                ui.label(theme::small(if self.stream.picture.tall { "Size: 1080 wide, 1920 high" } else { "Size: 1920 wide, 1080 high" }));
+                self.stream_steps(ui);
             }
             if self.stream.talk.as_ref().is_some_and(|t| t.ready) {
                 let label = ui.label(theme::small("Write a comment as a viewer"));
@@ -120,7 +114,12 @@ impl HubApp {
                 ui.label(RichText::new(&self.stream.trouble).color(theme::WARN));
             }
         });
-        if start {
+        if quick {
+            self.stream.picture = Picture { tall: true, buttons: false, elsewhere: true };
+            self.stream.mic = false; // one link carries everything
+            ui.ctx().copy_text(STREAM_LINK.into());
+        }
+        if start || quick {
             self.start_stream();
         }
         if stop {
@@ -133,6 +132,42 @@ impl HubApp {
                 ui.label(&s.text);
             });
         }
+    }
+
+    /// How to get the running stream into TikTok LIVE Studio or OBS.
+    fn stream_steps(&self, ui: &mut Ui) {
+        let copy = |ui: &mut Ui, name: &str, link: &str| {
+            ui.monospace(link);
+            if ui.button("Copy").on_hover_text(format!("Copy the link for: {name}")).clicked() {
+                ui.ctx().copy_text(link.into());
+            }
+        };
+        let size = if self.stream.picture.tall { "1080 wide, 1920 high" } else { "1920 wide, 1080 high" };
+        ui.add_space(6.0);
+        ui.label(theme::bold("In TikTok LIVE Studio"));
+        ui.label(theme::small("Start the stream here first, then open LIVE Studio. Steps 1 to 4 are only needed once: the link stays the same, also for another game."));
+        ui.label("1. Click Add source, then Link.");
+        ui.horizontal_wrapped(|ui| {
+            ui.label("2. Paste this link:");
+            copy(ui, "TikTok LIVE Studio", STREAM_LINK);
+        });
+        ui.label(format!("3. Turn on Custom resolution: {size}. Then drag it over the whole picture."));
+        ui.label("4. Mute the microphone there, or viewers hear your room too.");
+        ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
+        ui.label(theme::small("Picture empty? LIVE Studio was open before the stream. Remove the link there and add it again."));
+        if self.stream.crowd > 0 || !self.stream.no_comments {
+            ui.label(RichText::new("The gifts and comments are made up for now. Before you go live, set Viewers to No events and turn off Fake chat comments.").color(theme::WARN));
+        }
+        egui::CollapsingHeader::new("Use OBS instead").show(ui, |ui| {
+            ui.label("Add these two links as two browser sources, and tick \"Control audio via OBS\" for both. Then the game and your voice each have their own volume, and you can add music next to them.");
+            for (name, link) in [("Game", format!("{STREAM_LINK}?sound=game")), ("Voice", STREAM_LINK.replace("/stream", "/voice"))] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(name);
+                    copy(ui, name, &link);
+                });
+            }
+            ui.label(theme::small(format!("Size: {size}")));
+        });
     }
 
     pub(super) fn start_stream(&mut self) {
