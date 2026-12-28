@@ -423,11 +423,23 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     h.get_by_label("Upright, for TikTok");
     // A stream program opens the picture itself, so it needs the link and the size.
     click(&mut h, "OBS or TikTok LIVE Studio");
-    h.get_by_label(hub::games::STREAM_LINK);
-    h.get_by_label("3. Turn on Custom resolution: 1080 wide, 1920 high. Then drag it over the whole picture.");
+    h.get_by_label(hub::games::TIKTOK_LINK);
+    h.get_by_label("What each gift does");
+    h.get_by_label("3. Turn on Custom resolution: 720 wide, 1280 high. Then pull its edges until it covers the whole picture.");
     // Made-up viewers have no place on a real live, so it says so.
     assert!(h.query_by_label_contains("These gifts and comments are made up").is_some());
     shot(&mut h, "stream-link");
+    // Music has its own box. Without the cable it says what is missing, and without a program there is nothing to send.
+    h.get_by_label_contains("Music needs the free VB-CABLE");
+    h.state_mut().use_for_live(None, vec![speaker("CABLE Input (VB-Audio Virtual Cable)", false)]);
+    h.run_steps(5);
+    h.get_by_role_and_label(egui::accesskit::Role::Slider, "Volume");
+    h.get_by_value("Pick a program");
+    h.get_by_label("Send music to the stream").scroll_to_me();
+    h.run_steps(20);
+    shot(&mut h, "stream-music");
+    click(&mut h, "Send music to the stream");
+    assert!(h.query_by_label("Stop the music").is_none());
     click(&mut h, "Use OBS instead");
     h.run_steps(20);
     h.get_by_label(&format!("{}?sound=game", hub::games::STREAM_LINK));

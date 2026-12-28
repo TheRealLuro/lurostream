@@ -7,6 +7,7 @@ pub mod audio;
 pub mod brain;
 pub mod chat;
 pub mod checklist;
+pub mod music;
 pub mod quality;
 pub mod session;
 pub mod talk;

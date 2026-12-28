@@ -17,8 +17,9 @@ test("strimmer: cutting the same spot over and over earns next to nothing, walki
 });
 
 test("leaf-blower: what viewers dump does not count, blowing leaves toward a shredder does", async () => {
-  const { p, tap, still } = await make("leaf-blower"), off = still.slice(); off[4] = -1;
+  const { p, tap, still } = await make("leaf-blower"), off = still.slice();
   p.begin({ crowd: "none", fresh: true });
+  tap.events.left.stall = 99; // the blower is always on, so only a viewer can switch it off
   for (let i = 0; i < 20; i++) p.step(off);
   const was = p.moved, left = tap.field.left;
   for (const giftName of ["Add Leaves", "Balloon Drop", "Giant Leaf"]) tap.gift({ type: "gift", giftName, amount: 20, count: 1, username: "a" });

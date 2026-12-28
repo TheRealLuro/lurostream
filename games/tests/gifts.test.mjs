@@ -5,7 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { coinsOf, eventFor } from "../gifts.mjs";
+import { coinsOf, eventFor, giftList } from "../gifts.mjs";
 import PRICES from "../play/prices.mjs";
 import { serve } from "../watch.mjs";
 
@@ -44,4 +44,30 @@ test("a webhook for any gift reaches the game once, and other websites cannot se
     await new Promise((r) => setTimeout(r, 150));
     assert.deepEqual(got, [{ type: "gift", username: "pixelpanda", giftName: "Extra Leeway", count: 1, coins: 1, sentGift: "Rose" }, { type: "gift", username: "me", giftName: "Push", count: 1, coins: 30 }]);
   } finally { ear.destroy(); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the best known gifts each do one thing, the same every time, and the list says so", async () => {
+  for (const game of Object.keys(PRICES.events)) {
+    const list = giftList(game); assert.equal(list.length, Object.keys(PRICES.events[game]).length);
+    for (const { coins, gift, event } of list) { assert.ok(gift, `${game}: ${event} has no gift`); for (let i = 0; i < 20; i++) assert.equal(eventFor(game, coins, {}, Math.random, gift), event); }
+  }
+  assert.equal(eventFor("strimmer", 99, {}, () => 0.999, "Paper Crane"), "Flamethrower");
+  assert.ok(new Set(Array.from({ length: 200 }, () => eventFor("strimmer", 99, {}, Math.random, "Some New Gift"))).size > 2); // any other gift: by chance
+  assert.equal(eventFor("strimmer", 10, {}, () => 0, "Rose"), "Triple Strimmer"); // ten roses at once count as ten coins
+  const server = await serve("strimmer", { port: 0 }), home = `http://127.0.0.1:${server.address().port}`;
+  const [stream, gifts] = await Promise.all(["/stream", "/gifts"].map(async (p) => (await fetch(home + p)).text()));
+  assert.match(stream, /<iframe src="\/\?stream=tall/); assert.match(gifts, /Paper Crane.*Flamethrower/s); assert.match(gifts, /Leaf Blower/);
+  for (const [origin, status] of [["http://localtest.me", 200], ["http://evil.example", 403]]) assert.equal((await fetch(home + "/_facts", { method: "POST", body: "{}", headers: { origin: `${origin}:${server.address().port}` } })).status, status);
+  server.closeAllConnections(); server.close();
+});
+
+test("the streamer's own choice of a gift comes first, and the other gifts share what is left", () => {
+  const mine = { Satellite: "Spin Screen", Doughnut: "Jam Shredders" };
+  for (let i = 0; i < 20; i++) { assert.equal(eventFor("leaf-blower", 30, {}, Math.random, "satellite", mine), "Spin Screen"); assert.equal(eventFor("leaf-blower", 30, {}, Math.random, "Doughnut", mine), "Jam Shredders"); assert.equal(eventFor("strimmer", 30, {}, Math.random, "Satellite", mine), "Spin Screen"); }
+  const list = giftList("leaf-blower", {}, mine).filter((x) => x.coins === 30), gifts = list.map((x) => x.gift).filter(Boolean);
+  assert.equal(list.find((x) => x.event === "Spin Screen").gift, "Satellite"); assert.equal(new Set(gifts).size, gifts.length); assert.ok(list.find((x) => x.event === "Leaf Vacuum").gift);
+  const drop = { Rosa: "Speed Up", Cap: "Previous Level", Galaxy: "Reset Timer" }; // the event may usually cost something else
+  for (const [g, e] of Object.entries(drop)) { assert.equal(eventFor("dropper", coinsOf({ giftName: g }), {}, Math.random, g, drop), e); const x = giftList("dropper", {}, drop).find((y) => y.event === e); assert.deepEqual([x.gift, x.coins], [g, coinsOf({ giftName: g })]); }
+  assert.notEqual(eventFor("leaf-blower", 30, { "Spin Screen": 0 }, () => 0, "Satellite", mine), "Spin Screen"); // switched off stays off
+  assert.equal(eventFor("leaf-blower", 1, {}, Math.random, "Rose", mine), "Remove Leaves");
 });

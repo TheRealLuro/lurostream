@@ -115,9 +115,11 @@ which the lawn looks different from what you saw, because viewers let grass grow
 
 `node games/watch.mjs strimmer --stream tall` opens the game upright, as on a phone (`wide` for a normal window). On top: the streak and goal, the newest gift or what is active, the keys, and a mouse with a rounded line around it that shows where it really moves. `--phone 1` adds stand-ins for TikTok's own buttons, to see what they cover.
 
-**OBS and TikTok LIVE Studio** open the page themselves. Start it with `--noopen 1` and add `http://127.0.0.1:7410/stream` as a browser source (OBS) or web source (LIVE Studio), 1080 x 1920. The link always leads to the game that is running, and the page loads again by itself when another game is started. It carries the picture, the game's sound and the voice. Every page that is open plays a game of its own, so keep only one open.
+**OBS and TikTok LIVE Studio** open the page themselves. Start it with `--noopen 1` and add `http://127.0.0.1:7410/stream` as a browser source (OBS) with 1080 x 1920. LIVE Studio refuses links with a number or "localhost" in them, but takes `http://localtest.me:7410/stream`, a free name that points back to your own PC. There the box should be 720 x 1280, because it opens pages no higher than the screen. The page fills whatever box it gets. The link always leads to the game that is running, and the page loads again by itself when another game is started. It carries the picture, the game's sound and the voice. Every page that is open plays a game of its own, so keep only one open.
 
-**Two inputs in OBS**, so that each has its own volume and music can go next to them: one browser source with `http://127.0.0.1:7410/stream?sound=game` (picture and game sound) and one with `http://127.0.0.1:7410/voice` (only the voice, no picture). Tick "Control audio via OBS" for both. Nothing else makes a sound: no tones for gifts, no wind, no noise between the lines. Dropper has no sound of its own.
+**Two inputs in OBS**, so that each has its own volume and music can go next to them: one browser source with `http://127.0.0.1:7410/stream?sound=game` (picture and game sound) and one with `http://127.0.0.1:7410/voice` (only the voice, no picture). Tick "Control audio via OBS" for both. Dropper comes without sound, so `watch/sound.mjs` adds a whoosh for each ring, a thud for a crash and a splash. Nothing sounds all the time: wind was heard as a drone.
+
+**Music** comes from the hub (**Live**, **Music**): it takes the sound of one program, like Spotify, and plays it into VB-CABLE. Pick "CABLE Output" as the microphone in the stream program, with noise reduction off.
 
 **Strimmer is always on the football pitch**, on the stream, when you play and in practice (`map` in `lib/files.mjs`). Whatever is picked in the menu changes nothing.
 
@@ -144,7 +146,9 @@ once with `npm install --ignore-scripts --prefix tools/tiktok tiktok-live-connec
 Euler Stream, a free service, to sign the connection, and that service gets the TikTok name. `node games/tiktok.mjs <TikTok name>` only prints what comes in.
 
 **Hype My Stream** can send gifts as well, with a webhook for "any gift" (POST) to `http://127.0.0.1:7410/tiktok`. It sends no comments.
-`gifts.json` has the coins of every gift in the app's own list.
+`games/gifts.json` has the coins of every gift in the app's own list. While a stream runs, `http://127.0.0.1:7410/gifts` lists which gift does what.
+
+**A gift that always does the same:** put it in `data/games/gifts.json`, such as `{"Galaxy": "Reset Timer"}`. It then trades places with the gift that did that before.
 
 The hub writes its choices to `data/games/events.json`: `goal` is the busiest step to train for, `most` how many events may run at once,
 and `coins` the prices that differ. Practice takes them over at the start of the next round.

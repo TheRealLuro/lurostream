@@ -84,8 +84,10 @@ def _circling(rows, keys):
             out[i] = seen + [-0.75 if abs(err) >= 1 else 1, side, 1 if abs(err) < 0.4 else -1, max(-1, min(1, err * 1.6)), -1]
             continue
         mills = [m for m in r["shredders"] if m["working"]]
-        m = min(mills, key=lambda m: m["metres"], default=None)
-        if not m or m["metres"] > 14 or held[i]:
+        # The one they are blowing at: close by, and in front of them. The owner begins a circle 10 to 13 m out and comes closer.
+        aside = lambda m: abs(math.atan2(me[3] * (m["x"] - me[0]) - me[2] * (m["z"] - me[1]), -me[2] * (m["x"] - me[0]) - me[3] * (m["z"] - me[1])))
+        m = min(mills, key=lambda m: m["metres"] + 12 * aside(m), default=None)
+        if not m or m["metres"] > 20 or held[i]:
             continue
         soon, d = rows[i + 12]["position"], m["metres"] or 1
         t, u = math.atan2(me[1] - m["z"], me[0] - m["x"]), math.atan2(soon["z"] - m["z"], soon["x"] - m["x"])

@@ -48,7 +48,7 @@ ROWS = [
 WORDS = {word: dict(find=re.compile(find, 0 if word in ("an L", "a W") else re.I), when=when, needs=re.compile(needs, re.I) if needs else None, means=means, example=example)
          for word, find, when, needs, means, example in ROWS}
 WHEN = {"bad moment": "-", "good moment": "+", "gift": "+", "chat": "c", "quiet": "q"}
-SHARE = {"bad moment": 0.75, "good moment": 0.65, "gift": 0.65, "chat": 0.25, "quiet": 0.6}  # how many lines are offered one of them
+SHARE = {"bad moment": 0.15, "good moment": 0.2, "gift": 0.2, "chat": 0.25, "quiet": 0.4}  # how many lines are offered one of them
 WRONG = re.compile(r"\b(a|an|the) (cap|cooked|valid|griefing|nerfed|buffed|locked in|glazing)\b(?! \w)|\b(you('re| are)|you guys are|y'all are) (so )?(broken|nerfed|buffed|cap)\b|\bget a (real )?job\b|\bcharactering\b", re.I)  # nobody says "that's a cap", and a viewer is not "broken"
 REST = 8  # a word is left alone for so many lines after it was said
 KNOWN = "Words that viewers write and streamers say. Say one only when it fits perfectly, never two: " + "; ".join(f"{w} = {d['means']}" for w, d in WORDS.items()) + "; gg = good game; ez = that was easy; mid = boring; ratio = more people disagree with you; fr = for real; ngl = not gonna lie; dono = a gift."

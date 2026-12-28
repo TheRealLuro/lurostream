@@ -27,7 +27,11 @@ export class Strimmer extends Walker {
   }
   rest() { super.rest(); this.cut = 0; }
   /** The engine stays on and Shift stays down, as the owner plays: there is never a reason to stop cutting, and running cuts more. So what a player says about running does not count. */
-  act(a) { super.act([a[0], a[1], 1, a[3], 1]); }
+  act(a) {
+    // The mower is on for 12 seconds and drives nothing like walking, so nobody gets good at it by practising. A few rules drive it, in the same rows.
+    if (this.tap.riding && this.plan && !this.plan.given) a = this.plan.hint;
+    super.act([a[0], a[1], 1, a[3], 1]);
+  }
   look(dt) { for (const f of FLAGS) this.notice.look(f, this.tap.events.left[f] > 0 ? 1 : 0, dt); }
   get undo() { return UNDO; }
   left(f) { return this.notice.sees(f) ? Math.max(0.1, this.tap.events.left[f]) : 0; }

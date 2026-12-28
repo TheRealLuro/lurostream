@@ -40,11 +40,18 @@ pub struct Settings {
     pub mute_headphones: bool,
     /// The TikTok name whose LIVE sends gifts and comments, as the owner typed it.
     pub tiktok: String,
+    /// The program whose music goes to the stream.
+    pub music: String,
+    /// 0 to 1.
+    pub music_volume: f32,
     /// Makes the voice hurry. Version 1 needs it; later ones learned the owner's pace.
     pub fast_voice: bool,
     /// The trained voice in use. Empty means the newest.
     pub voice: String,
 }
+
+/// Music at this volume stays well under the voice.
+const MUSIC: f32 = 0.3;
 
 pub struct HubApp {
     pub lib: Library,
@@ -80,10 +87,13 @@ struct Notice {
 impl HubApp {
     pub fn new(ctx: &egui::Context, lib: Library) -> Self {
         theme::apply(ctx);
-        let settings: Settings = std::fs::read(lib.dir().join("settings.json"))
+        let mut settings: Settings = std::fs::read(lib.dir().join("settings.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        if settings.music.is_empty() {
+            settings.music_volume = MUSIC; // never set yet
+        }
         let notice = (!lib.problems().is_empty())
             .then(|| Notice { text: lib.problems().join("\n"), is_error: true });
         let real = !settings.tiktok.trim().is_empty();

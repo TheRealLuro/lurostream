@@ -17,6 +17,8 @@ const SPOTS = RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => [
 
 const UNDO = [["fast", "slow"], ["big", "small"]];
 export class LeafBlower extends Walker {
+  /** The blower stays on, as the owner plays. Only a shredder in the hands switches it off. */
+  act(a) { super.act([a[0], a[1], a[2], a[3], this.tap.carrying ? -1 : 1]); }
   look(dt) {
     for (const f of FLAGS) this.notice.look(f, this.tap.events.left[f] > 0 ? 1 : 0, dt);
     // Clearing a jam is just holding F next to the shredder, so the hand does it whenever it can.

@@ -147,7 +147,7 @@ def main():
     a.add_argument("--hold", type=float, default=0.05, help="how much a game's own driver, if it has one, still counts once the player has learned from it")
     a.add_argument("--mine", type=Path, help="folder with games the owner played, to learn from")
     a.add_argument("--like-me", type=float, default=0.1, help="how much playing like the owner still counts afterwards")
-    a.add_argument("--give-way", type=int, help="stand still while something answers on this port, because the voice of a stream needs the graphics card more")
+    a.add_argument("--give-way", type=int, nargs="+", default=[], help="stand still while something answers on one of these ports: a stream needs the graphics card more, and a recording needs a quiet PC")
     a.add_argument("--lessons", type=float, default=None, help="minutes of learning from the game's own driver before practising. A tenth of the time for a new player, 0 for one that goes on")
     o = a.parse_args()
     torch.manual_seed(o.seed); torch.set_num_threads(2)
@@ -185,9 +185,9 @@ def main():
     T, N, start, said, best, total, done = o.steps, g.n, time.time(), 0, -1e9, 0, []
     start = time.time()
     while (spent := time.time() - start) < o.minutes * 60 and not (o.stop and o.stop.exists()):
-        if o.give_way and taken(o.give_way):
-            print("waiting while the stream is on", flush=True); since = time.time()
-            while taken(o.give_way) and not (o.stop and o.stop.exists()): time.sleep(3)
+        if any(map(taken, o.give_way)):
+            print("waiting while you stream or record", flush=True); since = time.time()
+            while any(map(taken, o.give_way)) and not (o.stop and o.stop.exists()): time.sleep(3)
             start += time.time() - since; print("goes on", flush=True); continue
         for q in opt.param_groups: q["lr"] = o.rate * max(0.08, 1 - spent / (o.minutes * 60))
         lead = 0.0 if not taught else o.hold if o.resume else max(o.hold, 0.5 - spent / (o.minutes * 60 * 0.8))

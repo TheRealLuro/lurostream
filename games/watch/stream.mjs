@@ -55,7 +55,7 @@ export function stream(page, game, me, levels, tall = false) {
   box.append(make("style", "", STYLE));
   const card = (name, ...inside) => { const c = make("div", `card ${name}`); c.append(...inside); box.append(c); return c; };
   // The goal.
-  const top = make("div", "top"), streakIs = make("b"), title = make("span"), bar = make("div", "bar"), fill = make("i"), under = make("small"), clockIs = make("span", "clock"), hear = sound(page, game, new URLSearchParams(location.search).get("sound"));
+  const top = make("div", "top"), streakIs = make("b"), title = make("span"), bar = make("div", "bar"), fill = make("i"), under = make("small"), clockIs = make("span", "clock"), hear = sound(page, game, new URLSearchParams(location.search).get("sound"), me.tap);
   top.append(title, streakIs); bar.append(fill); const goal = tall ? card("goal", title, streakIs, bar, clockIs) : card("goal", top, bar, under);
   // The hands.
   const keys = make("div", "keys"), at = { W: "1/2", A: "2/1", S: "2/2", D: "2/3", F: "1/4", SHIFT: "3/1/4/3", SPACE: "3/3/4/5" }, shown = garden ? ["W", "A", "S", "D", ...(game === "leaf-blower" ? ["F"] : []), "SHIFT", "SPACE"] : ["SHIFT"];

@@ -89,6 +89,11 @@ which looked nothing like a person. This one had practised for 12 minutes.
 
 ## Traps
 
+- **Reactions written by somebody else sound wrong to the person**, even in their style and with their slang. Let them record reactions to game
+  events, and put those in `data/own_lines.txt`.
+- **Do not add silence after sentences or cut breaths.** Forced pauses made the voice sound like a robot. `workers/breath.py` only cuts groans.
+- **LIVE Studio** refuses `127.0.0.1` and `localhost`, and opens pages no higher than the screen. See `games/README.md`.
+- **A clip for the person needs both layers**, the game and the voice. Record them where viewers hear them (`page.sound.ends`).
 - Two heavy jobs at once run out of memory, and the message may not say so. "The voice did not start" is often that.
 - Changing `SENSES` makes older players useless. `brain.mjs` refuses them on purpose. Train again.
 - A test that fails only sometimes in `games/` usually means real time or `Math.random()` got into the game. `check.mjs` looks for it.

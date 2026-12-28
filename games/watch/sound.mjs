@@ -1,7 +1,8 @@
 // The sound of the stream has two layers and nothing else: the game's own sound, and the voice (it comes in from the talker, GET /_voice). /stream plays both. For a stream
 // program with a fader for each, /stream?sound=game plays only the game and /voice only the voice.
+// Dropper comes without any sound, so it gets some here. It counts as the game's own.
 // Nothing here evens out or fills up a quiet layer: a compressor turns everything soft up by itself, and that was heard as a drone under the whole stream.
-const GAME = { dropper: 0.5, strimmer: 0.3, "leaf-blower": 0.5 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
+const GAME = { dropper: 1.2, strimmer: 0.45, "leaf-blower": 0.75 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
 
 /** The last thing before the speakers. It catches the peaks, so a scream is loud but never crackles. */
 function limiter(ctx) {
@@ -29,14 +30,48 @@ async function speech(ctx, to) {
 
 const awake = (...some) => { for (const c of some) if (c.state === "suspended") c.resume().catch(() => {}); };
 
+/**
+ * Sounds for Dropper: a whoosh for every ring, a thud for a crash and a splash at the bottom. Each one belongs to something viewers see, and
+ * between them it is silent: wind that never stops was heard as a drone. `tap` is the running game.
+ */
+export function falls(tap, ctx = new AudioContext()) {
+  const out = new GainNode(ctx); out.connect(ctx.destination);
+  const noise = new AudioBuffer({ length: ctx.sampleRate, sampleRate: ctx.sampleRate }), raw = noise.getChannelData(0); for (let i = 0; i < raw.length; i++) raw[i] = Math.random() * 2 - 1;
+  /** Air or water: noise through a filter that glides from one pitch to another. */
+  const air = (type, from, to, q, loud, rise, long, wait = 0) => {
+    const t = ctx.currentTime + wait, s = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true }), f = new BiquadFilterNode(ctx, { type, frequency: from, Q: q }), g = new GainNode(ctx, { gain: 0 });
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + rise); g.gain.exponentialRampToValueAtTime(0.0005, t + long);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 0.5); s.stop(t + long + 0.02);
+  };
+  /** A round sound that glides: the body of the thud, and the bubbles. */
+  const tone = (from, to, loud, long, wait = 0) => {
+    const t = ctx.currentTime + wait, o = new OscillatorNode(ctx, { frequency: from }), g = new GainNode(ctx, { gain: 0 });
+    o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + long); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + long);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + long + 0.02);
+  };
+  const make = {
+    ring: (share) => air("bandpass", 420 + 260 * share, 1500 + 900 * share, 1.1, 0.42 + 0.14 * share, 0.07, 0.3), // brighter and brighter on the way down
+    crash() { tone(210, 62, 0.45, 0.32); air("lowpass", 2600, 300, 0.7, 0.3, 0.004, 0.26); },
+    splash() { air("lowpass", 6500, 500, 0.6, 0.26, 0.015, 0.95); air("bandpass", 2400, 900, 0.8, 0.2, 0.05, 0.6, 0.12); for (let i = 0; i < 5; i++) { const f = 380 + Math.random() * 500; tone(f, f * 1.9, 0.1, 0.09, 0.25 + i * 0.11 + Math.random() * 0.05); } },
+  };
+  let mode = tap.mode, next = tap.me?.next ?? 0;
+  return () => {
+    const m = tap.mode, n = tap.me?.next ?? 0; let made = null;
+    if (m === "falling" && mode === "falling" && n > next) { made = "ring"; make.ring(n / Math.max(1, tap.plan.layers.length)); }
+    else if (m !== mode && mode === "falling" && (m === "dead" || m === "won")) { made = m === "dead" ? "crash" : "splash"; make[made](); }
+    mode = m; next = n; return made;
+  };
+}
+
 /** The page that is only the voice, for a stream program. */
 export function voice() {
   const ctx = new AudioContext(), end = limiter(ctx); end.out.connect(ctx.destination); speech(ctx, end.into); setInterval(() => awake(ctx), 500);
 }
 
 /** The sound of the page with the game. `only` is "game" when the voice has a page of its own. */
-export function sound(page, game, only) {
+export function sound(page, game, only, tap) {
   const ctx = only ? null : new AudioContext(); let set = false;
   if (ctx) { const end = limiter(ctx); page.sound.straight(end.out, ctx); speech(ctx, end.into); }
-  return { frame() { awake(...(ctx ? [ctx] : []), ...page.sound.knobs.keys()); if (!set) { set = true; page.sound.turn(GAME[game], 0.3); } } };
+  const fall = game === "dropper" ? falls(tap) : () => {};
+  return { frame() { fall(); awake(...(ctx ? [ctx] : []), ...page.sound.knobs.keys()); if (!set) { set = true; page.sound.turn(GAME[game], 0.3); } } };
 }

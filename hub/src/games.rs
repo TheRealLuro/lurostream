@@ -127,6 +127,8 @@ pub struct Picture {
 
 /// Always leads to the stream that is running, with all its sound.
 pub const STREAM_LINK: &str = "http://127.0.0.1:7410/stream";
+/// The same page for TikTok LIVE Studio, which refuses links with numbers or localhost. This public name leads back to the PC that asks for it.
+pub const TIKTOK_LINK: &str = "http://localtest.me:7410/stream";
 
 /// The real game in a window of its own, with the best player so far or with the owner playing. The window closes when this is dropped.
 pub struct Watching(Child);
