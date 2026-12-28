@@ -41,8 +41,8 @@ SHOWN = [("what's something you're weirdly bad at", "Bro, I cannot whistle. I've
          ("what did you do last weekend", "Nothing really, I slept.", "nobody sleeps for two days. what's the part you're not telling me"),
          ("what's the best meal you ever had, make me hungry", "There was this taco truck, right, and the guy grilled the cheese first, like the cheese was the plate.", "wait, the cheese was the plate? how do you even hold that"),
          ("who is the worst kind of person to play with", "The ones that go in alone, die, and then they scream at everybody else in the call.", "I feel like you were that person once, be honest"),
-         ("early bird or night owl", "Night owl, bro. Everything good happens after midnight, that's when I actually get stuff done.", "like what, what was the last good thing that happened after midnight"),
-         ("do you get nervous before going live", "Nope. I look at the camera and I say, we're gonna have a good day.", "you say that to the camera? every single time?"),
+         ("do you sing in the shower", "Every day, bro. The whole building gets a concert, front row seats, no refunds.", "and what did the neighbors say about the last show"),
+         ("are you scared of spiders", "Nope. I look at the spider, I say good morning, and then I leave the house for a week.", "a week? who is paying the rent, you or the spider"),
          ("is a hot dog a sandwich", "Yes. No, wait. It's bread, there's meat in it, okay, yes, matter of fact it is.", "then a taco is a sandwich too, are you ready to live with that")]
 MOVES = ["Do not believe it, so they have to prove it.", "Take the other side, so they have to defend it.", "Tease them a little about it.", "Ask what they did or said right then."]
 MORE = "There is more to it. Get the whole story out of them."
@@ -131,10 +131,10 @@ class Friend:
 
 GOOD = 1.5
 CHECK_RULES = "Two friends talk. You get what one asked, what the other answered, and what the first one says back. Answer yes if that is a natural thing to say back, which makes sense and makes the other want to go on talking. Answer no if it misunderstands the answer, makes no sense, is mean, or sounds like an interview."
-CHECKED = [("did you sleep at all", "Bro, what type of question is that? Shut up.", "so that's a no. how long have you been up", "yes"), ("did you sleep at all", "Bro, what type of question is that? Shut up.", "what did you just say about sleep", "no"),
-           ("do you like your birthday", "Nope. It's not a real day.", "okay but you still eat the cake, right", "yes"), ("do you like your birthday", "Nope. It's not a real day.", "tell me why that makes you not real", "no"),
-           ("what pc do you have", "Basically a nasa computer.", "and you use it to cut fake grass", "yes"), ("what pc do you have", "Basically a nasa computer.", "please describe the nasa computer in detail", "no"),
-           ("get a real job", "You know what, maybe I will. Nobody asked you.", "you would last one day in an office", "yes"), ("get a real job", "You know what, maybe I will. Nobody asked you.", "which job is the most real to you", "no")]
+CHECKED = [("can you swim", "Bro, why would you ask me that? Next.", "so that's a no. who had to pull you out", "yes"), ("can you swim", "Bro, why would you ask me that? Next.", "what did you just say about swimming", "no"),
+           ("do you like mondays", "Nope. Mondays got cancelled in my house.", "okay but you still show up on tuesday tired", "yes"), ("do you like mondays", "Nope. Mondays got cancelled in my house.", "tell me why that makes your house cancelled", "no"),
+           ("what chair do you have", "It's basically a throne.", "and the king still eats cereal for dinner", "yes"), ("what chair do you have", "It's basically a throne.", "please describe the throne in detail", "no"),
+           ("your hat is ugly", "Good, then stop looking at it. It's my lucky hat.", "lucky? you lost four times in a row in that hat", "yes"), ("your hat is ugly", "Good, then stop looking at it. It's my lucky hat.", "which hat is the most hat to you", "no")]
 
 
 def question(asked, answer, back):
