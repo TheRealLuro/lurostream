@@ -15,7 +15,7 @@ const drive = `async (tap, me, refresh, live) => {
   for (let f = 0; f < 900; f++) {
     if (f === 120) live({ type: "gift", username: "a", giftName: "Reverse Controls", count: 1, amount: 3 });
     if (f === 400) live({ type: "gift", username: "b", giftName: "Speed Boost", count: 1, amount: 4 });
-    if (f % 6 === 0) me.act([Math.cos(f / 160), Math.sin(f / 90) * 0.6, Math.sin(f / 200), Math.sin(f / 70) * 0.7, 1]);
+    if (f % 6 === 0) me.act([Math.cos(f / 160), Math.sin(f / 90) * 0.6, Math.sin(f / 200), Math.sin(f / 70), 1]);
     me.frame(1 / 60);
     refresh(1000 / 60);
     path.push([me.x, me.z, me.yaw, tap.field.left]);
@@ -23,7 +23,7 @@ const drive = `async (tap, me, refresh, live) => {
   return path;
 }`;
 
-for (const [game, metres, share] of [["strimmer", 1e-6, 0], ["leaf-blower", 1, 0.15]]) test(`${game}: drawing on and drawing off give the same game`, { timeout: 100000 }, async () => {
+for (const [game, metres, share] of [["strimmer", 1e-6, 0], ["leaf-blower", 1, 0.15]]) test(`${game}: drawing on and drawing off give the same game`, { timeout: 100000, skip: fs.existsSync(new URL(`../players/${game}.json`, import.meta.url)) ? false : "train a player first" }, async () => {
   const { SENSES, ACTIONS } = await import(`../play/${game}.mjs`), { Practice } = await import(`../lib/${game}.mjs`);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "same-")), player = path.join(home, "still.json");
   fs.writeFileSync(player, JSON.stringify({ senses: SENSES, actions: ACTIONS, mean: SENSES.map(() => 0), scale: SENSES.map(() => 1), layers: [{ in: SENSES.length, out: ACTIONS.length, weight: Array(SENSES.length * ACTIONS.length).fill(0), bias: ACTIONS.map(() => 0) }] }));

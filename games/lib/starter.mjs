@@ -2,7 +2,7 @@
 // interfere. It needs no download. To add your own game, copy this file to lib/<name>.mjs and change the parts marked
 // 1 to 5. Then: node games/check.mjs <name>, and uv run --script games/train.py <name>
 import { Hand, Notice } from "../play/hand.mjs";
-import { Viewers, lasting, counted } from "../play/viewers.mjs";
+import { Viewers, crowdFor, lasting, counted } from "../play/viewers.mjs";
 import { dice } from "./page.mjs";
 
 const FRAME = 1 / 60, FRAMES = 6; // the player decides once every 6 frames, so ten times a second
@@ -78,8 +78,9 @@ class Player {
 export const EXTRA = ["ended", "won", "caught", "missed", "hit", "seconds", "jolt"];
 export const SCORE = "won";
 
+const MIX = [["none", 0.25], ["normal", 0.25], ["busy", 0.25], ["raid", 0.25]];
 export class Practice {
-  /** The same seed must always give the same game. `crowd` is "mixed" in training, or one of CROWDS. */
+  /** The same seed must always give the same game. `crowd` is "mixed" or "upto4" in training (see crowdFor), or one of CROWDS. */
   constructor(seed, { crowd = "mixed" } = {}) {
     this.random = dice(seed);
     this.crowd = crowd;
@@ -90,8 +91,7 @@ export class Practice {
   }
   /** Starts the next try. */
   begin() {
-    const kinds = ["none", "normal", "busy", "raid"], crowd = this.crowd === "mixed" ? kinds[Math.floor(this.random() * kinds.length)] : this.crowd;
-    this.viewers = new Viewers("starter", { crowd, random: this.random, events: EVENTS });
+    this.viewers = new Viewers("starter", { crowd: crowdFor(this.crowd, this.random, MIX), random: this.random, events: EVENTS });
     this.game.begin();
     this.me.rest();
     this.extra.fill(0);

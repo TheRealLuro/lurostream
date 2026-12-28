@@ -34,6 +34,15 @@ fn mistakes_in_an_edited_chat_file_are_explained() {
 }
 
 #[test]
+fn an_older_chat_file_of_the_owner_gets_the_new_kinds() {
+    let from = BUNDLED.find("[tease]").unwrap();
+    let to = from + BUNDLED[from..].find("[suggestion]").unwrap();
+    let older = format!("{}{}", &BUNDLED[..from], &BUNDLED[to..]);
+    let bank = ChatBank::parse(&older).unwrap();
+    assert_eq!(bank.messages[&Reaction::Tease], ChatBank::parse(BUNDLED).unwrap().messages[&Reaction::Tease]);
+}
+
+#[test]
 fn only_reactions_that_are_still_needed_come_up() {
     let (_dir, mut lib, bank) = setup();
     for r in Reaction::ALL {

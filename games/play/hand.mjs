@@ -24,12 +24,12 @@ export class Hand {
 
 /** A key is held or let go, never flickered: it stays the way it is for at least `least` seconds. */
 export class Key {
-  constructor(least = 0.18) { this.least = least; this.down = false; this.since = 1; }
+  constructor(least = 0.18, edge = 0.25) { this.least = least; this.edge = edge; this.down = false; this.since = 1; }
   rest() { this.down = false; this.since = 1; }
   /** `want` runs from -1 to 1. The middle leaves the key alone. Returns true when it changed. */
   move(want, dt) {
     this.since += dt;
-    const next = want > 0.25 ? true : want < -0.25 ? false : this.down;
+    const next = want > this.edge ? true : want < -this.edge ? false : this.down;
     if (next === this.down || this.since < this.least) return false;
     this.down = next;
     this.since = 0;

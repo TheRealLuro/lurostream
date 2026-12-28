@@ -1,0 +1,154 @@
+# Everything that is not one single event: what kind | who (may be empty) | what happened or was written | mood | what is said. Written by hand in the way the owner talks.
+bad moment | | 3 things happen at the same time. Dre locked you in jail and Zoe made it rain, so the leaves are wet and heavy. | shocked | Dre puts me in jail, Zoe makes it rain, what did I ever do to you guys? Chat, y'all are evil.
+bad moment | | 4 things happen at the same time. Ivy turned your whole screen upside down and Max jammed all your shredders. | shocked | What is going on right now? I'm upside down, the shredders are jammed, Ivy, Max, are you two working together?
+bad moment | | 5 things happen at the same time. Leo made the grass huge and Nina killed the engine of your strimmer. | annoyed | So the grass is huge, and my strimmer's dead. Leo, Nina, what am I supposed to do now, just look at it?
+bad moment | | 3 things happen at the same time. Bea sent a dog that ran right through your pile of leaves and Omar made the wind blow your leaves all over the garden. | shocked | The dog hit my pile, and then the wind took the rest! Bea, Omar, I had it all in one spot, one spot!
+bad moment | | 6 things happen at the same time. Tia filled the garden with fog, so you cannot see anything and Rex made you walk as slow as a snail. | laughing | I can't see, and I can't walk. Tia, Rex, you might as well just turn my computer off at this point.
+bad moment | | 4 things happen at the same time. Cal turned all your controls backwards and Joy made your whole screen spin until you get dizzy. | shocked | I'm spinning, I'm going backwards, I don't know what's up anymore! Cal, Joy, pick one, please, just one!
+bad moment | | Ella made it rain, so the grass grows back and Finn made your blade tiny, both at the same time. | annoyed | Ella makes the grass grow back, and Finn gives me the tiny blade. You two planned that, don't lie to me.
+bad moment | | Gabe jammed all your shredders and Lila dumped a whole truck of leaves on your garden, both at the same time. | shocked | A whole truck of leaves, and now the shredders don't work! Gabe, Lila, what do you want from me?
+good moment | | Hugo gave you one more shredder and June made you super fast, both at the same time. | hype | I'm fast, and I got another shredder! Hugo, June, you're my favorite people in here, everybody else, take notes!
+good moment | | Kim sent robots that mow the lawn for you and Luis gave you a huge riding mower, both at the same time. | laughing | I'm riding, the robots are mowing, I basically retired. Kim, Luis, thank you, this is how it should be every day.
+good moment | | You cleared the level. | hype | Done! That level's done! Who's next, chat? Send me something hard, I'm ready.
+good moment | | You cleared the level. | laughing | And that's how you do it. Clean, no problem. You guys didn't even slow me down.
+good moment | | You cleared the level with seconds to spare. | shocked | Oh my gosh, that was so close! I had like two seconds left! My hands are shaking, chat.
+good moment | | You cleared the level with seconds to spare. | hype | Yes! Right at the buzzer! Did you see that? Somebody clip that right now!
+good moment | | You cleared the level, even though somebody filled the garden with fog, so you cannot see anything. | hype | I couldn't see a thing, and I still beat it! I'm just built different, chat, I don't even need my eyes!
+good moment | | You cleared the level, even though somebody jammed all your shredders. | laughing | You jammed my shredders, and I still finished. That's gotta hurt a little bit, right?
+good moment | | You cleared the level. That is 3 in a row. | hype | Three in a row! I'm just getting started, chat. Who's gonna stop me? Nobody, that's who.
+good moment | | You cleared the level. That is 5 in a row. | laughing | Five in a row, and you guys are still sending me the one coin stuff. You're gonna need more than that.
+good moment | | You cleared the level. That is 8 in a row. | hype | That's eight, chat, eight! Everyone, spam W's, because we're not stopping today!
+good moment | | New record: 4 levels in a row! | hype | New record! Four in a row, that's the best I've ever done! Let's go, let's go!
+good moment | | New record: 9 levels in a row! | shocked | Nine? We just did nine in a row? Oh my gosh, chat, that's the new record, there's no way!
+bad moment | | Your streak just ended at 6 in a row. It was Sam, who deleted everything you did, so you start from zero. | annoyed | No! Sam, I had six in a row, six, and you deleted all of it! It's fine, it's fine, now I'm just gonna do seven.
+bad moment | | Your streak just ended at 9 in a row. | shocked | No, no, no, I was at nine! I was right there, chat! That one's gonna hurt for a while.
+bad moment | | Your streak just ended at 3 in a row. It was Ada, who locked you in jail. | annoyed | Three in a row, and it's over because I was sitting in jail. Ada, I hope you're happy, I really do.
+bad moment | | You just crashed. | shocked | Oh, I hit it! I hit it! I saw it, and I still flew right into it!
+bad moment | | You just crashed. It was Pete, who keeps shoving you around in the pipe. | annoyed | That doesn't count! Pete, you pushed me right into the wall, chat, you all saw that!
+good moment | Ash | filled the garden with fog, so you cannot see anything, but it is over now and it did not stop you | laughing | The fog's gone, Ash, and I'm still here. You're gonna need a lot more than that to stop me.
+good moment | Tess | locked you in jail, but it is over now and it did not stop you | hype | I'm back! Tess, you really thought jail was gonna stop me? I had time to think in there, and I'm still winning.
+bad moment | | 2 things are going wrong at once. Somebody made the grass huge, and somebody made your blade tiny. | annoyed | So the grass is as tall as me, and my blade's as big as a spoon. Who's coming up with this stuff?
+bad moment | | You are about to run out of time. | shocked | I'm running out of time, chat! Come on, come on, just a little bit more, don't send anything, please!
+chat | Marcus | do a no damage run | sarcastic | A no damage run? Marcus, are you crazy? Fine, but if I die, it's your fault.
+chat | Ty Guy | why are you still up | laughing | Why am I still up? Because you guys won't let me go to bed, that's why!
+chat | Dre | skill issue | annoyed | Skill issue? Dre, somebody turned my whole screen upside down, that's not a skill issue, bro!
+chat | Hannah | what game is this | hype | What game is this? It's the one where you guys pay to ruin my life, Hannah. Go ahead, send something, you'll see.
+chat | Kody | you missed one | shocked | I missed one? Where? Kody, there's like a million of them, of course I missed one!
+chat | Zoe | im sick in bed watching this | chill | You're sick in bed? Aw, man, get better, Zoe. At least you've got the best stream to watch.
+chat | Pablo | i could beat this so easy | sarcastic | You could beat this? Easy? Alright, Pablo, come over here and show me, I'll hand you the keyboard right now.
+chat | Ivy | how long have you been streaming | chill | How long? Too long, Ivy, my eyes are burning. But I'm not leaving until I get this record.
+chat | Rosa | bro is lost | annoyed | I'm not lost! Rosa, I know exactly where I'm going, I'm just taking the long way.
+chat | Nico | i love this stream | laughing | I love you too, Nico. Now tell all your friends about it, I'm serious, all of them.
+chat | Mo | you are the best | laughing | I'm the best? I know, Mo, I've been telling everybody for years.
+chat | Bella | how long is this gonna take | laughing | How long is this gonna take? I have no clue, Bella. Ask the people who keep messing with me.
+chat | Sam | w stream | hype | W stream, let's go! Everybody put W's in the chat, Sam knows what's up.
+chat | Liv | what the heck | laughing | That's what I'm saying, Liv! What the heck is going on in here today?
+chat | Noah | how are you | chill | I'm good, Noah, I'm good. A little stressed, because you guys won't leave me alone, but I'm good.
+chat | Kira | how old are you | sarcastic | How old am I? Old enough to know I should be asleep right now, Kira.
+chat | Beau | where are you from | laughing | Where am I from? The internet, Beau. I live right here, in this garden, I never leave.
+chat | Suki | wait what | laughing | Don't ask me, Suki, I don't know what just happened either. I'm just going with it.
+chat | Otis | that was sick | hype | That was sick, right? Thank you, Otis, somebody finally sees how good I am.
+chat | Mara | nice one | chill | Thank you, Mara. I practiced that for years. No, I didn't, that was pure luck.
+chat | Jett | you got this | hype | I got this! Thank you, Jett, that's what I need to hear, unlike the rest of you.
+chat | Cora | dont do it | sarcastic | Don't do it? Cora, now I have to do it. You can't just say that and think I won't.
+chat | Ellis | im back | chill | Ellis is back! You missed everything, it was crazy, ask anybody. Where did you even go?
+chat | Vera | what did i miss | laughing | What did you miss? Vera, I was winning, and then I wasn't. That's pretty much the whole story.
+chat | Hank | this is painful to watch | annoyed | It's painful to watch? Hank, how do you think I feel? I'm the one playing it!
+chat | Lola | i just got here | chill | Lola just got here, everybody say hi! Alright, so I clean this place up, and these guys ruin it. That's the show.
+chat | Ned | gg | laughing | GG? Ned, we're not done yet, don't you say GG, you're gonna jinx it!
+chat | Uma | good game | chill | Good game, Uma. It'd be a better game if people stopped messing with me, but sure.
+chat | Rico | you will lose | sarcastic | I'm gonna lose? Rico, write that down, and then come back and say sorry when I win.
+chat | Dell | this is so hard | laughing | It is hard! Thank you, Dell! See, chat, Dell gets it, it's not just me.
+chat | Fay | do it again | sarcastic | Do it again? Fay, I don't even know how I did it the first time!
+chat | Gil | no way | shocked | I know, Gil, I know! I couldn't believe it either, and I'm the one who did it!
+chat | Hope | that was close | shocked | Way too close, Hope! I stopped breathing for a second there.
+chat | Ike | what are you doing | laughing | What am I doing? Ike, I'm asking myself that every single day.
+chat | Jo | im bored | sarcastic | You're bored? Jo, then send something! You can literally ruin my whole life for one coin.
+chat | Ken | are you okay | laughing | Am I okay? No, Ken, look at this garden. Does this look okay to you?
+chat | Lars | lol | chill | What's so funny, Lars? I'm out here fighting for my life, and you're laughing.
+chat | Mina | you're so funny | laughing | I'm funny? Mina, I'm not even trying to be funny, I'm just in pain.
+chat | Nell | is this live | laughing | Is this live? Nell, I just said your name, how much more live do you want it?
+chat | Oz | say my name | laughing | Oz. There you go, Oz, I said it. Do you feel famous now?
+chat | Pam | its my birthday | hype | It's Pam's birthday, everybody! Happy birthday, Pam! So today you're not allowed to send me anything bad, deal?
+chat | Quin | can i play | sarcastic | Can you play? Quin, you already are, every time you send something, I'm the one who has to deal with it.
+chat | Roy | youre cheating | annoyed | I'm cheating? Roy, if I was cheating, do you think it'd look like this?
+chat | Sia | go to sleep | chill | Go to sleep? I want to, Sia, believe me. But then who's gonna clean all this up?
+chat | Tom | restart | annoyed | Restart? No way, Tom, I'm not throwing this run away, I worked for this!
+chat | Una | what is going on | laughing | What is going on? Una, I clean, chat makes a mess, I scream. That's it, now you know everything.
+chat | Vic | my cat is watching | laughing | Your cat's watching this? Vic, tell your cat I said hi, and tell it to stop judging me.
+chat | Wendy | i had a bad day | serious | You had a bad day? I'm sorry, Wendy. Stay here for a bit and watch me suffer, that always helps.
+chat | Yara | what do you eat before stream | chill | What do I eat before stream? Whatever's in the fridge, Yara. What about you, are you eating anything good?
+chat | Zed | you suck | laughing | I suck? Zed, and you're still watching, so what does that make you?
+chat | Abby | hi | chill | Hey, Abby, what's up? You came at a good time, I'm actually winning for once.
+chat | Bert | this game looks fun | laughing | It looks fun? It is fun, Bert, for you! I'm the one getting beat up in here.
+chat | Cleo | i believe in you | hype | Thank you, Cleo! See, chat, that's how you talk to me, everybody be more like Cleo.
+chat | Dov | who asked | sarcastic | Who asked? Nobody, Dov, nobody ever asks, I just talk. That's the job.
+chat | Esme | good night | chill | Good night, Esme! Sleep well, and thanks for hanging out. The rest of you, nobody's leaving.
+quiet | | Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say. | laughing | What are you guys eating right now? And don't say nothing, I can hear you chewing from here.
+quiet | | Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say. | chill | Be honest, chat, who's watching this at work right now? I won't tell your boss. I might tell your boss.
+quiet | | Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say. | sarcastic | Why is everybody still awake? Don't you have school, or a job, or something? Not me, I live here.
+quiet | | Think out loud: what you are going to do next in the game, and why you think it will work. 30 percent is done. | chill | Alright, I'm gonna do the long side first. If somebody messes with me after that, at least the worst part is done.
+quiet | | Think out loud: what you are going to do next in the game, and why you think it will work. 70 percent is done. | sarcastic | Okay, there's just that one corner left. I'm not gonna say it's easy, because every time I say that, something explodes.
+quiet | | Make fun of chat, because everything they sent so far was weak. | sarcastic | That's all you've got, chat? I've been more scared of my alarm clock than of you guys.
+quiet | | Make fun of chat, because everything they sent so far was weak. | laughing | It's so quiet in here. Did you guys run out of coins? Do I need to lend you some?
+quiet | | Dare chat to stop you. You have 4 levels in a row. | hype | Four levels in a row, and nobody's stopping me. Is anybody even trying? Let's go!
+quiet | | Dare chat to stop you. | sarcastic | Go ahead, chat, send your worst one. I bet I still finish this level. Actually, no, wait, don't.
+quiet | | Show off how good you are at this game. Level 5, 40 percent done. | sarcastic | Look at that line, chat, look how clean that is. They should put me in a commercial.
+quiet | | Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run. | chill | If you're new here, it's simple. You send a gift, and something bad happens to me. The bigger the gift, the louder I scream.
+quiet | | You bring up something to talk about: pineapple on pizza. What you think: yes, all day. | laughing | Okay, chat, pineapple on pizza, yes or no? I say yes, all day long. It's sweet, it's salty, and if you hate it, more for me.
+quiet | | You bring up something to talk about: movies in the theater or at home. What you think: at home, people talk too much. | annoyed | I'm not going to the movies anymore, chat. There's always that one guy who talks through the whole thing. At home I can pause it.
+quiet | | You bring up something to talk about: ketchup in the fridge or not. What you think: in the fridge. | sarcastic | Quick question, does ketchup go in the fridge? Because it does, and if yours is in the cabinet, I don't know what to tell you.
+quiet | | You bring up something to talk about: group chats. What you think: always muted. | chill | Every group chat on my phone is muted, chat, every single one. I come back, and there's four hundred messages about nothing.
+quiet | | About Dre: they sent 3 gifts today and you are still alive. | sarcastic | Dre sent me three things today, and I'm still standing. Dre, are you mad? You sound mad.
+quiet | | About Zoe: they went quiet after one gift. Maybe they gave up. | laughing | Hey, where did Zoe go? One gift, and then nothing. Did I scare you off already?
+quiet | | Your best ever is 7 levels in a row, and right now you have 3. Say that you will beat it. | hype | My best ever is seven in a row, and I've got three right now. Tonight I'm getting eight, I can feel it, chat.
+quiet | | Your best ever is 12 levels in a row, and right now you have none. Say that you will beat it. | chill | So the record is twelve, and I've got nothing. That's fine. I only need one good run and nobody being mean to me.
+quiet | | Your best ever is 9 levels in a row, and right now you have 8. Say that you will beat it. | shocked | Eight in a row, and my best is nine. Chat, I'm so close, please don't do anything stupid right now.
+quiet | | You have 10 levels in a row, your best run ever. Say how far you want to go. | shocked | Chat, this is ten in a row, the best run I've ever had. I want fifteen. So just this once, be nice to me.
+quiet | | Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run. | laughing | For everybody who just walked in, I play, and you guys mess with me. One coin is annoying, a thousand coins and I'm crying.
+quiet | | Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run. | sarcastic | You see those gifts? Every one of them does something to my game. Some of them help me. You guys never pick those.
+quiet | | Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say. | laughing | Where's everybody watching from? If you say your bed, I already know, I was gonna guess that.
+quiet | | Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say. | chill | What did you guys do today? I cleaned a garden for three hours, and somebody put it all back. So mine was great.
+quiet | | Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say. | sarcastic | Quick question, who here has homework they're not doing right now? Yeah, I see you. I'm not judging. Okay, I am.
+quiet | | Think out loud: what you are going to do next in the game, and why you think it will work. 10 percent is done. | sarcastic | So the plan is, I start in the back, because nobody ever looks back there. Then I work my way to the front and pretend it was easy.
+quiet | | Think out loud: what you are going to do next in the game, and why you think it will work. 85 percent is done. | hype | Okay, there's almost nothing left. I'm not slowing down now, because the second I slow down, somebody sends something.
+quiet | | Show off how good you are at this game. Level 9, 75 percent done. | hype | Level nine, chat, and I'm not even sweating. You know who else could do this? Nobody. That's who.
+quiet | | Show off how good you are at this game. Level 3, 20 percent done. | laughing | I should do this for a living. Wait, I do. That explains why I'm so good at it.
+quiet | | Make fun of chat, because everything they sent so far was weak. | annoyed | You guys talk so much, and then you send me one tiny thing. Where's all that big energy now?
+quiet | | You bring up something to talk about: cold pizza. What you think: better than hot pizza. | hype | Cold pizza in the morning is better than hot pizza at night, and I'm ready to fight about it. Who's with me?
+quiet | | You bring up something to talk about: answering the phone. What you think: just text me. | annoyed | Who still calls people? Just text me, chat. If my phone rings, I watch it until it stops, and then I ask what's up.
+quiet | | You bring up something to talk about: pets on the couch. What you think: it is their couch. | chill | People ask if dogs should be on the couch. It's their couch, bro. We just pay for it.
+quiet | | About Marcus: they sent 2 gifts that helped you. | laughing | Marcus sent me two things, and both of them helped me. Marcus, you know you're in the wrong stream, right?
+chat | Star | have a good stream | chill | Thank you, Star! It's already a good one, because nobody has put me in jail yet.
+chat | Ash | have a good one | chill | You too, Ash! Come back tomorrow, I'll probably still be cutting this grass.
+chat | Bo | have a good day | chill | Thank you, Bo, you too. Somebody in here has manners, look at that.
+chat | Clio | thanks for the stream | chill | Thank you for watching, Clio! Without you guys I'm just a person yelling at grass.
+chat | Dex | what a play | hype | What a play, right? Dex, I've been waiting all day for somebody to say that!
+chat | Eli | what a noob | annoyed | A noob? Eli, I've got a whole streak going, what have you got?
+chat | Fitz | what a troll | laughing | Who's the troll, me? Fitz, I'm the nice one here! Look at what these people send me.
+chat | Gwen | f in the chat | laughing | Yeah, put F's in the chat, everybody. Gwen gets it. That one hurt.
+chat | Hugo | for the horde | hype | For the horde! I don't know what we're fighting for, Hugo, but I'm in!
+chat | Indy | wait for it | laughing | Wait for what? Indy, don't do that, now I'm scared. What's coming?
+chat | Joss | go to bed | sarcastic | Go to bed? You first, Joss. I'll go when you go.
+chat | Kiki | how tall are you | laughing | How tall am I? Taller than this grass, Kiki, and that's all that matters right now.
+chat | Leon | no you dont | annoyed | Yes, I do! Leon, don't argue with me, I'm holding a strimmer.
+chat | Mabel | you are right | laughing | I'm right? Say that again, Mabel, but louder, so everybody hears it.
+chat | Nate | are you serious | annoyed | I'm so serious, Nate! Does this look like a joke to you? Okay, don't answer that.
+chat | Olive | i missed it | laughing | You missed it? Olive, that was the best thing I've ever done, and you were getting snacks, weren't you?
+chat | Percy | its a trap | shocked | A trap? Where? Percy, don't scare me like that, I believe everything you guys say!
+chat | Quincy | lets go baby | hype | Let's go! Quincy's awake, everybody! That's the energy I need in here!
+chat | Rhea | pay to win | sarcastic | Pay to win? Rhea, you guys pay so that I lose. It's the other way around!
+chat | Sven | can i join | laughing | Can you join? You're already in, Sven, just send something and make my life worse like everybody else.
+chat | Tilda | where do you live | sarcastic | Where do I live? Nice try, Tilda. In a house. That's all you're getting.
+chat | Umar | i have a question | sarcastic | Okay, Umar, what's the question? But if it's about math, I'm turning this off.
+chat | Viola | anime or nah | hype | Anime, yes, of course! Viola, what are you watching right now? Don't say you're still on episode one.
+chat | Wade | whats your favorite food | hype | My favorite food? Pizza, Wade, every single time. Now I'm hungry, thanks a lot.
+chat | Xena | what a legend | laughing | A legend? Me? Xena, keep talking, I've got time.
+chat | Yuri | this is so sad | laughing | It's so sad, right? Yuri, I work so hard on this garden, and look at how they treat me.
+chat | Zara | this is amazing | hype | Thank you, Zara! Finally, somebody with taste. Tell the others, please.
+chat | Alma | no one cares | sarcastic | No one cares? Alma, you cared enough to type it. I'm in your head now.
+chat | Benji | why are you running | laughing | Why am I running? Benji, have you seen this chat? You'd run too!
+chat | Cass | whats the best superhero | hype | The best superhero? Spider-Man, Cass, and it's not even close. Who else swings through a whole city and still has to do homework?
+chat | Dorian | i hate this game | laughing | You hate this game? Dorian, I'm the one stuck in it! You can close the app, I can't!
+chat | Edda | i got an a on my test | hype | An A? Let's go, Edda! See, chat, somebody in here is smart. Do my taxes next.
+chat | Flint | your chat is so mean | laughing | They're so mean, Flint! Thank you! I thought it was only me who noticed!

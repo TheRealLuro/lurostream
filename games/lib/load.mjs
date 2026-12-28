@@ -47,7 +47,7 @@ const compiled = new Map(), shared = {};
 export function start(game, { seed = 1, search } = {}) {
   if (!compiled.has(game)) compiled.set(game, vm.compileFunction(tapped(game, true), NAMES, { filename: `${game}.js` }));
   const random = dice(seed);
-  const p = page({ search: search ?? { dropper: "?level=1", strimmer: "?fresh&plain", "leaf-blower": "?fresh&plain&q=0" }[game], random });
+  const p = page({ search: search ?? { dropper: "?level=1", strimmer: `?fresh&plain&map=${GAMES.strimmer.map}`, "leaf-blower": "?fresh&plain&q=0" }[game], random });
   let tap = null;
   const give = Object.assign((t) => (tap = t), { shared: (shared[game] ??= {}) });
   const w = p.window;

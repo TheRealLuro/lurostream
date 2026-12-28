@@ -42,9 +42,13 @@ const parts = {
     row("A trained voice", voices.length, voices.join(", "), "Press Train in the Train tab"),
   ],
   "Let it answer chat in your words": [
-    gpu(8), row("Luro and llama.cpp", has("models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf") && has("tools/llama.cpp/llama-server.exe"), "models/luro, tools/llama.cpp", `${models} brain`),
+    gpu(8), row("A language model and llama.cpp", (has("models/qwen/Qwen3.5-9B-Ultra-Uncensored-Heretic-Q4_K_M.gguf") || has("models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf")) && has("tools/llama.cpp/llama-server.exe"), "models, tools/llama.cpp", `${models} brain`),
     row("Sentence model", has("models/all-MiniLM-L6-v2/model.onnx"), "models/all-MiniLM-L6-v2", `${models} brain`),
     row("Your answers with their text", written >= 40, `${written} answers`, "It copies how you answer, from the same recordings. 40 or more"),
+  ],
+  "Stream with it": [
+    gpu(12), row("A trained player", players.length, players.join(", "), "uv run --script games/train.py strimmer --minutes 30"),
+    row("TikTok connector (only for real comments and gifts)", has("tools/tiktok/node_modules/tiktok-live-connector/package.json"), "tools/tiktok", "npm install --ignore-scripts --prefix tools/tiktok tiktok-live-connector@2.4.0"),
   ],
 };
 if (process.argv.includes("--json")) console.log(JSON.stringify(parts, null, 1));

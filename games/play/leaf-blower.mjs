@@ -1,5 +1,6 @@
 // Leaf Blower as numbers: one million leaves to herd into the shredders, while viewers tip more out of the sky.
-import { Walker, BODY, visitors, clamp, EVERY } from "./walker.mjs";
+import { Walker, BODY, CROWDED, visitors, clamp, EVERY } from "./walker.mjs";
+import { Herd, HERD } from "./route.mjs";
 export { EVERY };
 
 const WAYS = 12, RINGS = [[0.8, 2], [2, 4], [4, 7], [7, 12], [12, 26]], MILLS = 4;
@@ -7,20 +8,23 @@ const FLAGS = ["flame", "suck", "big", "small", "vacuum", "quick", "magnet", "fa
 export const ACTIONS = ["walk", "side", "run", "turn", "blow"];
 export const SENSES = [...BODY, "blower_spin", "blower_reach", "walk_speed", "push", "leaves_left", "in_trees", "depth_here", "wind_ahead", "wind_right", "carrying",
   ...Array.from({ length: 8 }, (_, d) => `room_${d * 45}deg`), ...RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => `leaves_${a}to${b}m_${d * 30}deg`)),
-  ...Array.from({ length: MILLS }, (_, k) => ["ahead", "right", "near", "working", "jammed"].map((n) => `shredder${k}_${n}`)).flat(), ...FLAGS.map((f) => `${f}_left`), ...visitors(2)];
+  ...Array.from({ length: MILLS }, (_, k) => ["ahead", "right", "near", "working", "jammed"].map((n) => `shredder${k}_${n}`)).flat(), ...FLAGS.map((f) => `${f}_left`), ...visitors(2), ...CROWDED, ...HERD];
 
 const SPOTS = RINGS.flatMap(([a, b]) => Array.from({ length: WAYS }, (_, d) => [0.12, 0.37, 0.62, 0.87].flatMap((u) => [-0.33, 0, 0.33].map((v) => {
   const r = Math.sqrt(a * a + (b * b - a * a) * u), t = ((d + v) / WAYS) * 2 * Math.PI;
   return [Math.cos(t) * r, Math.sin(t) * r];
 }))));
 
+const UNDO = [["fast", "slow"], ["big", "small"]];
 export class LeafBlower extends Walker {
   look(dt) {
     for (const f of FLAGS) this.notice.look(f, this.tap.events.left[f] > 0 ? 1 : 0, dt);
     // Clearing a jam is just holding F next to the shredder, so the hand does it whenever it can.
     const s = this.tap.nearest(), near = s.jammed && !this.tap.carrying && Math.hypot(this.x - s.group.position.x, this.z - s.group.position.z) < this.tap.TOUCH;
-    this.press("KeyF", near ? 1 : -1, dt);
+    // Picking a shredder up and putting it down is one press, when the plan says so.
+    this.press("KeyF", near || this.plan?.press ? 1 : -1, dt);
   }
+  get undo() { return UNDO; }
   left(f) { return this.notice.sees(f) ? Math.max(0.1, this.tap.events.left[f]) : 0; }
   blocked = (x, z) => this.tap.field.blockedAt(x, z);
   mills() {
@@ -46,7 +50,14 @@ export class LeafBlower extends Walker {
       out[i++] = ahead / d; out[i++] = right / d; out[i++] = 1 / (1 + d / 8); out[i++] = mill.s.working ? 1 : 0; out[i++] = mill.s.jammed ? 1 : 0;
     }
     for (const f of FLAGS) out[i++] = Math.min(1, this.left(f) / 5);
-    this.company(out, i, 2);
+    this.crowdAround(out, this.company(out, i, 2), FLAGS);
+    this.plan ??= new Herd("leaf-blower", half, { blocked: this.blocked, tap, thick: (x, z) => {
+      const gx = Math.floor((x + half) / cell), gz = Math.floor((z + half) / cell);
+      let n = 0;
+      for (let b = Math.max(0, gz - 2); b <= Math.min(side - 1, gz + 2); b++) for (let a = Math.max(0, gx - 2); a <= Math.min(side - 1, gx + 2); a++) n += count[b * side + a];
+      return n / (25 * cell * cell);
+    } });
+    this.plan.sense(out, SENSES.length - HERD.length, this);
     return out;
   }
   facts() {

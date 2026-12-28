@@ -1,6 +1,7 @@
 # What data you need
 
-Nothing is included. **The game players need no data:** they make their own by playing. The voice and the words need recordings of one person,
+Nothing is included. **The game players need no data:** they make their own by playing. If one should play like you, record a few of your own games as well
+(**Games**, **You play** in the hub, 10 minutes or more for each game). The voice and the words need recordings of one person,
 all from the same sessions.
 
 ## What to record

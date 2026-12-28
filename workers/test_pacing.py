@@ -34,11 +34,11 @@ def test_the_pause_between_parts_is_exact():
     assert 2.5 < len(x) / RATE < 2.75
 
 
-def test_a_pause_is_soft_room_sound_and_not_nothing():
+def test_a_pause_is_nearly_silent():
     x = run([talk(1), talk(1)])
     middle = x[int(RATE * 1.1):int(RATE * 1.4)]
     level = 20 * np.log10(np.sqrt((middle ** 2).mean()) / np.sqrt((talk(1) ** 2).mean()))
-    assert -42 < level < -36
+    assert -65 < level < -52  # louder than this was heard as hiss
 
 
 def test_the_size_of_the_pieces_does_not_matter():
@@ -72,3 +72,29 @@ def test_short_sound_survives_the_speed_up():
     t = Tempo(RATE, 1.1)
     x = talk(0.02)
     assert np.allclose(np.concatenate([t.feed(x), t.feed(x[:0], last=True)]), x)
+
+
+def test_a_line_that_babbles_or_stops_or_loses_words_is_noticed():
+    import numpy as np
+    from pacing import fault, shortened, sounding
+    rate = 24000
+    talk = lambda seconds: (0.2 * np.sin(2 * np.pi * 180 * np.arange(int(seconds * rate)) / rate)).astype(np.float32)
+    rest = lambda seconds: np.zeros(int(seconds * rate), np.float32)
+    fine = np.concatenate([talk(1.5), rest(0.3), talk(1.5)])
+    assert fault(fine, rate, 8) == 0 and fault(talk(0.9), rate, 1) == 0
+    babble = np.concatenate([fine, rest(0.2), talk(5)])
+    assert fault(babble, rate, 7) > 1 and fault(np.concatenate([talk(1), rest(1.8), talk(1)]), rate, 6) > 0.3
+    assert fault(talk(1), rate, 14) > 1 and fault(rest(2), rate, 3) == 100
+    assert len(shortened(babble, rate, 7)) / rate < 3.7 and sounding(shortened(babble, rate, 7), rate).sum() * 0.02 > 2.9
+
+
+def test_only_a_line_that_drags_or_rushes_is_changed():
+    from pacing import haste
+    rate = 24000
+    talk = lambda seconds: (0.2 * np.sin(2 * np.pi * 180 * np.arange(int(seconds * rate)) / rate)).astype(np.float32)
+    assert haste(talk(4.0), rate, 10) == 1 and haste(talk(5.0), rate, 10, breaths=1.0) == 1 and 1.05 < haste(talk(4.55), rate, 10) < 1.1 and haste(talk(9), rate, 10) == 1.1 and haste(talk(3), rate, 1) == 1
+    fast = Tempo(rate, haste(talk(4.55), rate, 10)).feed(talk(4.55), last=True)
+    assert 4.05 < len(fast) / rate < 4.35
+    assert 0.92 < haste(talk(3.4), rate, 10) < 0.97 and haste(talk(2.0), rate, 10) == 0.87
+    calm = Tempo(rate, haste(talk(3.3), rate, 10)).feed(talk(3.3), last=True)
+    assert 3.45 < len(calm) / rate < 3.7

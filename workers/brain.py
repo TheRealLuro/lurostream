@@ -9,6 +9,7 @@ good moment or bad moment, and answers {"id", "mood", "speed", "text", "like"}, 
 was shown. Usage: uv run --script workers/brain.py <data folder> [Luro's address]
 """
 import json
+import math
 import os
 import re
 import socket
@@ -16,11 +17,19 @@ import subprocess
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 from pathlib import Path
 
 import numpy as np
 
-from corpus import UNSAFE, build, situation
+from corpus import build, situation
+from demos import LINES, own
+from judge import COMMENT_CHECK, LINE_CHECK, line_question
+from limits import CLAIMS, MACHINE, allowed, asks_if_real
+from situations import BIG, EVENTS, RUSH, called, comments, hail, named
+from spoken import spoken
+from style import Style, flat, once, punch, repeats, words
 from wording_score import copied
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,29 +41,43 @@ React to the new situation the way you would: the same kind of words, energy, jo
 Say something about what just happened. Do not reuse a whole old answer and do not sound like an assistant.
 "..." is where you really pause, so put it only where you would stop. Never take a side in politics: dodge it like you do.
 No emoji and no stage directions."""
+LIVE = """You are a live streamer playing a game and talking to chat. You are told what just happened, and you write what you say out loud, word for word, with how you say it in front: (mood, speed).
+Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. One or two whole sentences that belong together.
+The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did what to whom.
+Talk like in the earlier lines, with the same words and the same grammar: loud, cocky, funny, a little dramatic, never like an assistant. When it hits you, say it twice. Say the viewer's name once.
+When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
+What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji."""
+CLEAR = 3  # from here on a line makes sense, see sense()
+NONSENSE = 0.5  # below this nothing is said at all
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
+WARMTH = 0.9  # how freely Luro picks its words
 ALWAYS = 40  # answers that are in every prompt. Luro reads them only once, so they cost no time
 SHOWN = 8  # answers to the most similar situations
 COPIED = 8  # more words in a row than this from one old answer is repeating, not reacting
 THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
+SHRUG = re.compile(r"(doesn.t|does not|didn.t|did not|don.t) (even )?(matter|affect|bother|care|do anything)|\bno big deal|\bit.s fine\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
-# Any chat model that llama.cpp can run may take Luro's place.
-MODEL = os.environ.get("BRAIN_MODEL", str(ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"))
+QWEN = Path(os.environ.get("BRAIN_MODEL") or ROOT / "models/qwen/Qwen3.5-9B-Ultra-Uncensored-Heretic-Q4_K_M.gguf")  # writes the lines. Read side by side with Luro's on the same events and comments, its lines made sense far more often
+LURO = ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"  # does it when Qwen is not there
+LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run. Fits Luro only
+LIKE = 0.5  # how much of it counts. At full strength it makes up things that never happened, at a quarter it sounds more like an assistant than like the owner
 
 
 def start_luro():
-    """Luro on the graphics card, about 3.5 GB. Gives the address and the running program."""
+    """The language model on the graphics card, about 5.8 GB. Gives the address and the running program."""
+    luro = not QWEN.exists()
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", MODEL,
-                               "-ngl", "99", "-c", "6144", "-np", "1", "--swa-full",  # keeps the examples in memory
-                                "--host", "127.0.0.1", "--port", str(port)],
+    server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(LURO if luro else QWEN),
+                               "-ngl", "99", "-c", "24576", "-np", "4", "--jinja", "--cache-ram", "0",  # it kept 5 GB of old prompts in memory, and the desks have theirs anyway. Four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
+                               *(["--swa-full"] if luro else []), *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if luro and LIKE and LIKE_ME.exists() else []),
+                                "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
     address = f"http://127.0.0.1:{port}"
     for _ in range(240):
         if server.poll() is not None:
-            raise RuntimeError("Luro did not start. It needs about 3.5 GB of free graphics memory")
+            raise RuntimeError("Luro did not start. It needs about 6 GB of free graphics memory")
         try:
             with urllib.request.urlopen(address + "/health", timeout=1):
                 return address, server
@@ -62,6 +85,136 @@ def start_luro():
             time.sleep(0.5)
     server.kill()
     raise RuntimeError("Luro took too long to start")
+
+
+def opening(text):
+    """The first two words, to notice two lines that start the same."""
+    return re.findall(r"[a-z']+", text.lower())[:2]
+
+
+HANGING = re.compile(r"(?:(?:(?<=[.!?])|,)\s*(?:and |but |so |like,? )*you know what[.!?]+)+$", re.I)  # announces something that never comes
+
+
+def ended(text):
+    """Without a last sentence that never came to its end."""
+    return whole[0] if (whole := re.match(r".*[.!?]", text, re.S)) and len(whole[0].split()) > 2 else text
+
+
+COUNTS = "two three four five six seven eight nine ten twenty hundred".split()
+
+
+def miscounts(text, scene):
+    """Says a number that nobody told it, like "six events" when there were four."""
+    words_of = lambda t: re.findall(r"[a-z]+", spoken(t).lower())
+    said, known, told = words_of(text), set(words_of(scene)), set(words_of(scene.split("\n")[0]))  # the level and the streak come later. They do not count events
+    return sum(w in COUNTS and w not in (told if after in ("events", "things", "at", "gifts", "of") else known) for w, after in zip(said, said[1:] + [""]))
+
+
+def steady(text, most):
+    """At most so many written pauses. The owner stops once in 17 words, Luro after every shout, and the voice really waits at every one."""
+    parts = re.split(r"\.\.\.+", text)
+    out = parts[0]
+    for i, p in enumerate(parts[1:], 1):
+        rest = p.strip()
+        out += ("..." if i <= most and rest else "." if not rest or rest[0].isupper() else ",") + p
+    return out
+
+
+def hollow(text):
+    """Mostly the same words again: "Chat, chat, chat, chat" or "bro, bro, bro, no, no, no"."""
+    ws = words(text)
+    return len(ws) > 5 and len(set(ws)) < 0.6 * len(ws)
+
+
+FILLERS = re.compile(r"\b(honestly|seriously|basically|literally|totally|absolutely|you know|i guess|period|i swear|trust me|clutch|chaos|just)\b", re.I)
+
+
+LIMP = re.compile(r"\b(nice one|i appreciate|appreciate (?:the|it|that)|i guess|kind of|sort of|a classic|it's (?:also|just|still)|that's just|not (?:even )?sure|pretty much|at least|i suppose|a bit|quite|simple as that|i need a (?:minute|moment)|whatever|annoying|ridiculous)\b", re.I)
+
+
+def piled(text, names):
+    """Calls two people in one breath, like "bro, Mia" or "guys, River": nobody talks like that."""
+    who = "|".join(map(re.escape, names)) or "$^"
+    call = "bro|dude|man|yo|guys|chat|everyone"
+    return len(re.findall(rf"\b(?:{call}),? (?:{who})\b|\b(?:{who}),? (?:{call})\b|\b(?:{call}), (?:{call})\b", text, re.I))
+
+
+def picks_up(message, text, first=14):
+    """The beginning of the answer says what the comment was about."""
+    ws = {w[:5] for w in words(message) if len(w) > 3 or w.isdigit()} or {w for w in words(message)}
+    return not ws or bool(ws & {x for w in words(text)[:first] for x in (w[:5], w)})
+
+
+def unanswered(message, text, user):
+    """How far an answer misses its comment: nobody can tell what it is about, or it talks about the viewer instead of to them."""
+    about = re.search(rf"\b{re.escape(user.split()[0])}\b[^.!?]{{0,24}}\b(says|said|asks|asked|wants to know)\b", text) if user else None
+    return (2.5 if not picks_up(message, text) else 0) + (2.5 if turned(message, text) else 0) + (4 if about else 0) + 0.8 * len(LIMP.findall(text))
+
+
+YOU = {"you": "you", "u": "you", "ya": "you", "your": "your", "ur": "your", "youre": "you're", "you're": "you're", "yours": "your"}
+
+
+def turned(message, text):
+    """Whoever says a comment back has to turn it around: "you are the best" is "I'm the best?" out loud. True when it stayed as it was."""
+    said, asked = re.findall(r"[a-z']+", re.split(r"[.!?]", text.lower())[0]), re.findall(r"[a-z']+", message.lower())
+    pairs = lambda ws: {(YOU[a], b) for a, b in zip(ws, ws[1:]) if a in YOU}
+    return bool(pairs(asked) & pairs(said))
+
+
+def mixed_up(text, scene):
+    """Talks about a thing from the other game: a shredder while it cuts grass with a strimmer."""
+    return sum(re.search(word, text, re.I) is not None and re.search(word, scene, re.I) is None and re.search(other, scene, re.I) is not None
+               for word, other in ((r"shredder|leaf blower", r"grass|strimmer|lawn|blade"), (r"strimmer|\bblade", r"leaf|leaves|shredder|blower")))
+
+
+def limp(text):
+    """A shrug, where the owner would yell: "It's a nice one, but it's also annoying"."""
+    return 1.3 * len(LIMP.findall(text)) + (1.2 if not re.search(r"[!?]", text) else 0) + (0.6 if "!" not in text else 0)
+
+
+def habits(text, before, scene):
+    """What makes line after line sound like the same machine: the same small words, a name at the start every time, and "again" for the first time."""
+    here, lately = [{w.lower() for w in FILLERS.findall(t)} for t in (text, " ".join(before[-4:]))]
+    starts = lambda t: re.match(r"[A-Z]\w+(?: [A-Z]\w+)?(?:,| \w+ed\b| (?:just|made|sent|put|gave|got|says|said|built|cut|locked)\b)", t) is not None
+    return (0.7 * max(0, len(here - {"just"}) - 1) + 0.9 * len(here & lately) + (2 if before and starts(text) and starts(before[-1]) else 0)
+            + (4 if re.search(r"\b(second|third|fourth|fifth) time\b", text, re.I) and "time already" not in scene else 0)
+            + (3 if re.search(r"\b(he|she|him|his|her)\b", text, re.I) and not re.search(r"\b(he|she|him|his|her)\b", scene, re.I) else 0)  # nobody knows that about a viewer
+            + (4 if re.search(r"\bagain\b|\banother\b", text, re.I) and "time already" not in scene and not re.search(r"\bagain\b|\banother\b|\bmore\b", scene) else 0))
+
+
+def stiff(text, scene, vocabulary):
+    """Long words that the owner never says, like "completely overwhelmed by this chaos". What the scene says is fine."""
+    known = set(words(scene)) | vocabulary
+    return 2.5 * sum(len(w) > 7 and w not in known for w in set(words(text)))
+
+
+def parrot(scene, text):
+    """Only tells what happened, in the words it was told: "Bento dropped a giant leaf on my garden". Everybody saw that already."""
+    same = lambda t: re.sub(r"\b(your|you|my|me|i)\b", "x", once(t).lower())
+    return max(0, copied(same(text), [same(scene)]) - 4)
+
+
+def deaf(way, text):
+    """Was told to call out to chat or the mods, and does not. Or to say something more than once, and says it once."""
+    if not way:
+        return 0
+    calls = re.search(r"\b(chat|mods)\b", way, re.I) and not re.search(r"\b(chat|mods?|guys|everyone|everybody|y'all|you all)\b", text, re.I)
+    return 2 * bool(calls) + 2 * bool(re.search(r"\b(again and again|over and over|more than once|twice)\b", way) and not repeats(words(text)))
+
+
+def echo(text, before, names=()):
+    """Nearly the same sentence as one of the last lines, in other words: "stop making that grass grow back", "stop making grass grow right behind me"."""
+    own = {w for n in names for w in words(n)}
+    of = lambda t: {w for w in words(t) if len(w) > 3} - own
+    here = of(text)
+    return 4 * max((max(0.0, len(here & of(b)) / max(4, min(len(here), len(of(b)))) - 0.45) for b in before[-4:]), default=0)
+
+
+def fresh(text, before):
+    """Without whole sentences that were just said."""
+    said = {re.sub(r"\W+", " ", part).strip().lower() for line in before[-4:] for part in re.split(r"(?<=[.!?])\s+", line)}
+    parts = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(p for p in parts if len(p.split()) < 4 or re.sub(r"\W+", " ", p).strip().lower() not in said)
 
 
 def chat_messages(text):
@@ -75,13 +228,28 @@ def chat_messages(text):
     return calm, political
 
 
+def forgot(s, text):
+    """The names a line should say and does not. When three or more things happened at once, one name is enough, unless everybody asked something."""
+    names = list(dict.fromkeys(s.get("names") or ()))
+    missing = [n for n in names if not named(text, n)]
+    return missing if s.get("every") or len(names) < 3 and not s.get("crowd") else names[:1] if len(missing) == len(names) else []
+
+
 class Brain:
     def __init__(self, data, address):
         from picker import MiniLM
 
         self.address, self.answers = address, build(data)
+        self.own = own(data)
+        self.style = Style(self.answers, self.own)
+        self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
+        self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])}
+        self.lines_near = [*LINES, *self.own]
+        self.shown = [once(d["said"]) for d in self.lines_near]
+        self.thanked = np.array([d.get("big", False) for d in self.lines_near])
         self.embed = MiniLM(ROOT / "models/all-MiniLM-L6-v2")
         self.known = self.embed([a["message"] for a in self.answers])
+        self.near = self.embed([a["message"] for a in self.lines_near])
         self.calm, self.political = (self.embed(m) for m in chat_messages(CHAT.read_text(encoding="utf-8")))
 
     def is_politics(self, message, without=None):
@@ -92,10 +260,15 @@ class Brain:
             political = np.delete(political, without)
         return bool(political.max() > calm.max())
 
-    def always(self, without=()):
-        """The same mix of answers every time, spread over everything the owner recorded."""
+    def always(self, without=(), game=False):
+        """The same mix of answers every time, spread over everything the owner recorded. For a `game` three out of four are
+        reactions to games, gifts and quiet moments, because that is where the owner gets loud."""
         left = [a for a in self.answers if a["id"] not in without]
-        return [left[int(i)] for i in np.linspace(0, len(left) - 1, min(ALWAYS, len(left)))]
+        spread = lambda some, n: [some[int(i)] for i in np.linspace(0, len(some) - 1, min(n, len(some)))]
+        if not game:
+            return spread(left, ALWAYS)
+        loud = spread([a for a in left if a["kind"] != "chat"], ALWAYS * 3 // 4)
+        return spread([a for a in left if a["kind"] == "chat"], ALWAYS - len(loud)) + loud
 
     def similar(self, kind, message, without=(), shown=SHOWN, about=None):
         """The owner's answers to the most similar situations, the closest one last, where Luro pays most attention."""
@@ -104,11 +277,11 @@ class Brain:
         order = [i for i in np.argsort(-near) if self.answers[i]["id"] not in without and about in (None, self.answers[i]["about"])]
         return [self.answers[i] for i in order[:shown]][::-1]
 
-    def ask(self, messages, seed=None):
+    def ask(self, messages, seed=None, moods=None):
         body = {"messages": messages, "temperature": 0.9, "top_p": 0.95, "max_tokens": 260, "cache_prompt": True,
                 # Without the budget it still writes a hidden note to itself when the answer has a fixed shape.
                 "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0,
-                "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": SHAPE}}}
+                "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": SHAPE if moods is None else {**SHAPE, "properties": {**SHAPE["properties"], "mood": {"enum": moods}}}}}}
         if seed is not None:
             body["seed"] = seed
         request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -130,7 +303,7 @@ class Brain:
                 out = self.ask(self.prompt(shown, now, generic), None if seed is None else seed + 1000 * again)
             except json.JSONDecodeError:  # cut off in the middle
                 continue
-            if not out["text"].strip() or UNSAFE.search(out["text"]):
+            if not out["text"].strip() or not allowed(out["text"]):
                 continue
             # A good way to dodge is worth repeating. Everything else has to be about what just happened.
             runs = {a["id"]: copied(out["text"], [a["said"]]) for a in self.answers if not politics}
@@ -143,13 +316,160 @@ class Brain:
             parroted |= again_said
         return best[1] if best and best[0] < 10 else {"mood": "chill", "speed": "normal", "text": "Alright... Moving on.", "like": []}
 
+    def odds(self, before, last, a, b, slot):
+        """How much more likely the model says `a` than `b`."""
+        body = {"messages": [*before, {"role": "user", "content": last}], "temperature": 0, "max_tokens": 1, "logprobs": True, "top_logprobs": 20, "id_slot": slot, "cache_prompt": True,
+                "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
+        request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=30) as reply:
+            top = json.load(reply)["choices"][0]["logprobs"]["content"][0]["top_logprobs"]
+        yes, no = (sum(math.exp(t["logprob"]) for t in top if t["token"].strip().lower() == w) for w in (a, b))
+        return math.log((yes + 1e-6) / (no + 1e-6))
+
+    def sense(self, scene, text):
+        """How sure the model is that a normal person would say this at that moment. On 16 good and 15 odd lines the good ones scored higher in 92 of 100 pairs,
+        and only in 70 without the examples in judge.py: good ones got about 4, odd ones about 1."""
+        return self.odds(LINE_CHECK, line_question(scene, text), "ok", "odd", 2)
+
+    def matters(self, text):
+        """How much everybody watching would react if this comment was answered: above 1 is worth it even in a busy chat, below 0 hardly anybody cares.
+        On 30 comments that matter and 41 that do not, 99 of 100 pairs were in the right order."""
+        return self.odds(COMMENT_CHECK, text, "yes", "no", 3)
+
+    def examples(self):
+        """What is in front of every line, always the same, so Luro reads it only once: some of each kind, and the owner's own answers that somebody else can follow."""
+        spread = lambda some, n: [some[int(i)] for i in np.linspace(0, len(some) - 1, min(n, len(some)))] if some else []
+        of = lambda kind: [a for a in LINES if a["kind"] == kind]
+        mine = lambda kind: [a for a in self.own if a["kind"] == kind]
+        half = lambda kind, n: [*spread(of(kind), n - len(m)), *m] if (m := spread(mine(kind), n * 3 // 5)) else spread(of(kind), n)
+        kinds = half("bad moment", 9), half("chat", 9), half("good moment", 8), spread(of("quiet"), 4)
+        return [self.example(a) for some in zip_longest(*kinds) for a in some if a]  # mixed, so no kind is far away
+
     @staticmethod
-    def prompt(shown, now, generic):
+    def example(a):
+        return situation(a["kind"], called(a["user"]) if a["user"] else "", a["message"]), a["mood"], a["said"]
+
+    def closest(self, s, shown=5):
+        """The lines for the situations that are most like this one, the closest last, because Luro looks at the end the most.
+        Only one of them is about the very same thing, and not always the same one: with more, Luro only wrote them down again."""
+        near = self.near @ self.embed([s["message"]])[0]
+        if s["kind"] == "chat":
+            near[near > 0.9] = -1  # the same comment again: what was said then would only be repeated
+        elif s["kind"] == "quiet":
+            near += self.dice.normal(size=len(near)) * 0.15  # there are only few kinds of quiet moments, so they get other examples every time
+        near = near + 0.3 * (self.thanked == (s.get("note") == BIG)) + self.dice.normal(size=len(near)) * 0.04
+        out, seen, own_ones = [], set(), 0
+        for i in np.argsort(-near):
+            a, mine = self.lines_near[i], i >= len(LINES)
+            # Some of the closest are always the owner's own, because the others only know what an event is, and not how the owner talks about it.
+            if a["kind"] == s["kind"] and a["about"] not in seen and (own_ones < 2 if mine else len(out) - own_ones < shown - min(2, len(self.own))):
+                out.append(self.example(a)), seen.add(a["about"])
+                own_ones += mine
+            if len(out) == shown:
+                break
+        return out[::-1]
+
+    def lines(self, s, recent=(), about=lambda user, gift=False: ""):
+        """Like line(), but comments that wait together get one answer each, said one after the other. In one line for two people, Luro mixed them up or forgot one."""
+        ms = s.get("moments") or ()
+        if s.get("form") != "chats" or len(ms) < 2:
+            return self.line(s, recent, " ".join(filter(None, (about(u, s["kind"] != "chat") for u in dict.fromkeys(m.get("user") for m in ms) if u))))
+        said = []
+        for m in ms:
+            if one := self.line({**comments([m]), "way": ("", 5, 18)}, [*recent, *said], about(m["user"]), tries=2):
+                said.append(one)
+        return {**said[0], "text": " ".join(x["text"] for x in said), "now": situation(s["kind"], "", s["message"])} if said else None
+
+    def line(self, s, recent=(), about="", without=(), tries=3):
+        """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
+        what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
+        politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
+        scene = situation(s["kind"], s.get("user", ""), s["message"])
+        way = s.get("way")  # an idea for this one, see FORMS in situations.py
+        size = way[1:] if way else (3, 16) if s.get("short") else (5, 26)
+        hurry = size[1] <= RUSH
+        notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
+                 "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+        now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
+        near = [] if politics else self.closest(s)
+        began = time.time()
+        before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
+        for _ in range(tries):
+            if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
+                break
+            said = [self.style.flavour(s["kind"], before, self.dice, len(set(s.get("names") or ())) == 1) for _ in (0, 1)]  # each of the two gets other words of the owner to talk with
+            if s["kind"] == "chat":
+                said[1] = ""  # not every answer has a saying in it, and a forced one is worse than none
+            told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
+            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
+                text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
+                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
+                    continue
+                sense = self.sense(s.get("check") or scene, text)
+                old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
+                demo = copied(once(text), self.shown)
+                again = copied(once(text), [once(b) for b in before]) if before else 0
+                wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
+                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
+                         + (5 if hollow(text) else 0) + self.beside(s, text) + self.style.dry(s["kind"], text, before) + 2.5 * piled(text, s.get("names") or ()))
+                if best is None or wrong < best[0]:
+                    best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
+            if best and best[0] < 2:
+                break
+        # A line that nobody understands is worse than a short silence.
+        if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
+            return None
+        if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
+            best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
+        if not hurry:
+            best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
+        return best[1]
+
+    @staticmethod
+    def beside(s, text):
+        """How far a reaction misses what happened: it names neither the event nor what it does, says thanks for something bad, or shrugs it off."""
+        said, bad = re.findall(r"[a-z]+", text.lower()), s.get("form") in ("hurt", "crowd", "lost")
+        off = 3 if s.get("topic") and not any(w.startswith(t) for w in said for t in s["topic"]) else 0
+        if s.get("quiet") and s.get("topic") and len(said) < 8:  # asks its question and stops
+            off += 3
+        if bad and not s.get("thanks") and THANKS.search(text):
+            off += 3
+        if s.get("form") in ("hurt", "help", "crowd") and re.search(r"\banother\b|\bagain\b", text, re.I) and not re.search(r"\bagain\b|\btime already\b|\ball the time\b|\bone more\b|\banother\b", s["message"]):
+            off += 2.5  # "another tornado", and it was the first one
+        return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
+
+    def go_on(self, recent, now, near, moods, speeds, most, slot=0):
+        """One line from Luro as {mood, speed, text, cut}, or None."""
+        messages = [{"role": "system", "content": LIVE}]
+        for scene, mood, text in [*self.examples(), *near]:
+            messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({mood}, fast) {text}"}]
+        for r in recent:
+            messages += [{"role": "user", "content": r["now"]}, {"role": "assistant", "content": f"({r['mood']}, {r['speed']}) {r['text']}"}]
+        body = {"messages": messages + [{"role": "user", "content": now}], "temperature": WARMTH, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True, "id_slot": slot,
+                "max_tokens": 20 + round(1.6 * most), "repeat_penalty": 1.0,
+                # After so many sentences the line is over. It then ends by itself, where a limit on the words would cut it off in the middle.
+                "grammar": 'root ::= "(" (%s) ", " (%s) ") " part (" " part){0,%d}\npart ::= [^\\n()\\[\\].!? ] [^\\n()\\[\\].!?]+ ("..." | "?!" | "." | "!" | "?")' % (*(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)), max(1, round(most / 8))),
+                "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
+        request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=60) as reply:
+            choice = json.load(reply)["choices"][0]
+        m = re.match(r"\((\w+), (\w+)\) (.+)", choice["message"]["content"].strip(), re.S)
+        if not m:
+            return None
+        text, cut = re.sub(r"\s+", " ", m[3].replace("*", "")).strip(), choice["finish_reason"] == "length"
+        if cut and (whole := re.match(r".*[.!?]", text)):  # up to the last sentence that is complete
+            text, cut = whole[0], len(whole[0]) < 0.5 * len(text)
+        return {"mood": m[1], "speed": m[2], "text": text, "cut": cut}
+
+    @staticmethod
+    def prompt(shown, now, generic, recent=()):
         messages = [{"role": "system", "content": GENERIC if generic else RULES}]
         for a in shown:
             said = {"mood": a["mood"], "speed": a["speed"], "text": a["said"]}
             messages += [{"role": "user", "content": situation(a["kind"], a["user"], a["message"])},
                          {"role": "assistant", "content": json.dumps(said, ensure_ascii=False)}]
+        for r in recent:  # what was said on this stream, as the conversation it is
+            messages += [{"role": "user", "content": r["now"]}, {"role": "assistant", "content": json.dumps({k: r[k] for k in ("mood", "speed", "text")}, ensure_ascii=False)}]
         return messages + [{"role": "user", "content": now}]
 
 

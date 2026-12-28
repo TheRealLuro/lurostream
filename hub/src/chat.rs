@@ -4,6 +4,9 @@ use crate::model::*;
 use anyhow::{Result, bail};
 use std::collections::{HashMap, HashSet};
 
+/// Kinds of message that were added later, so an older chat file of the owner has none.
+const LATER: [Reaction; 1] = [Reaction::Tease];
+
 pub const BUNDLED: &str = include_str!("../assets/chat.txt");
 
 #[derive(Clone, Debug, Default)]
@@ -74,6 +77,7 @@ impl ChatBank {
                 "gift" => bank.messages.entry(Reaction::Gift).or_default(),
                 "game bad" => bank.messages.entry(Reaction::GameBad).or_default(),
                 "game good" => bank.messages.entry(Reaction::GameGood).or_default(),
+                "tease" => bank.messages.entry(Reaction::Tease).or_default(),
                 "suggestion" => bank.messages.entry(Reaction::Suggestion).or_default(),
                 "troll" => bank.messages.entry(Reaction::Troll).or_default(),
                 "politics" => bank.messages.entry(Reaction::Politics).or_default(),
@@ -84,6 +88,12 @@ impl ChatBank {
                 },
             };
             list.push(line.to_owned());
+        }
+        if text != BUNDLED && !bank.messages.is_empty() && LATER.iter().any(|r| !bank.messages.contains_key(r)) {
+            let ours = Self::parse(BUNDLED)?;
+            for r in LATER {
+                bank.messages.entry(r).or_insert_with(|| ours.messages[&r].clone());
+            }
         }
         for r in Reaction::ALL {
             if bank.messages.get(&r).is_none_or(Vec::is_empty) {

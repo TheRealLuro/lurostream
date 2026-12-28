@@ -35,7 +35,7 @@ def digits(text):
     """A number as people say it. Four digits without a comma go in pairs, like a year or a graphics card."""
     if "," in text:
         return digits_plain(text.replace(",", ""))
-    if len(text) == 4 and text[0] != "0" and text[1:] != "000" and not text.startswith("200"):
+    if len(text) == 4 and text.isdigit() and text[0] != "0" and text[1:] != "000" and not text.startswith("200"):
         first, last = number(int(text[:2])), int(text[2:])
         return f"{first} hundred" if last == 0 else f"{first} oh {SMALL[last]}" if last < 10 else f"{first} {number(last)}"
     return digits_plain(text)

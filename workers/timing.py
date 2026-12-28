@@ -70,6 +70,18 @@ def pauses(x, text, scores, encode, blank):
     return after, last - first
 
 
+def halves(x, text, after, longest, least=5):
+    """Where to cut a clip that is too long: at its longest pause that leaves two good parts. Gives (seconds, first text, second text) or None."""
+    words, whole = text.split(), len(x) / 16000
+    cuts = [(b - a, (a + b) / 2, i) for a, b in silences(x)[2] for i, gap in enumerate(after[:-1])
+            if gap >= PAUSE and abs(gap - (b - a)) < 1e-6 and max((a + b) / 2, whole - (a + b) / 2) <= longest
+            and min((a + b) / 2, whole - (a + b) / 2) >= least]
+    if not cuts:
+        return None
+    _, at, i = max(cuts)
+    return at, " ".join(words[:i + 1]), " ".join(words[i + 1:])
+
+
 def mark(text, after):
     """The text with "..." wherever there is a real pause, and nowhere else."""
     out = []

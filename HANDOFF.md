@@ -1,61 +1,71 @@
 # Handoff
 
-For the next person or Claude agent. State on 27 December 2026.
+For the next person or Claude agent. State on 28 December 2026.
 
 ## The idea
 
-A copy of a streamer that can run a stream by itself: chat and viewer events come in, it picks what to answer, writes it in the streamer's
-words, says it in their voice, and plays a game that viewers can disturb. A small trained player handles the game, because a language model
-is far too slow for that. Everything runs on one PC with 12 GB of graphics memory.
+A copy of a streamer that can run a stream by itself: chat and gifts come in, it picks what to answer, writes it in the streamer's words,
+says it in their voice, and plays a game that viewers can disturb. A small trained player handles the game, because a language model is far
+too slow for that. Everything runs on one PC with 12 GB of graphics memory.
+
+## How it fits together
+
+    TikTok LIVE ── games/tiktok.mjs ──► game page (games/watch.mjs, port 7410) ◄── trained player (games/players/<game>.json)
+                                          │  a gift's coins decide the event           ten decisions a second
+                                          │  GET /_moments: gifts, comments, what happened
+                                          ▼
+                                        workers/talker.py ── picker.py: which comments matter
+                                          │                └─ brain.py: writes two lines, keeps the one that makes sense
+                                          │  POST /_voice: the line, spoken by workers/voice.py
+                                          ▼
+                                        OBS or TikTok LIVE Studio opens http://127.0.0.1:7410/stream
+
+The hub starts all of it: **Live**, **Quick start for TikTok**.
 
 ## What is here, and how sure we are
 
 | Part | State | How we know |
 |---|---|---|
 | Training harness (`games/train.py`, `serve.mjs`, `check.mjs`, `try.mjs`) | Works | Starter game: 0.83 against 0.11 for doing nothing, after 1.2 minutes |
-| Dropper player | Good, except in a storm | See the table below |
-| Strimmer player | Learned, short training | See below |
-| Leaf Blower player | **Has not learned** | No better than random moves. It stands still about half the time |
+| Training that never stops (`games/nonstop.py`) | Works | A new player only takes over when it is better by more than the measuring error |
+| Dropper player | Good | Usually about 32 levels in a row with a normal chat, 86 at best |
+| Strimmer player | Good | See below |
+| Leaf Blower player | Good in points, not in streaks | Shreds more than twice what a person did, but its streak is often only 1 to 2 levels |
+| Learning from your own play (`mine.py`, `replay.mjs`, **Games**, **You play**) | Works | Tests. Eleven minutes of play were enough to take over the way of mowing |
 | Viewer events | All 97 work | Each is checked against the real game by a test |
-| On screen = drawing off | Works for Strimmer and Leaf Blower | Tests. For Dropper `same.test.mjs` has to be run again: its senses have changed since |
-| Recording, counting, sorting (`hub/`) | Works | Tests, and used for real sessions |
-| Voice training and live voice | Works | Scored 0.91 of 1 against real recordings, from 25 minutes of talking. Pauses are the weakest part, about 0.6 |
-| Words (`brain.py`) | Works | Scored 0.77, where 0 is the plain model and 1 is the person |
-| Message to first sound | 0.9 to 1.4 s | Typed messages, on an RTX 5070 with everything loaded |
-| Choosing which comment to answer (`picker.py`) | Works alone, **not connected** | Tests. The hub collects its training data ("picks") but does not use it yet |
-| Real chat, real donations | **Not connected** | The hub uses made-up chat from `hub/assets/chat.txt` |
-| Player and voice together | **Not connected** | The two halves have never run as one |
-| Speech filter | **Not finished** | Dodges politics and blocks a few obvious threats (`UNSAFE` in `corpus.py`). Slurs, sexual content about minors, self-harm, private details and other threats still need hard blocks |
+| Recording, counting, sorting (`hub/`) | Works | 71 tests, and used for real sessions |
+| Voice training and live voice | Works | Scored 0.91 of 1 against real recordings, from 25 minutes of talking |
+| Words (`brain.py`, `style.py`) | Works | Uses the owner's sayings in about 55 to 80% of its lines. The owner does in 69% |
+| Reaction time | 1 to 9 s | From the event to the first word, in a simulated busy hour. About 10 s when many gifts pile up |
+| Real TikTok comments and gifts | Comments work, **gifts are untested** | Tried on a public LIVE. Nobody sent a gift while it was connected |
+| Inside TikTok LIVE Studio | **Untested** | OBS was tried and works. LIVE Studio uses the same link |
+| Speech filter (`limits.py`) | Works, but keep an ear on it | Blocks slurs (also inside usernames), threats, self-harm, sexual content about minors and where somebody lives, before anything is spoken |
 
 No data, models or trained players are in this repository. `docs/DATA.md` says what to record and `docs/MODELS.md` what to download.
 A face is not part of this kit.
 
 ### How good the players were
 
-Made with `try.mjs`, the same games for everyone. "Give or take" is the range the average can be off by.
+What is cleared in a minute with a normal chat, on the same lawns for every player. The person's numbers come from their recorded games, so
+they did not get exactly the same events.
 
-| Game | Crowd | Measure | Trained | Random moves |
-|---|---|---|---|---|
-| Dropper | normal | levels finished | 98%, give or take 3 | 5% |
-| Dropper | storm | levels finished | 32%, give or take 9 | 2% |
-| Strimmer | normal | tufts of grass a second | 1,130, give or take 115 | 227 |
-| Strimmer | storm | tufts of grass a second | 370, give or take 206 | 151, give or take 97 |
-| Leaf Blower | normal | leaves shredded and cleared | 1,820, give or take 905 | 1,410, give or take 874 |
+| Game | Person | Player |
+|---|---|---|
+| Strimmer, tufts of grass | about 35,000 | about 34,000 |
+| Leaf Blower, leaves shredded | about 42,000 | about 105,000 |
 
-- **Dropper in a storm** is close to the limit. A viewer's Push can throw the player where nobody could recover in time: about 27 to 30% of
-  pushes. The player survives about as many as a person with a 0.35 s reaction could. Do not expect much from more training there.
-- **Level 1 to 100 in one go** has not been reached with events on. In 12 hours of game time a storm sent it back 853 times. "Restart Game" and
-  "Reset Timer" undo progress however well it plays.
+Speed is not everything in Strimmer. What stands in thin strips between the rows was 22% of the cut area with fixed lanes. It is 8% now that
+rows are laid from the edge of the grass, and the person leaves 8.5%. The older player cut about 15% more in a minute by swinging the blade,
+which looked nothing like a person. This one had practised for 12 minutes.
 
 ## What to do next
 
-1. **Leaf Blower.** Its reward is mostly the change in how much work is left, which hardly moves while walking. Try a reward for leaves pushed
-   towards a shredder, shorter tries, and starting close to a shredder. Compare with `try.mjs`, not with the reward.
-2. **Longer training for Strimmer,** about 30 minutes, then the `busy` and `storm` crowds.
-3. **Connect the player to the hub,** so the voice can react to what happens: `watch.mjs` already gives every number at `/_facts`.
-4. **Connect the picker,** then real chat. A stream is seen a few seconds late, so there is time to think before answering: use it.
-5. **The speech filter,** checked before a line is spoken, in code and not only in the prompt.
-6. **Before going public:** an AI label, and an honest answer to "are you a real person". Out of the box it may claim to be human.
+1. **Try a real gift.** The code follows what TikTok sends, but nobody has seen one arrive.
+2. **Leaf Blower's streaks.** It is strong over a minute and still loses levels when viewers undo its work near the end.
+3. **Many gifts at once.** Reactions then take about 10 seconds. The language model and the voice share one graphics card.
+4. **Dropper has no recordings of a person yet.** `mine.mjs` only covers the two garden games.
+5. **Before going public:** turn on the platform's label for AI content. Asked whether it is real, it makes a joke and never
+   claims to be human (`asks_if_real`), but it does not say outright that it is an AI. Decide what is right for your viewers.
 
 ## Decisions, and why
 
@@ -68,7 +78,12 @@ Made with `try.mjs`, the same games for everyone. "Give or take" is the range th
   by one with a real pause between them.
 - **Clips whose text does not match the sound are left out.** A voice trained on text with missing last words goes on talking after the line.
 - **The words come from examples, not from training.** `brain.py` shows the model the person's own answers to the most similar moments. New
-  recordings count at once, and no second model has to be trained.
+  recordings count at once, and no second model has to be trained. `style.py` counts which sayings are theirs, how often they use them and
+  where in the sentence, and gives the model one of them as a hint.
+- **Two lines are written at a time and one is said.** A second look asks whether the line makes sense to somebody who hears only that. If none
+  does, nothing is said.
+- **A gift is worth its coins, not its name.** `gifts.mjs` turns coins into an event of about the same price, so every gift does something.
+- **Rows are laid from the grass, not from a map.** Fixed lanes left strips wherever a row went wrong. See `Lawn` in `route.mjs`.
 - **Chat replies are made without any PC tools,** so no message can talk its way to the computer.
 
 ## Traps
@@ -76,5 +91,7 @@ Made with `try.mjs`, the same games for everyone. "Give or take" is the range th
 - Two heavy jobs at once run out of memory, and the message may not say so. "The voice did not start" is often that.
 - Changing `SENSES` makes older players useless. `brain.mjs` refuses them on purpose. Train again.
 - A test that fails only sometimes in `games/` usually means real time or `Math.random()` got into the game. `check.mjs` looks for it.
-- Python tests: 54, about half a minute. Game tests: seconds. The first build of the hub takes some minutes.
+- Python tests: about 130. Most take a second, `test_picker.py` half a minute. The first build of the hub takes some minutes.
+- Without `--cache-ram 0` llama-server keeps gigabytes of old prompts in normal memory.
+- Training waits by itself while a stream is on (`--give-way 7410`). A stream needs about 10 GB of graphics memory.
 - The hub is Windows only, because of the audio and process handling. The games part also runs on macOS and Linux, but we only tested Windows.

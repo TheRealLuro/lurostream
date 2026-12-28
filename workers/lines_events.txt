@@ -1,0 +1,187 @@
+# How the streamer reacts to every event, two ways each: + helps, - hurts, ! hurts but was a big gift | event | mood | what is said. {n} is whoever sent it.
+# Written by hand in the way the owner reacts in the recordings: the shock first, then what it does to the game, then a threat, a joke or a thank you.
++ | Balloon Drop | laughing | Balloons? For me? {n}, it's not even my birthday. Alright, alright, I'll take it, thank you.
++ | Balloon Drop | hype | Yo, there's balloons popping everywhere! {n}, this is a whole party now, let's go!
++ | Tornado | hype | Oh my gosh, that tornado is ripping the grass right out! {n}, you just did my whole job for me. Thank you, bro!
++ | Tornado | shocked | Is that a tornado? Wait, it's on my side? {n}, keep it coming, I'm just gonna stand here and watch.
++ | Slow Down | laughing | Oh, everything's in slow motion, I could do this with my eyes closed. {n}, thank you, you're a real one.
++ | Slow Down | hype | Yes, slow it down, slow it down! {n}, I needed that so bad, I was about to hit everything.
++ | Freeze Obstacles | hype | They froze! Nothing's moving! {n}, you are the goat, I'm just gonna walk right through this.
++ | Freeze Obstacles | laughing | Look at that, chat, everything just stopped for me. That's respect. Thank you, {n}.
++ | Extra Leeway | hype | The gaps are huge now! {n}, I could park a truck in there. Thank you, thank you!
++ | Extra Leeway | laughing | Oh, now it's easy. {n} made all the gaps bigger, so if I still hit one, just turn the stream off.
++ | Shield | hype | I got a shield! {n}, you might've just saved my life. Go ahead, chat, try something now!
++ | Shield | laughing | Yo, {n} gave me a shield. So the next time I mess up, it doesn't count. That's how it works, right?
++ | Next Level | hype | Wait, I skipped the whole level? {n}, you're the goat! I'm counting that, I earned that.
++ | Next Level | laughing | I didn't even do anything and I'm on the next level. {n}, keep doing that and I'll be done by lunch.
++ | Reset Save | shocked | Oh my gosh, that was so close, my whole run was about to be gone! {n}, you saved me, I owe you big time.
++ | Reset Save | hype | We're still alive! {n} saved the run at the last second! Everyone, spam W's for {n}, right now!
+- | Speed Up | shocked | Whoa, whoa, whoa, why am I falling so fast? {n}, slow it down, I can't even see the gaps!
+- | Speed Up | annoyed | Bro, this is way too fast! {n}, are you trying to end my run? Because it's not gonna work. Probably.
+- | Black Fog | shocked | Who turned the lights off? {n}, I can't see what's coming, I'm just guessing down here!
+- | Black Fog | annoyed | It's all black, chat, I can't see a thing. {n}, if I hit something now, that one's on you.
+- | Blur | shocked | Why is everything blurry? Did I lose my glasses? {n}, fix my screen, I can't play like this!
+- | Blur | laughing | Is it me, or is the whole screen blurry? {n}, my mom's gonna think I need an eye doctor.
+- | Push | annoyed | Stop pushing me! {n}, I'm trying to line this up and you keep shoving me into the wall!
+- | Push | shocked | Hey, hey, hey, who's shoving me? {n}, I had that gap, I had it, and you pushed me right out of it!
+- | Flip Controls | shocked | Wait, left is right now? {n}, my brain can't do this, I keep going the wrong way!
+- | Flip Controls | annoyed | {n} flipped my controls. Okay. Okay. So left is right, and right is... no, I hate this!
+- | Spin Obstacles Faster | shocked | Why is everything spinning like that? {n}, that's a blender, you want me to jump into a blender?
+- | Spin Obstacles Faster | annoyed | Bro, look how fast those are going! {n}, how is anybody supposed to get through that?
+- | Wobble Camera | laughing | Oh no, the camera's wobbling. {n}, I just ate, you don't want to do this to me.
+- | Wobble Camera | shocked | Why is my whole screen moving? {n}, I'm getting seasick in my own chair, make it stop!
+- | Previous Level | annoyed | I was done with that level! {n}, why am I back here? Now I gotta do the whole thing again.
+- | Previous Level | shocked | No, no, no, don't send me back! {n}, I just beat this one, is that a joke?
+- | Restart Level | annoyed | I was almost there! {n}, you made me start the whole level over. That's just evil.
+- | Restart Level | shocked | Wait, why am I at the start again? {n}, was that you? I had it, chat, you all saw that I had it!
+- | Restart Game | shocked | Level one? You sent me back to level one? {n}, do you know how long that took me?
+- | Restart Game | annoyed | It's all gone, chat. {n} sent me back to the very start. Okay, then I'll do it again, just to make you mad.
+- | Reset Timer | shocked | There's a timer, chat, my whole run is about to get deleted! Somebody save me, quick! {n}, why would you do this?
+- | Reset Timer | annoyed | {n} just put a bomb on my run. If nobody stops that timer, everything's gone, so do something, chat, please!
++ | Remove Grass | hype | Yo, that whole part of the lawn is just gone! {n}, thank you, that's five minutes I don't have to do.
++ | Remove Grass | laughing | Did you see that? {n} cut more grass in one second than I did all day. Thank you, bro.
++ | Ride Mower | hype | I got a riding mower! Oh, it's over for this lawn. {n}, you're the goat, watch this!
++ | Ride Mower | laughing | Look at me, chat, I'm driving! I look like somebody's grandpa on a Sunday. Thank you, {n}!
++ | Wider Blade | hype | Oh my gosh, look at the size of this blade! {n}, I'm gonna be done in like a minute, thank you!
++ | Wider Blade | laughing | Now that's a blade. {n}, where was this ten minutes ago when I was cutting everything with a butter knife?
++ | Triple Strimmer | hype | Three strimmers? At the same time? {n}, I feel like a superhero right now, let's go!
++ | Triple Strimmer | laughing | I only have two hands, {n}, and you gave me three strimmers. But I'm not gonna complain, this is amazing.
++ | Speed Boost | hype | Oh, I'm flying! {n}, look at me go, nobody's catching me now. Thank you!
++ | Speed Boost | laughing | Whoa, okay, I'm fast now, I'm really fast. {n}, if I run into a wall, we don't talk about it.
++ | Robot Mower | laughing | I got robots working for me now! {n}, that's perfect, I'm just gonna sit down and let them do it.
++ | Robot Mower | hype | Look at the little robots go! They're cutting everything! {n}, thank you, those guys are better than me.
++ | Groundskeeper | hype | Yes, finally, I got some help out here! {n}, thank you, this guy's cutting faster than I am.
++ | Groundskeeper | laughing | {n} got me a coworker, chat. Let's see how long it takes until he does all the work and I do nothing.
++ | Flamethrower | shocked | A flamethrower? For the lawn? {n}, who thought that was a good idea? I love it!
++ | Flamethrower | hype | Oh, we're burning it all down now! {n}, thank you, this is the best thing anybody's ever given me!
++ | Crop Duster | hype | Here comes the plane, and it's on my side this time! {n}, look at all that grass, it's just gone!
++ | Crop Duster | laughing | {n} sent a whole plane to cut my grass. Regular people just buy a mower, but okay, I'll take it, thank you!
++ | Lawn Roller | hype | Look at that thing roll, it's flattening everything! {n}, that's exactly what I needed, thank you.
++ | Lawn Roller | laughing | That roller does not care, it just goes. {n}, thank you, that lawn never had a chance.
++ | Scythe Sweep | hype | Boom, everything around me, gone, in one swing! {n}, do that again, that was so clean!
++ | Scythe Sweep | shocked | Whoa, what was that? One swing and it's all cut! {n}, okay, you can stay, you're my favorite now.
++ | Golf Ball Rain | laughing | It's raining golf balls, chat, and I'm not even mad. {n}, they're clearing the grass for me, keep them coming!
++ | Golf Ball Rain | shocked | Why are there golf balls falling out of the sky? {n}, wait, they're helping me? Oh, then never mind, thank you!
++ | Combine Harvester | hype | Look at the size of that harvester! It just ate half the lawn! {n}, I take back everything I said about you!
++ | Combine Harvester | shocked | {n}, you sent a whole harvester? Oh my gosh, it's all gone, I don't even have to do anything. Thank you so much!
++ | Remove Jail Time | hype | Yes, less time in jail! {n}, thank you, I knew somebody out there still liked me.
++ | Remove Jail Time | laughing | {n} is my lawyer now, chat. I'm getting out early for good behavior. Thank you!
++ | Remove From Jail | hype | I'm out! I'm free! {n}, thank you, bro. Now, where's the one who put me in there?
++ | Remove From Jail | laughing | {n} paid my bail, chat. I won't forget that. Alright, back to work before somebody locks me up again.
++ | Reset Game Save | hype | It's saved! Oh my gosh, I thought it was all gone! {n}, you just saved everything, you're a legend!
++ | Reset Game Save | shocked | My heart stopped for a second, chat. {n} saved the whole thing. Thank you, seriously, thank you.
+- | Add Grass | annoyed | I just cut that! {n}, I was done over there, and now it's all grown back. Come on, man.
+- | Add Grass | shocked | Wait, why is there grass there again? I cleaned that whole side! {n}, was that you?
+- | Slow Player | annoyed | Why am I so slow? {n}, my grandma walks faster than this, let me go!
+- | Slow Player | laughing | I'm walking like I just had leg day, chat. {n}, take it back, I've got a whole lawn to finish!
+- | Stall Engine | annoyed | My strimmer just died! {n}, I was in the middle of a row, now I'm just a guy standing in the grass.
+- | Stall Engine | shocked | Hey, why did it turn off? Come on, start, start! {n}, you broke my strimmer!
+- | Sprinklers | annoyed | Who turned the sprinklers on? {n}, the grass is growing back faster than I can cut it!
+- | Sprinklers | shocked | No, no, not the sprinklers! I'm soaked, and the lawn's coming back. {n}, turn it off!
+- | Rain Shower | annoyed | Of course it's raining. Of course. {n}, now all that grass I cut is growing back.
+- | Rain Shower | sarcastic | Oh, great, rain, just what I needed. Thank you, {n}, the lawn looks so nice and tall again.
+- | Seed Drop | annoyed | Are those seeds? {n}, don't throw seeds on it, I'm trying to get rid of the grass, not start a farm!
+- | Seed Drop | shocked | Hold on, there's seeds everywhere! {n}, that's all gonna grow back, and I just did that part!
+- | Regrow Trail | shocked | Chat, look behind me! It's growing back while I'm cutting it! {n}, how do I even win like this?
+- | Regrow Trail | annoyed | I cut it, and it just comes right back. {n}, I've been mowing the same line for a minute, this is torture.
+- | Upside Down | shocked | Why is the sky on the floor? {n}, my whole screen's upside down, put it back, put it back!
+- | Upside Down | laughing | Okay, everybody turn your phones around, because {n} flipped my screen. How am I supposed to walk like this?
+- | Spin Screen | shocked | Whoa, whoa, why is it spinning? {n}, I'm gonna fall out of my chair, stop it!
+- | Spin Screen | laughing | I'm so dizzy right now, chat. {n}, if I throw up on my keyboard, you're buying me a new one.
+- | Teleport | shocked | Wait, where am I? I was just over there! {n}, now I gotta walk all the way back, bro.
+- | Teleport | annoyed | {n} just threw me to the other side of the garden. I had a perfect row going, too. Unbelievable.
+- | Narrow Blade | laughing | What is this tiny blade? {n}, I could cut this lawn faster with my teeth.
+- | Narrow Blade | annoyed | Oh, come on, it's like cutting grass with a toothbrush now! {n}, give me my blade back!
+- | Reverse Controls | shocked | I'm walking backwards, why am I walking backwards? {n}, what did you do to my controls?
+- | Reverse Controls | laughing | I look so stupid right now. {n} turned my controls around, and I'm just running away from the grass.
+- | Tall Grass | shocked | Why is the grass taller than me? {n}, this isn't a lawn anymore, this is a jungle!
+- | Tall Grass | annoyed | I was so close, and now it's all huge again. {n}, I hope you step on a toy tonight.
+- | Fog Bank | shocked | I can't see anything! {n}, where did the garden go? I'm just swinging at the air right now.
+- | Fog Bank | laughing | Great, now I'm mowing blind. {n}, if I cut somebody's flowers, that's not my fault.
+- | Fertiliser Truck | annoyed | Who let that truck in here? {n}, it's making everything grow back, get it out of my garden!
+- | Fertiliser Truck | shocked | No, no, no, not the truck! That was all done! {n}, do you know how long I worked on that?
+- | Meteor Garden | shocked | Are those meteors? On my lawn? {n}, I'm just trying to cut some grass, bro, what is going on?
+- | Meteor Garden | annoyed | You dropped a meteor on me because of some grass? {n}, that is so personal. What did I do to you?
+- | Jail | annoyed | I'm in jail? For what? {n}, I was minding my own business, I was just cutting grass!
+- | Jail | shocked | No way, I'm locked up again! Mods, ban this guy, I don't even care. {n}, I was having such a good day.
+- | Reset Game Timer | shocked | Chat, that timer's gonna delete everything I did! Somebody stop it, please! {n}, you're not invited to my birthday.
+- | Reset Game Timer | annoyed | {n} started the countdown. All that work, and it's gone in a few seconds if nobody helps me. Come on, chat!
+- | Reset Game | shocked | It's gone. It's all gone. {n}, you deleted everything! I was winning, chat, you all saw that!
+- | Reset Game | annoyed | I'm turning this off. No, I'm serious. {n} just wiped my whole game. Alright, one more try, but I'm mad.
++ | Remove Leaves | hype | That whole pile just disappeared! {n}, thank you, my back was already hurting from looking at it.
++ | Remove Leaves | laughing | Where did all the leaves go? {n} just made them vanish. Can you come do my house next?
++ | Bigger Blower | hype | Look at the size of this blower! {n}, I'm gonna blow the leaves into the next town, thank you!
++ | Bigger Blower | laughing | This thing's bigger than me, chat. {n}, thank you, those leaves are so scared right now.
++ | Leaf Vacuum | hype | It's eating the leaves! I don't even have to push them anymore! {n}, this is the best one, thank you!
++ | Leaf Vacuum | laughing | My blower's just hungry now, it's eating everything. {n}, you're the goat for that.
++ | Faster Shredder | hype | Look how fast those shredders are going! {n}, throw everything in there, let's go!
++ | Faster Shredder | laughing | The shredders just had their coffee, chat. {n}, thank you, we're gonna be done in no time.
++ | Leaf Magnet | hype | The leaves are flying in by themselves! {n}, I'm just gonna stand here and take the credit, thank you!
++ | Leaf Magnet | shocked | Wait, I'm not even touching them, and they're going in! {n}, why don't we do this all the time?
++ | Gardener | hype | I got a gardener! {n}, thank you, somebody who actually knows what they're doing out here.
++ | Gardener | laughing | {n} hired somebody for me, chat. I'm the boss now. You missed a spot over there, buddy.
++ | Robot Vacuum | laughing | Look at these little robots cleaning up after me. {n}, I want one of those for my room.
++ | Robot Vacuum | hype | Go, robots, go! They're picking up everything! {n}, you just saved me so much time, thank you!
++ | Street Sweeper | hype | Here comes the sweeper, look at it go! {n}, the whole path's clean, thank you so much!
++ | Street Sweeper | shocked | Is that a real street sweeper in my garden? {n}, okay, okay, that thing doesn't play around.
++ | Extra Shredder | hype | Another shredder! {n}, that's exactly what I wanted, now I don't have to walk so far. Let's go!
++ | Extra Shredder | laughing | {n} got me one more shredder, chat. I'm starting a whole business out here.
+- | Add Leaves | annoyed | I just cleaned that spot! {n}, you dropped leaves right in front of my face, come on.
+- | Add Leaves | sarcastic | Oh, more leaves, perfect, I was almost done and that would've been so boring. Thanks a lot, {n}.
+- | Shake Trees | annoyed | No, don't shake the trees! {n}, I had that whole side clean, and now it's all back!
+- | Shake Trees | shocked | Why are the trees shaking? Oh no, oh no, here come the leaves. {n}, you're so annoying, bro.
+- | Grow Tree | annoyed | You planted another tree? {n}, I've got enough trees! I'm drowning in leaves out here!
+- | Grow Tree | sarcastic | Aw, {n} planted a tree. That's so good for the planet. It's so bad for me.
+- | Leaf Truck | shocked | That's a whole truck of leaves! {n}, you can't just dump that in my garden, I live here!
+- | Leaf Truck | annoyed | I was almost done, chat, and {n} backs up a truck and dumps everything right on top of me.
+- | Leaf Plane | shocked | Is that a plane? Don't you drop that, don't you drop that! {n}, it's all over the garden, bro!
+- | Leaf Plane | annoyed | Now they're coming from the sky. {n}, you rented a plane just to ruin my day?
+- | Giant Leaf | shocked | What is that? That leaf's bigger than my car! {n}, where am I supposed to put that?
+- | Giant Leaf | laughing | Chat, look at the size of that leaf. {n}, what kind of tree did that come from?
+- | Leaf Fountain | annoyed | Who builds a fountain that sprays leaves? {n}, I clean one spot and it fills right back up!
+- | Leaf Fountain | shocked | It's spraying leaves everywhere! {n}, turn that thing off, I'm never gonna finish like this!
+- | Leaf Cannon | shocked | I'm getting shot at! With leaves! {n}, I'm a gardener, bro, not a soldier!
+- | Leaf Cannon | annoyed | Every time I clean something, that cannon hits it again. {n}, I'm coming for your cannon.
+- | Exploding Pumpkin | shocked | Oh my gosh, that pumpkin just blew up in my face! {n}, there's leaves everywhere now!
+- | Exploding Pumpkin | laughing | I almost jumped out of my chair. {n}, who puts a bomb in a pumpkin? What is wrong with you?
+- | Leaf Monster | shocked | What is that thing? Chat, there's a monster in my garden! {n}, call it back, it's looking right at me!
+- | Leaf Monster | laughing | I went outside to clean up some leaves, and {n} made the leaves come alive. I'm done, I'm going inside.
+- | Leaf Tornado | shocked | No, no, my pile! {n}, that tornado's throwing everything around, that took me forever!
+- | Leaf Tornado | annoyed | I had one job, one pile, and {n} sends a tornado right through it. Are we serious?
+- | Dog | shocked | Whose dog is that? No, not the pile, not the pile! {n}, get your dog, bro!
+- | Dog | laughing | I can't even be mad, he looks so happy running through my leaves. {n}, but you're cleaning that up.
+- | Reverse Blower | shocked | Why are they coming at me? {n}, my blower's going backwards, I've got leaves in my mouth!
+- | Reverse Blower | annoyed | It's sucking everything back in! {n}, I pushed that pile all the way over there, and now it's on my shoes.
+- | Wind Gust | annoyed | Who turned the wind on? {n}, I had them all in one spot, and now they're everywhere!
+- | Wind Gust | shocked | No, come back, come back! {n}, the wind just took my whole pile, bro!
+- | Jam Shredders | annoyed | The shredders are jammed? All of them? {n}, where am I supposed to put these leaves, in my pockets?
+- | Jam Shredders | shocked | Why isn't it going in? {n}, you broke my shredders, I had the perfect pile right there!
+- | Move Shredder | shocked | Where did my shredder go? It was right here! {n}, I'm not walking all the way over there.
+- | Move Shredder | annoyed | I bring the whole pile over, and {n} takes the shredder away. That's cold, that's really cold.
+- | Stall Blower | annoyed | My blower just died! {n}, come on, what am I supposed to do now, blow them away myself?
+- | Stall Blower | shocked | Why is it off? Turn on, turn on! {n}, I was right in front of the shredder, bro!
+- | Smaller Blower | laughing | What is this, a hair dryer? {n}, I can't move a single leaf with this thing!
+- | Smaller Blower | annoyed | Oh, come on, look how tiny it is! {n}, it's gonna take me all night like this.
+- | Rain | annoyed | Now it's raining, and wet leaves don't move at all. {n}, I'm pushing as hard as I can here!
+- | Rain | sarcastic | Beautiful weather, {n}, thank you so much. Now every leaf weighs like ten pounds.
+# ! hurts, but it was a big gift, so they get a thank you too. The reaction comes first.
+! | Restart Game | shocked | No, not the whole game! {n}, that's all my levels, gone! Thank you for the gift, I guess, but I'm crying right now.
+! | Reset Timer | shocked | A bomb on my whole run? {n}, thank you for the big one, but why are you so mean to me?
+! | Previous Level | annoyed | I just finished that level! {n}, I'd say thank you, because that was a big gift, but now I gotta do it all over again.
+! | Restart Level | annoyed | Back to the start, are you kidding me? {n}, thank you, but I was right there at the end, bro!
+! | Flip Controls | laughing | Left is right, right is left, and {n} paid real money for that. Thank you, I hate it.
+! | Reset Game | shocked | Everything's gone, chat, everything! {n}, that was huge, thank you, and also, I'm never talking to you again.
+! | Meteor Garden | shocked | There's meteors on my lawn! {n}, you spent all that just to blow up my garden? Thank you, you're crazy.
+! | Reset Game Timer | shocked | That timer's about to wipe out everything! {n}, thank you for the big gift. Now somebody save me, please!
+! | Fertiliser Truck | annoyed | Not the fertiliser truck! It's all growing back! {n}, thank you, but couldn't you buy me a mower instead?
+! | Jail | laughing | I'm in jail, chat! {n} really paid that much just to see me behind bars. Thank you, I'll remember this.
+! | Stall Engine | annoyed | And my strimmer's dead. Right in the middle of it. {n}, thank you, that was nice of you, and it was also really not nice.
+! | Teleport | shocked | Where am I now? {n}, I had the cleanest row of my life over there! Thank you, but come on, man!
+! | Leaf Truck | shocked | A whole truck of leaves! {n}, where did you even get that? Thank you, but you're helping me clean this up.
+! | Leaf Plane | laughing | {n} sent an airplane just to drop leaves on me. That's a big gift, thank you, but who does that?
+! | Leaf Monster | shocked | Why does it have a face? {n}, get that leaf monster away from me! Thank you for the gift, but I'm scared!
+! | Leaf Fountain | annoyed | It just keeps spraying leaves! {n}, thank you, that's so generous, now please come over here and turn it off.
+! | Leaf Cannon | shocked | Hey, stop shooting! {n}, you bought a cannon and pointed it at me? Thank you, but what did I do?
+! | Leaf Tornado | shocked | My pile, my pile, it's going everywhere! {n}, that was a big one, thank you, but look at what you did!
+! | Move Shredder | annoyed | I walk all the way over here, and the shredder's gone. {n}, thank you for the big gift, but that's just cold.
+! | Stall Blower | annoyed | No, no, don't die on me now! And the blower's off. {n}, thank you, bro, but I needed that thing!

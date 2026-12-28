@@ -1,30 +1,50 @@
-// The whole run in one go: level 1 to 100 with viewers interfering all the way, dying and trying again like the
-// real game does.   node games/marathon.mjs storm [player.json] [seed] [skip,these,events]
+// One long run through the endless levels with viewers interfering all the way. How many levels in a row does the player finish?
+//   node games/marathon.mjs [dropper|strimmer|leaf-blower] normal [player.json] [seed] [skip,these,events] [hours of game time]
 import fs from "node:fs";
-import { Practice, SENSES } from "./lib/dropper.mjs";
 import { Brain } from "./play/brain.mjs";
 import { Viewers } from "./play/viewers.mjs";
+import { Levels } from "./play/levels.mjs";
 import { dice } from "./lib/page.mjs";
 
-const [crowd = "storm", file = new URL("./players/dropper.json", import.meta.url), seed = 1, skip = "", hours = 3] = process.argv.slice(2);
-const p = new Practice(Number(seed), { crowd: "none" }), { tap, me } = p, brain = new Brain(JSON.parse(fs.readFileSync(file)), SENSES), senses = new Float32Array(SENSES.length);
-p.begin({ level: 0, crowd: "none", place: false });
-p.viewers = new Viewers("dropper", { crowd, random: dice(Number(seed) + 99), skip: skip.split(",") });
-const tries = new Array(100).fill(0), first = new Array(100).fill(null);
-let seconds = 0, deaths = 0, top = 0, mode = "", since = 0, sentBack = 0, level = 0;
-while (seconds < hours * 3600 && !(tap.level === 99 && tap.mode === "won")) {
+const words = process.argv.slice(2), game = ["dropper", "strimmer", "leaf-blower"].includes(words[0]) ? words.shift() : "dropper";
+const [crowd = "normal", file = new URL(`./players/${game}.json`, import.meta.url), seed = 1, skip = "", hours = 3] = words;
+const { Practice, SENSES } = await import(`./lib/${game}.mjs`), brain = new Brain(JSON.parse(fs.readFileSync(file)), SENSES), senses = new Float32Array(SENSES.length);
+const p = new Practice(Number(seed), { crowd: "none", fps: 30 }), { tap, me } = p;
+await p.ready?.();
+p.begin({ level: 0, crowd: "none", place: false, fresh: true });
+p.viewers = new Viewers(game, { crowd, random: dice(Number(seed) + 99), skip: [...skip.split(","), ...(tap.maps ? [] : ["Reset Game", "Reset Game Timer", "Reset Game Save"])] });
+let seconds = 0, crashes = 0, finished = 0, top = 0;
+const long = hours * 3600, report = (best) => {
+  console.log(JSON.stringify({ game, crowd, seed: Number(seed), best_streak: best, usual_streak: +(finished / Math.max(1, crashes)).toFixed(1), levels_finished: finished, crashes, highest_level: top, minutes: +(seconds / 60).toFixed(1), donations: p.viewers.sent }));
+  process.exit(0);
+};
+
+if (!tap.maps) {
+  // The garden games. Running out of time counts as a crash.
+  const l = (p.levels = new Levels(game, tap, { random: dice(Number(seed) + 7) })), gift = tap.gift;
+  tap.gift = (g) => { l.note(g); gift(g); };
+  for (let was = 0; seconds < long; ) {
+    me.act(brain.think(me.sense(senses)));
+    for (let f = 0; f < p.frames; f++) p.frame();
+    seconds += p.frames * p.dt;
+    if (l.now > was) finished += l.now - was;
+    was = l.now; crashes = l.misses; top = Math.max(top, l.level);
+  }
+  report(l.best);
+}
+
+let mode = "", since = 0;
+while (seconds < long) {
   if (tap.mode !== mode) {
-    if (tap.mode === "dead") { deaths++; tries[tap.level]++; }
-    if (tap.mode === "ready" && mode !== "ready") me.rest();
+    if (tap.mode === "dead") crashes++;
+    if (tap.mode === "won") finished++;
+    if (tap.mode === "ready") me.rest();
     mode = tap.mode;
   }
-  if (tap.level < level) sentBack++;
-  level = tap.level;
-  if (level > top || first[level] === null) { top = Math.max(top, level); first[level] ??= seconds; }
+  top = Math.max(top, tap.level + 1);
   if (me.alive && since <= 0) { me.act(brain.think(me.sense(senses))); since = 6; }
   since--;
   p.frame();
   seconds += 1 / 60;
 }
-const hardest = tries.map((n, i) => [i + 1, n]).sort((a, b) => b[1] - a[1]).slice(0, 5);
-console.log(JSON.stringify({ crowd, seed: Number(seed), reached: top + 1, finished: tap.level === 99 && tap.mode === "won", minutes: +(seconds / 60).toFixed(1), deaths, donations: p.viewers.sent, times_sent_back: sentBack, most_deaths_on_level: hardest }));
+report(me.streak.best);

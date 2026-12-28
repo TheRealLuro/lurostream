@@ -5,21 +5,38 @@ import { Hand, Key, Notice } from "./hand.mjs";
 export const EVERY = 0.1; // seconds between decisions
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const deg = 180 / Math.PI;
-const TURN = 2.6; // the fastest a relaxed hand turns, in radians a second
 const PIXEL = 0.0023; // how far one mouse pixel turns the view, from the game
+
+/**
+ * Our own rule, which the games do not have: two events that undo each other cancel out. The longer one keeps the difference, and
+ * two of the same length are both gone. `left` holds the seconds left of every event.
+ */
+export function cancelOut(left, pairs) {
+  for (const [a, b] of pairs) {
+    if (!(left[a] > 0 && left[b] > 0)) continue;
+    const more = Math.abs(left[a] - left[b]) < 0.05 ? 0 : left[a] - left[b];
+    left[a] = Math.max(0, more);
+    left[b] = Math.max(0, -more);
+  }
+}
 
 export class Walker {
   constructor(tap, input) {
     this.tap = tap;
     this.input = input;
-    this.mouse = new Hand(1, 9);
-    this.keys = { KeyW: new Key(0.22), KeyS: new Key(0.22), KeyA: new Key(0.22), KeyD: new Key(0.22), ShiftLeft: new Key(0.5), Space: new Key(0.3), KeyF: new Key(0.2) };
+    this.turns = 1.8; // the fastest a relaxed hand turns, in radians a second
+    this.mouse = new Hand(1, 5); // turns start and end gently
+    this.keys = { KeyW: new Key(0.4, 0.35), KeyS: new Key(0.4, 0.35), KeyA: new Key(0.4, 0.35), KeyD: new Key(0.4, 0.35), ShiftLeft: new Key(0.8, 0.35), Space: new Key(0.5, 0.35), KeyF: new Key(0.2) };
+    this.fuss = { keys: 0, swings: 0 }; // keys pressed or let go, and turns that changed sides
+    this.side = 0;
     this.want = [0, 0, 0, 0, 1];
     this.notice = new Notice(0.25);
     this.speed = { x: 0, z: 0, turn: 0 };
     this.old = { x: 0, z: 0, yaw: 0 };
+    this.pinned = this.free = 0; // seconds it has pushed without moving, and seconds left of stepping free
     this.part = 0; // a mouse moves in whole pixels, so the rest is carried over
     this.decisions = 0;
+    this.plan = null; // made by the game's own player
     this.scenery = new Set(tap.scene.children);
     this.movers = [];
   }
@@ -27,8 +44,10 @@ export class Walker {
     this.mouse.rest();
     this.notice.rest();
     for (const [code, k] of Object.entries(this.keys)) { if (k.down) this.input.key(code, false); k.rest(); }
+    this.plan?.reset();
     this.want = [0, 0, 0, 0, 1];
-    this.part = this.decisions = 0;
+    this.part = this.decisions = this.side = this.pinned = this.free = 0;
+    this.fuss = { keys: 0, swings: 0 };
     const b = this.tap.body;
     this.old = { x: b.position.x, z: b.position.z, yaw: b.rotation.y };
     this.speed = { x: 0, z: 0, turn: 0 };
@@ -45,15 +64,19 @@ export class Walker {
     this.mouse.want[0] = this.want[3];
     this.decisions++;
   }
-  press(code, want, dt) { if (this.keys[code].move(want, dt)) this.input.key(code, this.keys[code].down); }
+  press(code, want, dt) { if (this.keys[code].move(want, dt)) { if (code !== "KeyF") this.fuss.keys++; this.input.key(code, this.keys[code].down); } }
   /** Call once before every frame of the game. */
   frame(dt) {
-    const [walk, side, run, , fire = 1] = this.want;
-    this.press("KeyW", walk, dt); this.press("KeyS", -walk - 0.5, dt);
-    this.press("KeyD", side - 0.25, dt); this.press("KeyA", -side - 0.25, dt);
+    cancelOut(this.tap.events.left, this.undo);
+    const [wantWalk, wantStrafe, run, , fire = 1] = this.want, [walk, strafe] = this.stepFree(wantWalk, wantStrafe, dt);
+    // Unsure means walking on. Stopping takes a clear decision, or it could stand there undecided for ever.
+    this.press("KeyW", walk + 0.25, dt); this.press("KeyS", -walk - 0.5, dt);
+    this.press("KeyD", strafe - 0.25, dt); this.press("KeyA", -strafe - 0.25, dt);
     this.press("ShiftLeft", run, dt); this.press("Space", fire, dt);
     this.mouse.move(dt);
-    this.part += (this.mouse.at[0] * TURN * dt) / PIXEL;
+    const side = Math.abs(this.mouse.at[0]) > 0.08 ? Math.sign(this.mouse.at[0]) : 0;
+    if (side && side !== this.side) { if (this.side) this.fuss.swings++; this.side = side; }
+    this.part += (this.mouse.at[0] * this.turns * dt) / PIXEL;
     const pixels = Math.trunc(this.part);
     if (pixels) { this.input.turn(pixels); this.part -= pixels; }
     // Speed as it really turned out, whatever the viewers did to it.
@@ -65,6 +88,21 @@ export class Walker {
     this.old = { x: this.x, z: this.z, yaw: this.yaw };
     this.watch(dt);
     this.look(dt);
+  }
+  /**
+   * Keys held for half a second without getting anywhere mean that something is in the way, like a tree behind its back. Then it steps
+   * towards the most open side for a moment, as anyone would. Without this it can push against a tree for ever.
+   */
+  stepFree(walk, strafe, dt) {
+    if (this.free > 0) { this.free -= dt; return this.out; }
+    const pushing = ["KeyW", "KeyS", "KeyA", "KeyD"].some((k) => this.keys[k].down), caged = this.tap.events.left.jail > 0 || !!this.tap.events.mods.jail;
+    this.pinned = pushing && !caged && Math.hypot(this.speed.x, this.speed.z) < 0.3 ? this.pinned + dt : 0;
+    if (this.pinned < 0.5) return [walk, strafe];
+    const room = this.room((x, z) => this.blocked(x, z), 5), open = room.map((m, d) => m + room[(d + 1) % 8] / 2 + room[(d + 7) % 8] / 2), turn = (open.indexOf(Math.max(...open)) / 8) * 2 * Math.PI;
+    const part = (v) => (Math.abs(v) < 0.3 ? 0 : Math.sign(v));
+    this.out = [part(Math.cos(turn)), part(Math.sin(turn))];
+    this.pinned = 0; this.free = 0.9;
+    return this.out;
   }
   /** Follows everything a viewer has brought into the garden: machines, animals, storms. */
   watch(dt) {
@@ -79,6 +117,8 @@ export class Walker {
     this.movers = now;
   }
   look() {}
+  /** Pairs of events that undo each other. */
+  get undo() { return []; }
   /** Turns a place in the garden into "ahead of me" and "to my right", in metres. */
   toMe(x, z) {
     const dx = x - this.x, dz = z - this.z, s = Math.sin(this.yaw), c = Math.cos(this.yaw);
@@ -116,6 +156,21 @@ export class Walker {
     }
     return i;
   }
+  /** Everything viewers brought, however many there are: how crowded it is in 8 directions, clockwise from straight ahead, and how much is going on. */
+  crowdAround(out, i, flags) {
+    const start = i;
+    for (let k = 0; k < 8; k++) out[i++] = 0;
+    let n = 0;
+    for (const m of this.movers) {
+      if (m.age <= 0.25) continue;
+      const [ahead, right] = this.toMe(m.x, m.z), way = Math.round((Math.atan2(right, ahead) / (2 * Math.PI)) * 8 + 8) % 8;
+      out[start + way] += 1 / (1 + Math.hypot(ahead, right) / 4);
+      n++;
+    }
+    out[i++] = n / 10;
+    out[i++] = flags.reduce((sum, f) => sum + (this.notice.sees(f) ? 1 : 0), 0) / 10;
+    return i;
+  }
   /** Position, turning and movement by name, in metres, seconds and degrees. */
   whereabouts() {
     const { tap } = this, wrap = (a) => ((((a * deg) % 360) + 540) % 360) - 180, m = tap.events.mods;
@@ -137,3 +192,4 @@ export class Walker {
 }
 export const BODY = ["x", "z", "yaw_sin", "yaw_cos", "speed_ahead", "speed_right", "turning", "hand", "hand_speed", "key_w", "key_s", "key_a", "key_d", "key_run", "key_fire"];
 export const visitors = (most) => Array.from({ length: most }, (_, k) => ["there", "ahead", "right", "coming_ahead", "coming_right"].map((n) => `visitor${k}_${n}`)).flat();
+export const CROWDED = [...Array.from({ length: 8 }, (_, d) => `things_${d * 45}deg`), "things_there", "events_running"];

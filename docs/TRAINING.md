@@ -67,6 +67,12 @@ sometimes one gift sets off a burst. List what they can do with `lasting(name, s
 Crowds: `none`, `quiet`, `normal`, `busy`, `raid`, `storm`: a gift about every 20, 8, 3, 1.2 or 0.9 seconds. Practise with `mixed`, and test
 on each one apart. A player that only met a quiet chat falls apart in a raid.
 
+For a game with a price list in `games/play/prices.mjs` there are also steps `1` to `10`, which are closer to a real stream: a viewer only
+picks a gift, its coins pick a row of events, and chance picks one of them. Steps go from a gift every 40 seconds to one every 3, and from
+one troll in ten viewers to six. Trolls pay for the rows that do most harm, and now and then one attacks with the same gift over and over.
+Practise with `upto5`: mostly step 5, with easier ones mixed in. Move up when the player keeps most of its score. `games/nonstop.py` does
+that by itself.
+
 ## Getting your game in
 
 **It is JavaScript.** The best case: run the game's own code, so the rules are always the real ones. `lib/load.mjs` does this for the three
@@ -102,6 +108,9 @@ player to do worse in the real game, and measure how much. Do not use this with 
 | `--crowd` | mixed | |
 | `--resume` | | Goes on from a saved player. Its `SENSES` have to be the same |
 | `--score` | your `SCORE` | |
+| `--mine` | | A folder with games a person played, to learn from: see `games/README.md` |
+| `--lessons` | a tenth of `--minutes` for a new player, 0 for one that goes on | Minutes of learning from the game's own driver (`drive_` senses) before it practises. For games without one it does nothing |
+| `--like-me` | 0.1 | How much playing like that person still counts afterwards |
 
 It prints a line now and then. `reward` should rise, your score should rise with it, and `loose` should slowly fall.
 

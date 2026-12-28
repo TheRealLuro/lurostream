@@ -2,6 +2,7 @@
 // contact. This file runs both with drawing off and inside the real game on screen, so it must not use anything
 // that only one of them has.
 import { Hand, Key, Notice } from "./hand.mjs";
+import { Streak } from "./streak.mjs";
 
 const PIPE = 10, LOOK = 3, MAPS = 2, DIRS = 8, RINGS = [0.6, 1.3, 2.4, 4], NEAR = 2;
 /** Every timed event, in the order the player is told about them. */
@@ -22,7 +23,7 @@ export const SENSES = (() => {
   }
   for (let k = 0; k < MAPS; k++) for (let r = 0; r < RINGS.length; r++) for (let d = 0; d < DIRS; d++) n.push(`next${k}_safe_${RINGS[r]}m_${(d * 360) / DIRS}deg`);
   for (const e of TIMED) n.push(`${e}_left`);
-  n.push("shield", "push_coming", "flipped", ...BRACE.map((b) => `coming_${b}`), "coming_push_strength", "coming_in");
+  n.push("shield", "push_coming", "flipped", ...BRACE.map((b) => `coming_${b}`), "coming_push_strength", "coming_in", "events_running", "events_waiting");
   return n;
 })();
 
@@ -33,6 +34,7 @@ export class Dropper {
     this.hand = new Hand(2, 12);
     this.shift = new Key(0.3);
     this.notice = new Notice(0.25);
+    this.streak = new Streak(tap);
     this.wantSprint = -1;
     this.steps = 0;
     this.compass = Array.from({ length: DIRS }, (_, d) => [Math.cos((d / DIRS) * 2 * Math.PI), Math.sin((d / DIRS) * 2 * Math.PI)]);
@@ -59,6 +61,8 @@ export class Dropper {
   }
   /** Call once before every frame of the game. */
   frame(dt) {
+    this.tap.cancel();
+    this.streak.frame(dt);
     for (const e of TIMED) this.notice.look(e, this.tap.effects.timers.has(e) ? 1 : 0, dt);
     this.notice.look("shield", this.tap.effects.shield, dt);
     this.notice.look("coming", this.tap.queue[0]?.seq ?? 0, dt);
@@ -130,6 +134,7 @@ export class Dropper {
     const coming = tap.queue.find((e) => e.seq === this.notice.sees("coming"));
     for (const b of BRACE) out[i++] = coming?.id === b ? 1 : 0;
     out[i++] = coming?.id === "push" ? coming.amount / 3 : 0; out[i++] = coming ? Math.min(1, tap.wait) : 0;
+    out[i++] = TIMED.reduce((n, e) => n + (this.notice.sees(e) ? 1 : 0), 0) / TIMED.length; out[i++] = Math.min(1, tap.queue.length / 10);
     return out;
   }
 
@@ -157,6 +162,7 @@ export class Dropper {
       view: { tilt_x: Math.atan2(z1 - z0, drop) * deg, tilt_z: Math.atan2(x1 - x0, drop) * deg, sway: Math.sin(this.input.now() / 420) * 0.32 * tap.sway * deg },
       hand: { x: this.hand.at[0], y: this.hand.at[1], sprint: this.shift.down },
       progress: { metres_left: me.y, share_done: 1 - me.y / plan.topY, obstacles_passed: me.next, obstacles_total: plan.layers.length, decisions: this.steps, drop_seconds: tap.time, run_seconds: tap.run, clock_speed: tap.rate() },
+      streak: { now: this.streak.now, best: this.streak.best, last_ended: this.streak.over && { levels: this.streak.over.levels, by: this.streak.over.by } },
       danger: obstacles, events, shields: tap.effects.shield, waiting_events: tap.queue.map((e) => ({ id: e.id, amount: e.amount })), reset_in: tap.countdown?.left ?? null,
     };
   }

@@ -60,7 +60,7 @@ fn counts_follow_every_answer_and_rejection() {
     let mut lib = open(&dir);
     let id = say(&mut lib, "hype", 8.0);
     assert_eq!(amount(&task(&lib, "Voice and personality", "hype").needs), "0:08 / 7:00");
-    assert_eq!(amount(&task(&lib, "Voice and personality", "Reactions").needs), "1 / 400 lines");
+    assert_eq!(amount(&task(&lib, "Voice and personality", "Reactions").needs), "1 / 440 lines");
     assert_eq!(amount(&section(&lib, "Set up").total), "1 / 3 answers");
     lib.set_status(&id, Status::Rejected).unwrap();
     assert_eq!(amount(&task(&lib, "Voice and personality", "hype").needs), "0:00 / 7:00");

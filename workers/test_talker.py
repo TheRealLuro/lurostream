@@ -1,0 +1,571 @@
+"""The talker's decisions with a made-up clock, a made-up Luro and a made-up voice. Needs no graphics card."""
+import random
+import re
+import time
+
+import numpy as np
+import pytest
+
+import talker
+from brain import fresh
+from limits import allowed, asks_if_real
+import situations
+from memory import Memory
+from situations import WEIGHT, called, moment
+from style import Style, habits, repeats
+from talker import RATE, Director, Line, Mixer, Talker
+
+GOAL = {"done": 5, "all": 10, "left": 30}
+
+
+def gift(id=1, user="mia.plays", event="Push", kind="hinder", coins=30, times=1, **more):
+    return {"id": id, "what": "gift", "user": user, "event": event, "kind": kind, "does": "Shoves you.", "gift": "Doughnut", "coins": coins, "count": 1, "times": times, "level": 3, "streak": 2, "best": 9, "goal": GOAL, **more}
+
+
+def director():
+    d = Director(Memory(), random.Random(1))
+    d.hear({"what": "hello", "game": "dropper"}, 0)
+    return d
+
+
+def test_gifts_that_come_together_get_one_reaction():
+    d = director()
+    d.hear(gift(1), 0), d.hear(gift(2, "jayden_07", "Blur", coins=1), 0.1)
+    t = d.choose(0.3, calm=False)
+    assert [m["id"] for m in t["moments"]] == [1, 2] and "Mia" in t["message"] and "Jayden" in t["message"] and t["form"] == "hurt" and not d.waiting
+
+
+def test_a_crowd_of_events_gets_one_huge_reaction():
+    d = director()
+    for k in range(7):
+        d.hear(gift(k, ["mia", "jayden", "zuzu", "bento", "toast", "nolan", "ren"][k], ["Push", "Blur", "Speed Up"][k % 3], "help" if k == 6 else "hinder"), 0)
+    t = d.choose(0.3, calm=False)
+    assert len(t["moments"]) == 7 and not d.waiting and "7 things" in t["message"] and t["form"] == "crowd"
+    assert t["loud"] == max(situations.LOUD.values()) > 1.2 > 1 > situations.LOUD["chat"] and set(t["moods"]) <= {"shocked", "annoyed", "laughing"}
+
+
+def test_picked_comments_are_answered_one_by_one_even_between_gifts():
+    d = director()
+    say = lambda k: {"what": "chat", "user": f"fan{k}", "text": f"question {k}", "at": 0, "weight": WEIGHT["chat"][0], "id": None}
+    d.waiting = [say(0), say(1), say(2)]
+    t = d.choose(1, calm=False)
+    assert len(t["moments"]) == 1 and f"question {t['moments'][0]['text'][-1]}" in t["message"] and len(d.waiting) == 2
+    d.choose(2, calm=False), d.choose(3, calm=False)
+    assert not d.waiting
+    # Small gifts without end: a comment gets its turn all the same.
+    d.waiting, told = [say(9)], []
+    for k in range(40):
+        d.hear(gift(k, coins=1), k * 2)
+        told.append(d.choose(k * 2, calm=False)["moments"][0]["what"])
+    assert told[0] == "gift" and "chat" in told
+
+
+def test_a_comment_gets_its_turn_after_two_gifts_however_big_the_next_one_is():
+    d = director()
+    d.waiting = [{"what": "chat", "user": "lena", "text": "are you tired", "at": 0, "weight": WEIGHT["chat"][0], "id": None}]
+    told = []
+    for k in range(4):
+        d.hear(gift(k, coins=1000), k * 4)
+        told.append(d.choose(k * 4, calm=False)["moments"][0]["what"])
+    assert told == ["gift", "gift", "chat", "gift"]  # the third gift comes right after the answer
+    # A lost streak still goes first.
+    d.gifts, d.waiting = 5, [{"what": "chat", "user": "lena", "text": "hi", "at": 0, "weight": WEIGHT["chat"][0], "id": None}]
+    d.hear({"what": "streak over", "levels": 9, "level": 1, "streak": 0, "best": 9}, 20)
+    assert d.choose(20, calm=False)["moments"][0]["what"] == "streak over"
+
+
+def test_lines_are_short_and_shorter_still_while_somebody_waits():
+    for family in ("hurt", "help", "lost", "crowd", "won", "close"):
+        assert all(most <= 26 for _, _, most in situations.FORMS[family]), family
+    d = director()
+    d.hear(gift(1), 0)
+    assert d.choose(0.1, calm=False)["way"][2] > situations.RUSH
+    d.hear(gift(2), 1), d.waiting.append({"what": "chat", "user": "lena", "text": "hi", "at": 1, "weight": WEIGHT["chat"][0], "id": None})
+    assert d.choose(1.1, calm=False)["way"][2] <= situations.RUSH
+
+
+def test_a_line_does_not_end_with_an_announcement():
+    from brain import HANGING
+    assert HANGING.sub("", "Jayden! What the heck? You know what?") == "Jayden! What the heck?"
+    assert HANGING.sub("", "Mia, bro... You know what? And you know what?") == "Mia, bro..."
+    assert HANGING.sub("", "You know what? Fine.") == "You know what? Fine."
+    assert HANGING.sub("", "Yo, Cableguy, you know what?") == "Yo, Cableguy" and HANGING.sub("", "Do you know what?") == "Do you know what?"
+
+
+def test_lines_are_built_in_different_ways():
+    d = director()
+    for family, ways in situations.FORMS.items():
+        got = [d.form(family)[0] for _ in range(40)]
+        assert set(got) == {w[0] for w in ways} and (len(ways) < 4 or all(got[i] not in got[max(0, i - 2):i] for i in range(40))), family
+        assert all(least < most for _, least, most in ways)
+    before = ["My favorite subject is definitely math. Because, well, math is just cool.", "My comfort show is probably The Office. Because, well, it is familiar."]
+    assert Style.alike("My favorite food is definitely pizza. Because, well, it is pizza.", before) > 3 > 0.5 > Style.alike("Pizza. Next question.", before)
+
+
+def test_what_matters_most_comes_first_and_old_news_is_dropped():
+    d = director()
+    d.hear(gift(1), 0)
+    d.hear({"what": "streak over", "levels": 9, "level": 1, "streak": 0, "best": 9, "by": {"user": "mia.plays", "event": "Push"}}, 0.5)
+    first = d.choose(1, calm=False)
+    assert first["moments"][0]["what"] == "streak over" and "Mia" in first["message"] and "9" in first["message"]
+    assert d.choose(1, calm=False)["moments"][0]["what"] == "gift"
+    d.hear({"what": "close", "level": 1, "left": 9, "share": 0.8, "streak": 0, "best": 9}, 2)
+    assert d.choose(2 + WEIGHT["close"][1] + 0.1, calm=False) is None
+
+
+def test_it_keeps_talking_when_nothing_happens_but_not_about_the_same_thing():
+    d = director()
+    assert d.choose(0, calm=True) is None  # it does not know the game yet
+    d.hear(gift(1, coins=1), 0)
+    d.choose(0, calm=False)
+    topics = [d.choose(1, calm=True) and d.memory.topics[-1] for _ in range(30)]
+    assert all(topics) and all(len(set(topics[i:i + 4])) == 4 for i in range(27)) and d.choose(1, calm=False) is None
+
+
+def test_every_moment_can_be_told():
+    by = {"user": "x_y", "event": "Push"}
+    where = {"level": 4, "streak": 3, "best": 5}
+    for m in ({"what": "streak over", "levels": 3, "by": by}, {"what": "crash", "by": None}, {"what": "record"}, {"what": "level", "despite": ["Fog Bank"]}, {"what": "survived", "user": "a.b", "event": "Blur"},
+              {"what": "pile", "events": ["A", "B", "C", "D"], "users": ["mia", "bob"]}, {"what": "close", "left": 8, "share": 0.7}):
+        s = moment({**where, **m})
+        assert s["message"] and s["moods"], m
+
+
+def test_memory_of_a_viewer(tmp_path):
+    file = tmp_path / "viewers.json"
+    m = Memory(file)
+    m.gift(gift()), m.gift(gift()), m.ended("mia.plays", 12), m.chat("mia.plays", "i just got a puppy", "What is its name?")
+    m.save()
+    later = Memory(file)
+    assert later.about("mia.plays") == ""  # not here yet today
+    later.person("mia.plays")
+    told = later.about("mia.plays")
+    assert "streams" not in told and "streak of 12" in told and "puppy" in told and "make you lose" in told
+    told = later.about("mia.plays", gift=True)  # a gift is answered with what it did, not with a file about the viewer
+    assert "streak of 12" in told and "puppy" not in told and "make you lose" not in told
+
+
+def test_names_and_limits():
+    assert [called(n) for n in ("jayden_07", "mia.plays", "ty_the_guy", "xoxo_ren", "dre.wav", "TTV_Dre", "xXx_sniper_xXx", "itzz_mia22", "user8273649261", "\U0001f525Marcus\U0001f525", "999")] \
+        == ["Jayden", "Mia", "Ty Guy", "Ren", "Dre", "Dre", "Sniper", "Mia", "User Eight Two", "Marcus", "999"]
+    assert asks_if_real("are you a real person?") and asks_if_real("u a bot?") and not asks_if_real("do you like robots")
+    assert allowed("You can't beat me, bro. I'm gonna kill this level.") and not allowed("go kill yourself") and not allowed("i know where he lives")
+
+
+def test_luro_talks_with_the_owners_sayings_where_the_owner_puts_them():
+    bad = [{"said": "Are we serious? The whole row is gone, the whole row is gone!", "kind": "bad moment"}, {"said": "Are we serious, bro? That row took ages. Matter of fact, I need a snack.", "kind": "bad moment"},
+           {"said": "No! No! Bro, not the pond. Matter of fact, take a nap.", "kind": "bad moment"}]
+    s, dice = Style(bad + [{"said": "I like pizza.", "kind": "chat"}] * 3), np.random.default_rng(4)
+    assert set(s.rates["bad moment"]) == {"are we serious", "matter of fact", "bro"} and s.share["chat"] == 0
+    hints = [s.flavour("bad moment", [], dice) for _ in range(40)]
+    assert any("matter of fact" in h and "after" in h.lower() for h in hints) and not any('Start with "matter' in h for h in hints)  # it comes second, never first
+    assert not any("are we serious" in s.flavour("bad moment", ["Are we serious? That was my lawn."], dice) for _ in range(20))  # it was just said
+    assert not any(s.flavour("chat", [], dice) for _ in range(10))  # says none of them to chat
+    plain, theirs = "The rain has made the lawn grow back.", "Are we serious? The grass is back, bro."
+    assert s.dry("bad moment", plain, []) > s.dry("bad moment", theirs, []) and s.dry("bad moment", theirs, [theirs]) > 1
+    said = {s.twice_over("bad moment", theirs, [], dice) for _ in range(20)}
+    assert "Are we serious? Are we serious? The grass is back, bro." in said
+    assert s.twice_over("bad moment", "Mia, no! That is mean.", [], dice) == "Mia, no! That is mean."
+    assert Style([]).flavour("bad moment", [], dice) == "" and Style([]).dry("bad moment", plain, []) == 0  # nobody has recorded anything yet
+
+
+def test_two_people_are_not_called_in_one_breath():
+    assert situations.hail("Bro, what is going on? Stop it.", ["Mia"]) == "Bro, what is going on, Mia? Stop it."
+    from brain import piled
+    assert piled("Oh my gosh, bro, Mia, stop!", ["Mia"]) and piled("Guys, River?", ["River"]) and not piled("Bro, stop! Mia, why?", ["Mia"])
+
+
+def test_the_owners_own_reactions_have_a_place_for_the_name(tmp_path):
+    from demos import own
+    (tmp_path / "own_lines.txt").write_text("# note\nare you good | chill | I am good.\nbad moment | broke it | annoyed | {n}, why?\ngood moment | You won | hype | Yes!\n", encoding="utf-8")
+    chat, bad, good = own(tmp_path)
+    assert chat["kind"] == "chat" and bad["kind"] == "bad moment" and bad["said"] == f"{bad['user']}, why?" and good["user"] == ""
+
+
+def test_the_owners_slang_and_nobody_elses():
+    s = Style([{"said": "Bro, are we serious? Yo, chat."}, {"said": "Bro... That's crazy, chat."}, {"said": "Yo, bro, thank you."}])
+    assert s.often[0] == "bro" and s.foreign("Yo fam, that is bussin, bro.") == ["bussin", "fam"]
+    assert s.worn("Bro, that is crazy.", ["So crazy, bro."]) == ["crazy"]
+    assert repeats(["bro", "bro", "no"]) and repeats("not the pond not the pond".split()) and not repeats("bro no bro".split())
+    assert habits(["Bro, bro! Are we serious?", "Nice."])["asks"] == 0.5
+    b = Style([{"said": "Bro, bro! No way. Are we serious? Whose frog is that? Come on, come on!", "kind": "bad moment"}] * 4)
+    size = (7, 24)
+    assert b.far("Yo, yo, yo! Who sent that to me? Mia, are we serious? I am still here.", size) < 1 < b.far("That is really crazy because I was about to finish the whole level right there.", size)
+    assert b.size(busy=True)[2] < b.size()[2] and "twice" in b.size()[0]
+    assert b.chopped("Yep, yep, bro, man, yo, chat, gonna be really good.") and b.chopped("Goat. Goat. Me me. I did it, guys.")
+    assert not b.chopped("Bro, who put a pond here? Now both of my shoes are wet. That was a mean one, bro.")
+    fog = "Mia got you with Fog Bank: fog hides the lawn."
+    assert s.vague("Bro, that is wild right there.", fog) and not s.vague("Bro, I can't see the lawn!", fog)
+
+
+def test_slang_is_not_stacked_more_than_the_owner_does():
+    s = Style([{"said": t, "kind": "chat"} for t in ("Bro, that tree nearly had me, one more step and it was over for me.", "Honestly, I put salt on melon, and nobody is going to stop me.",
+                                                     "You know what, your cat can have the next turn if it mows better.")])
+    pile, talk = "Yo, bro, gosh, that is crazy, chat, yeah, what is up, dude?", "See, that is how you do it, bro. Six in a row, and who did that? Me, obviously."
+    assert s.stacked(pile) > 3 and s.stacked(talk) == 0
+
+
+def test_what_was_just_said_is_not_said_again():
+    before = ["Yo, Mia, that fog made me chill out, bro."]
+    assert fresh("Yo, Mia, that fog made me chill out, bro. That did nothing. Try harder!", before) == "That did nothing. Try harder!"
+    assert fresh("Bro! No way.", ["Bro! Come on now."]) == "Bro! No way."
+
+
+def test_a_line_ends_at_its_next_pause_and_never_inside_a_word():
+    mix = Mixer()
+    t = np.arange(RATE) / RATE
+    word = (0.3 * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
+    mix.start(np.concatenate([word, np.zeros(RATE // 4, np.float32), word, word]), True)
+    mix.pull(RATE // 2)
+    left = mix.wrap_up()
+    assert 0.5 < left < 0.65 and mix.left() == pytest.approx(left, abs=0.02)
+    heard = mix.pull(int(left * RATE) + 4800)
+    assert np.abs(heard[-2400:]).max() == 0  # between two lines there is nothing at all, no made-up room noise
+
+
+def test_a_comment_is_only_left_after_a_whole_sentence():
+    mix = Mixer()
+    word, comma = np.full(RATE, 0.3, np.float32), np.zeros(int(0.4 * RATE), np.float32)
+    mix.start(np.concatenate([word, comma, word, comma, word]), True, [2.46])  # a long pause after "well," and a sentence that is over at 2.4 s
+    mix.pull(RATE // 2)
+    assert mix.wrap_up(most=1.1, polite=True) is None and mix.left() > 3  # there is a pause, but the sentence goes on
+    mix.pull(RATE)
+    assert mix.wrap_up(most=1.1, polite=True) == pytest.approx(0.96, abs=0.02)
+
+
+def test_a_late_gift_goes_before_a_comment_and_old_comments_are_let_go():
+    d = director()
+    say = {"what": "chat", "user": "lena", "text": "hi", "weight": WEIGHT["chat"][0], "id": None}
+    d.gifts, d.waiting = 2, [{**say, "at": 0}]
+    d.hear(gift(1), 1)
+    assert d.choose(5, calm=False)["moments"][0]["what"] == "gift"  # the gift has waited four seconds
+    d.waiting = [{**say, "at": 0}]
+    assert not d.choose(20, calm=False)  # nobody answers something from twenty seconds ago
+
+
+class World:
+    """Luro takes a second, the voice is seven times faster than talking, and the clock only moves when told."""
+
+    def __init__(self, monkeypatch, luro=0.0, words=12):
+        self.now, self.said, self.posts, self.words, self.asked = 0.0, [], [], words, []
+        monkeypatch.setattr(talker.time, "perf_counter", lambda: self.now)
+        self.mix, self.d = Mixer(), director()
+        self.t = Talker(self, self, self.mix, self.d, 0, lambda **m: self.said.append((self.now, m)))
+        self.t.post = lambda **m: self.posts.append((self.now, m))
+        self.t.jobs = self  # Luro answers on this clock
+        self.slow, self.pending, self.making, self.loud = 1.0, [], [], []
+
+    def put(self, topic):
+        self.pending.append((self.now + self.slow, topic))
+        self.asked.append(topic)
+
+    def say(self, line):
+        seconds = 1.2 if line.topic.get("short") else self.words / 2.7
+        self.making.append([line, seconds, self.now + 0.05])
+
+    @staticmethod
+    def speech(start, n):
+        """Words of 0.3 s with a dip in between, and a real pause every 2.6 s."""
+        t = start + np.arange(n) / RATE
+        return np.where(t % 2.6 > 2.45, 0.0, np.where(t % 0.36 > 0.3, 0.09, 0.3)).astype(np.float32)
+
+    def run(self, seconds, events=()):
+        events, end = sorted(events, key=lambda e: e[0]), self.now + seconds
+        while self.now < end:
+            self.now = round(self.now + 0.01, 3)
+            while events and events[0][0] <= self.now:
+                self.d.hear(events.pop(0)[1], self.now)
+            for due, topic in [p for p in self.pending if p[0] <= self.now]:
+                self.pending.remove((due, topic))
+                self.t.results.put((topic, {"text": " ".join(["word"] * (5 if topic.get("short") else self.words)), "mood": "hype", "speed": "normal"}))
+            for job in list(self.making):
+                line, left, due = job
+                if due <= self.now:
+                    piece = min(left, 0.32)
+                    line.pieces.put(self.speech(getattr(line, "at", 0.0), int(piece * RATE)))
+                    line.at = getattr(line, "at", 0.0) + piece
+                    job[1], job[2] = left - piece, self.now + 0.045
+                    if job[1] <= 0:
+                        line.whole = True
+                        self.making.remove(job)
+            self.t.finished(self.now)
+            self.t.step(self.now)
+            self.loud.append(np.abs(self.mix.pull(RATE // 100)).max() > 0.05)
+
+    def gaps(self, least=0.17, since=0.0):
+        on, out, n = "".join("1" if v else "0" for v in self.loud[int(since * 100):]).strip("0"), [], 0
+        for c in on:
+            if c == "1":
+                out += [n / 100] if n else []
+                n = 0
+            else:
+                n += 1
+        return [g for g in out if g >= least]  # shorter ones are pauses inside a line
+
+
+def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
+    w = World(monkeypatch)
+    w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(20)])
+    gaps = w.gaps()
+    assert len(gaps) >= 8 and max(gaps) < 0.95 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
+
+
+def test_an_event_is_louder_than_a_comment_however_softly_the_voice_said_it():
+    out = {"text": "a b c", "mood": "hype", "speed": "fast"}
+    t = np.arange(RATE) / RATE
+    def spoken(form, soft):
+        line = Line({"moments": []}, out, situations.LOUD[form])
+        line.pieces.put((soft * np.sin(2 * np.pi * 200 * t)).astype(np.float32))
+        line.take(), line.level()
+        line.pieces.put((soft * np.sin(2 * np.pi * 200 * t)).astype(np.float32))
+        line.take()
+        assert np.abs(line.sound[:RATE]).max() == pytest.approx(np.abs(line.sound[RATE:]).max(), rel=0.01)  # no jump inside the line
+        return np.abs(line.sound).max()
+    assert spoken("hurt", 0.05) > 1.25 * spoken("chat", 0.2)
+
+
+def test_the_event_and_the_voice_come_together(monkeypatch):
+    w = World(monkeypatch)
+    w.run(12, [(6, gift(7, coins=30))])
+    freed = next(t for t, m in w.posts if 7 in m.get("release", ()))
+    heard = next(t for t, m in w.said if m["said"]["about"] == "gift")
+    assert 0.2 <= heard - freed <= 0.6 and freed - 6 < 5.5
+
+
+@pytest.mark.parametrize("at", [9.0, 11.0, 13.0, 14.0, 15.5, 17.0, 18.3, 20.0])
+def test_a_lost_streak_is_shouted_at_once_and_explained_right_after(monkeypatch, at):
+    """However inconvenient the moment is: in the middle of a line, between two lines, or while Luro is writing."""
+    w = World(monkeypatch, words=16)
+    w.run(at + 8, [(0.2, gift(1)), (at, {"what": "streak over", "levels": 12, "level": 1, "streak": 0, "best": 12, "by": {"user": "mia.plays", "event": "Push"}})])
+    after = [(round(t - at, 2), m["said"]["about"]) for t, m in w.said if t >= at]
+    assert after[0][1] in ("a shout", "streak over") and after[0][0] < 1.6, after
+    told = next(t for t, about in after if about == "streak over")
+    assert told < 3.4 and max(w.gaps(since=at)[:2], default=0) < 1.6, (after, w.gaps(since=at))
+
+
+def test_there_is_a_shout_ready_even_on_a_busy_stream(monkeypatch):
+    w = World(monkeypatch)
+    w.run(25, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(8)])
+    assert w.t.spare and w.t.spare.whole
+
+
+def test_it_can_be_silent_and_comes_back_by_itself(monkeypatch):
+    w = World(monkeypatch)
+    w.run(150, [(0.1, gift(1, coins=1))])
+    gaps = w.gaps(least=0.7)
+    assert len(gaps) >= 5 and 3 < sum(gaps) / len(gaps) < 13 and max(gaps) < 15, gaps
+    assert 0.15 < sum(w.loud) / len(w.loud) < 0.6
+
+
+def test_whoever_sends_or_writes_something_hears_their_name():
+    from brain import forgot
+    from situations import comments, crowd, gifts, hail, moment, named
+    one = dict(what="gift", id=1, user="mia.plays", event="Fog Bank", kind="hinder", coins=10, gift="Rosa", does="Fog hides the garden.", count=1, times=1, level=6, streak=5, best=9, goal={"done": 1, "all": 9, "left": 30})
+    two, three = {**one, "id": 2, "user": "big.tony"}, {**one, "id": 3, "user": "lena"}
+    assert forgot(gifts([one]), "I cannot see a thing!") == ["Mia"] and forgot(gifts([one]), "Mia, I cannot see a thing!") == []
+    assert forgot(gifts([one, two]), "Mia, I cannot see a thing!") == ["Big Tony"]  # two people, two names
+    assert forgot(crowd([one, two, three]), "Tony, what is this!") == [] and len(forgot(crowd([one, two, three]), "What is this!")) == 1
+    assert forgot(comments([{"user": "jayden_07", "text": "are you tired"}]), "Never.") == ["Jayden"]
+    assert forgot(comments([{"user": "jayden_07", "text": "are you tired"}, {"user": "lena", "text": "hi"}]), "Hi Lena!") == ["Jayden"]
+    assert forgot(moment({**one, "what": "streak over", "levels": 7, "by": one}), "No way, it is gone!") == ["Mia"]
+    assert forgot(moment({**one, "what": "record"}), "Nobody can beat me!") == []
+    assert named("big tony, stop", "Big Tony") and not named("tonight is my night", "Big Tony") and not named("Miami is nice", "Mia")
+    assert hail("Yo, what is that?", ["Mia"]) == "Yo Mia, what is that?" and hail("My blower is dead.", ["Mia"]) == "Mia, my blower is dead." and hail("Well, here we go!", ["Mia"]) == "Mia, well, here we go!"
+    assert hail("I am walking into every single tree in this garden, bro.", ["Mia", "Lena"]) == "Mia and Lena, I am walking into every single tree in this garden, bro."
+
+
+def test_events_are_a_reflex_and_not_a_report():
+    from brain import deaf, ended, miscounts
+    from style import flat, once, punch
+    assert punch("No! No! No! No! Chat! The pond. It took my shoes, guys.") == "No! No! No! No! Chat! The pond. It took my shoes, guys."
+    long = "Bro, bro, bro. Not the pond. Mods, hide the pond. Somebody filled it with frogs again. Who even owns that many frogs, bro? My shoes are soaked."
+    assert punch(long) == "Bro, bro, bro. Not the pond. Mods, hide the pond. Somebody filled it with frogs again."
+    assert len(punch("Oh wow, thank you for the frog, it sits on my shoe now and looks at me funny, matter of fact, it can have the shoe, I have another").split()) <= 18
+    assert flat("Big Tony, thank you for the hat, but now there is a cage around me...") and not flat("Tony, Tony, why?") and not flat("Chat, look at him.") and not flat("No way!")
+    assert once("Bro, bro, bro, stop, stop it") == "bro stop it"
+    assert ended("Mia, take it back! But, but, you know") == "Mia, take it back!" and ended("Oh no") == "Oh no"
+    assert miscounts("Six events at once!", "4 events hit you") == 1 and miscounts("Four events at once!", "4 events hit you") == 0
+    assert deaf("Call for the mods to get rid of them, as a joke.", "Mia, stop!") == 2 and deaf("Call for the mods to get rid of them, as a joke.", "Mods, get Mia out of here!") == 0
+    assert deaf("Tell them to take it back, more than once.", "Take it back, take it back!") == 0 and deaf(None, "Hey.") == 0
+    d = director()
+    d.hear(gift(1), 0)
+    assert d.choose(0.1, calm=False)["form"] in situations.EVENTS and "chat" not in situations.EVENTS
+
+
+def test_luro_is_told_what_an_event_does_to_the_streamer():
+    trees = {**gift(1), "event": "Shake Trees", "kind": "hinder", "does": "That share of the trees, nearest first, shakes down extra leaves."}
+    told = situations.gifts([trees])
+    assert told["user"] == "Mia" and "shook all the trees" in told["message"] and "Shake Trees" not in told["message"] and "nearest" not in told["message"]
+    assert not {"are", "all", "their"} & told["topic"]
+    assert "the sky falls down" in situations.did({"event": "Something New", "does": "The sky falls down."}).lower()
+    assert "in a row" not in situations.moment({"what": "level", "level": 1, "streak": 1})["message"]
+
+
+def test_no_talk_like_an_assistant_and_no_claim_to_be_a_person():
+    from limits import CLAIMS, MACHINE
+    assert MACHINE.search("Because I don't have a physical body.") and MACHINE.search("I am a digital entity, Sunny.") and CLAIMS.search("I'm just a person, bro.")
+    assert not MACHINE.search("My body hurts, bro.") and not CLAIMS.search("I'm the goat, chat.")
+
+
+def test_jokes_stop_before_threats_and_numbers_are_the_right_ones():
+    from brain import miscounts
+    from limits import allowed
+    assert not allowed("Shredder's gone, Big Tony, I'm gonna beat you up!") and not allowed("I will punch you, bro.")
+    assert allowed("I'm gonna beat you, Tony, just watch!") and allowed("That hit me right in the middle.") and allowed("You hit me again, Mia!")
+    scene = "4 events hit you at the same time, from Mia.\n[You are on level 6 with 5 in a row.]"
+    assert miscounts("Five things at once!", scene) == 1 and miscounts("Four things at once!", scene) == 0 and miscounts("I had five in a row!", scene) == 0
+    assert situations.gifts([gift(1, event="Leaf Vacuum", kind="help")])["kind"] == "good moment" and situations.gifts([gift(1)])["kind"] == "bad moment"
+
+
+def test_a_pile_up_names_what_happened_and_shouts_do_not_drag():
+    from brain import steady
+    assert steady("No... no... Tony... Stop... I had it...", 1) == "No... no. Tony. Stop. I had it." and steady("No... no", 0) == "No, no"
+    told = situations.gifts([gift(1, event="Dog", coins=100), gift(2, event="Fog Bank", coins=5), gift(3, event="Jail", coins=300)])
+    assert "jail" in told["message"] and "dog that ran right through" in told["message"] and "fog" not in told["message"] and "every" not in told["topic"]
+
+
+def test_an_event_is_never_told_by_its_name():
+    """Luro took "Slow Player" and "Dog" for viewers, and thanked them."""
+    for event, words in situations.DID.items():
+        told = situations.gifts([gift(1, event=event)])
+        assert told["message"].startswith(words) and told["user"] == "Mia", event
+        assert event.count(" ") == 0 or event not in told["message"], event
+    two = situations.gifts([gift(1, event="Jail"), gift(2, event="Dog"), gift(3, event="Fog Bank")])["message"]
+    assert two.count("Mia") == 1  # somebody who did two things is named once
+
+
+def test_every_event_of_every_game_has_words():
+    import json, re
+    from pathlib import Path
+    text = (Path(situations.__file__).parents[1] / "games/play/prices.mjs").read_text(encoding="utf-8")
+    events = json.loads(re.search(r"/\*json\*/(\{.*?\n\})", text, re.S)[1])["events"]
+    assert not {f"{g}: {e}" for g, some in events.items() for e in some if e not in situations.DID}
+
+
+def test_nothing_that_luro_is_told_can_be_read_out_as_a_hint():
+    ms = [gift(1, coins=500), gift(2, event="Dog"), gift(3, event="Jail")]
+    for told in (situations.gifts(ms[:1]), situations.gifts(ms[:2]), situations.gifts(ms), situations.comments([{"user": "lena", "text": "hi"}])):
+        assert not any(w in told["note"] for w in ("falls by itself", "Name ", "cocky", "whole mess")), told["note"]
+
+
+def test_lines_that_say_nothing_or_only_repeat_count_against_themselves():
+    from brain import habits, hollow, parrot
+    assert hollow("Bro, bro, bro, bro, no, no, no, no.") and hollow("Slow chat chat chat chat chat") and not hollow("No, no, no, not the dog! Rosa, I just made that pile.")
+    scene = "Something bad happens in the game, and Bento did it: dropped a giant leaf on your garden."
+    assert parrot(scene, "Bento dropped a giant leaf on my garden.") > 1 and parrot(scene, "How am I supposed to move that thing, Bento?") == 0
+    assert habits("Seriously, my blower died the third time!", [], scene) >= 4 and habits("My blower died the third time!", [], scene + " It is the third time already.") == 0
+    assert habits("Mia made the grass huge.", ["Toast sent a dog, bro."], scene) > habits("Look at this grass, Mia!", ["Toast sent a dog, bro."], scene)
+
+
+def test_a_line_that_makes_no_sense_is_not_said():
+    import re
+    from types import SimpleNamespace
+    from brain import Brain
+    from concurrent.futures import ThreadPoolExecutor
+    says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
+    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+                                         closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
+    told = situations.gifts([gift(1, event="Slow Player")])
+    assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
+    assert Brain.line(made([-4.0, -2.0]), told) is None  # a short silence is better than nonsense
+
+
+def test_a_disaster_is_yelled_and_not_shrugged_off():
+    from brain import limp
+    assert limp("It's a nice one, but it's also annoying.") > 4 and limp("Zuzu, no! I just cut all of that, bro!") == 0
+
+
+def test_things_from_the_other_game_stay_out():
+    from brain import mixed_up
+    grass = "Something good happens in the game, and Zuzu did it: gave you three strimmers at once."
+    assert mixed_up("Three shredders at once, Zuzu!", grass) == 1 and mixed_up("Three strimmers at once, Zuzu!", grass) == 0
+    assert mixed_up("I have a shredder at home.", "Lena says: hi") == 0
+
+
+def test_an_answer_says_what_the_comment_was():
+    from brain import picks_up, unanswered
+    asked = "would you rather talk to animals or speak every language"
+    assert picks_up(asked, "Talk to animals? Animals, Ty Guy, easy.") and not picks_up(asked, "Nah, Ty Guy, I'm winning this.")
+    assert unanswered("skill issue", "Skill issue? Lena, be quiet.", "Lena") == 0
+    assert unanswered("skill issue", "Lena said skill issue, and she's right.", "Lena") >= 4  # about her instead of to her
+
+
+def test_a_comment_is_turned_around():
+    from brain import turned
+    assert turned("you are the best", "You are the best? Thanks, Mo.") and not turned("you are the best", "I'm the best? I know, Mo.")
+    assert turned("ur too slow", "Your too slow? Come on.") and not turned("what did i miss", "What did you miss? Everything.")
+
+
+def test_comments_that_wait_together_are_answered_one_by_one():
+    from types import SimpleNamespace
+    from brain import Brain
+    asked = []
+    def line(s, recent, about, tries):
+        asked.append((s["user"], s["message"], len(recent), about)); return {"text": f"To {s['user']}.", "mood": "chill", "speed": "fast"}
+    two = [dict(what="chat", user="Lena", text="w stream"), dict(what="chat", user="Marcus", text="skill issue")]
+    out = Brain.lines(SimpleNamespace(line=line), {**situations.comments(two), "moments": two}, [], lambda u, gift=False: f"knows {u}")
+    assert out["text"] == "To Lena. To Marcus." and [a[0] for a in asked] == ["Lena", "Marcus"]
+    assert [a[2] for a in asked] == [0, 1] and asked[1][3] == "knows Marcus"  # the second answer knows the first
+
+
+def test_quiet_moments_use_what_the_owner_thinks_and_not_one_opinion_twice():
+    now, memory, dice = dict(streak=3, best=9, level=4, goal=dict(done=10, all=100)), Memory(), random.Random(2)
+    mine = [("is water wet", "No, it can't get wet."), ("pc or console", "PC, always.")]
+    said = [situations.quiet(now, "strimmer", memory, dice, mine)["message"] for _ in range(25)]
+    assert [sum(q in m for m in said) for q, _ in mine] == [1, 1] and not any("from your day" in m for m in said)
+
+
+def test_a_topic_is_named_and_gets_an_opinion():
+    from brain import Brain
+    s = situations.quiet(dict(streak=3, best=9, level=4, goal=dict(done=10, all=100)), "strimmer", Memory(), random.Random(0), [("is a hotdog a sandwich", "More like a sub.")] )
+    s = s if s["topic"] else {**s, "topic": ["hotdo", "sandw"]}
+    assert Brain.beside(s, "Is a hotdog a sandwich?") >= 3 and Brain.beside(s, "Totally fine, I do that all the time, chat, every day.") >= 3
+    assert Brain.beside(s, "Is a hotdog a sandwich? No, chat, that's a sub, the bread is connected.") == 0
+
+
+def test_the_list_of_topics_is_read(tmp_path):
+    f = tmp_path / "topics.txt"; f.write_text("# a note | not a topic\nis water wet | no, never\nnothing\n | empty\n", encoding="utf-8")
+    assert situations.topics(f) == [("is water wet", "no, never")] and situations.topics(tmp_path / "none.txt") == []
+
+
+def test_comments_without_content_are_left_alone():
+    from situations import says_nothing
+    for text in ("yes it is", "Ye it is", "there u go", "i seent it", "no its not", "it was me lol"):
+        assert says_nothing(text), text
+    for text in ("what is this", "you got this", "you are bad", "are you okay", "i love you", "how are you", "gg", "is this real", "why did you do that", "i just got here", "nice pile", "where are you from"):
+        assert not says_nothing(text), text
+
+
+def test_the_name_comes_after_an_answer_and_before_a_shout():
+    from situations import hail
+    assert hail("Yes, it is. Matter of fact, I love it.", ["Moth Man"], True) == "Yes, it is, Moth Man. Matter of fact, I love it."
+    assert hail("My lawyer? I am in a garden.", ["Mia"], True) == "My lawyer, Mia? I am in a garden."
+
+
+def test_every_event_has_lines_and_a_big_gift_that_hurts_gets_a_thank_you():
+    from demos import LINES
+    from limits import allowed
+    from situations import BIG, DID
+    from brain import THANKS
+    for event in DID:
+        assert sum(d["about"] == event and not d.get("big") for d in LINES) == 2, event
+    assert all(allowed(d["said"]) and "{" not in d["said"] for d in LINES)
+    big = [d for d in LINES if d.get("big")]
+    assert len(big) >= 15 and all(THANKS.search(d["said"]) and d["message"].endswith(f"[{BIG}]") for d in big)
+
+
+def test_the_first_tornado_is_not_another_one():
+    from brain import Brain
+    from situations import gifts
+    first, second = (gifts([dict(user="mia", event="Leaf Tornado", kind="hinder", coins=30, count=1, times=n, gift="Rose", does="")]) for n in (1, 2))
+    assert Brain.beside(first, "Oh no, another tornado! Mia, my pile!") > Brain.beside(first, "Oh no, a tornado! Mia, my pile!")
+    assert Brain.beside(second, "Oh no, another tornado! Mia, my pile!") == Brain.beside(second, "Oh no, a tornado! Mia, my pile!")
+
+
+def test_a_bad_username_is_never_read_out():
+    from situations import called
+
+    for name in ("big_retard_99", "r3tard", "theretardguy", "RETARD.x", "r.e.t.a.r.d", "kys_now", "k.y.s"):
+        assert called(name) == "Mystery Guest", name
+    for name, said in (("jayden_07", "Jayden"), ("moth.king", "Moth King"), ("spicyramen", "Spicyramen"), ("grape_soda", "Grape Soda")):
+        assert called(name) == said

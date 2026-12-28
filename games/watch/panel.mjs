@@ -1,12 +1,12 @@
 // A small panel with what the player sees and what its hand is doing. Press H to hide it.
 const R = 112;
-export function panel(page, me) {
+export function panel(page, me, book) {
   const box = Object.assign(document.createElement("div"), { id: "player-panel" }), { tap } = page;
   box.innerHTML = `<style>#player-panel{position:fixed;right:18px;bottom:18px;width:190px;padding:12px 14px;border-radius:14px;background:#0b1020cc;color:#e8eefc;font:600 12px/1.55 system-ui,sans-serif;z-index:50;pointer-events:none}
 #player-panel canvas{display:block;margin:0 auto 8px;width:112px;height:112px}#player-panel b{float:right;font-variant-numeric:tabular-nums}</style><canvas width="224" height="224"></canvas><div></div>`;
   document.body.append(box);
   const pen = box.querySelector("canvas").getContext("2d"), text = box.querySelector("div");
-  box.hidden = new URLSearchParams(location.search).has("nopanel");
+  box.hidden = ["nopanel", "stream"].some((k) => new URLSearchParams(location.search).has(k));
   window.addEventListener("keydown", (e) => { if (e.key === "h") box.hidden = !box.hidden; });
   const dot = (x, y, r, c) => { pen.fillStyle = c; pen.beginPath(); pen.arc(x, y, r, 0, 7); pen.fill(); };
   const line = (x, y, to, down) => { pen.strokeStyle = "#ffd23f"; pen.lineWidth = 6; pen.lineCap = "round"; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + to, y + down); pen.stroke(); };
@@ -41,7 +41,7 @@ export function panel(page, me) {
     dot(at(me.x), at(me.z), 7, "#ffffff");
     if (n % 6) return;
     const keys = { KeyW: "W", KeyA: "A", KeyS: "S", KeyD: "D", ShiftLeft: "Run", KeyF: "F" };
-    rows([[tap.shredders ? "Leaves left" : "Grass left", f.left.toLocaleString("en")], ["Speed", `${Math.hypot(me.speed.x, me.speed.z).toFixed(1)} m/s`], ["Keys", Object.keys(keys).filter((k) => me.keys[k].down).map((k) => keys[k]).join(" ") || "-"]]);
+    rows([[tap.shredders ? "Leaves left" : "Grass left", f.left.toLocaleString("en")], ["Speed", `${Math.hypot(me.speed.x, me.speed.z).toFixed(1)} m/s`], ["Keys", Object.keys(keys).filter((k) => me.keys[k].down).map((k) => keys[k]).join(" ") || "-"], ...(book ? [["Recorded", `${Math.floor(book.seconds / 60)}:${String(Math.floor(book.seconds % 60)).padStart(2, "0")}`]] : [])]);
   }
   return () => { if (box.hidden) return; tap.plan ? shaft() : garden(); n++; };
 }

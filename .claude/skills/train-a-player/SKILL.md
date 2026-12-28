@@ -20,7 +20,8 @@ What can go wrong? Can viewers interfere? Is it local or single-player? Do not d
 
 ## One of ours
 
-`node games/get.mjs`, then the commands in `games/README.md`. Leaf Blower has not learned yet: `HANDOFF.md` says what to try.
+`node games/get.mjs`, then the commands in `games/README.md`. `python games/nonstop.py --only strimmer` goes on training in the background until
+`--stop`. To make a player play like the person, let them record their own games first (**Games**, **You play** in the hub).
 
 ## Before you say it works
 

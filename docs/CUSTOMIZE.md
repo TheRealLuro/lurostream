@@ -5,8 +5,12 @@
 | The chat messages you answer while recording | `data/chat.txt`, or **Edit chat messages** in the hub | Starts as a copy of `hub/assets/chat.txt`. Add what your viewers really say |
 | Moods, and how the voice acts them | `workers/moods.json`, `MOODS` in `workers/brain.py`, and `MOODS` and `MOOD_GUIDE` in `hub/src/model.rs` | Keep the names the same everywhere. A mood needs about 5 minutes of recording |
 | How many answers of each kind | `target_lines` in `hub/src/model.rs` | The Checklist follows |
-| How it should behave in chat | `RULES` in `workers/brain.py` | It copies the recordings more than the instructions |
-| What it must not say | `UNSAFE` in `workers/corpus.py`, and `brain.py` | Only politics and a few threats are handled. Add your own blocks in code, before anything is spoken |
+| How it should behave in chat | `LIVE` in `workers/brain.py` for the stream, `RULES` for typed messages | It copies the recordings more than the instructions |
+| What it must not say | `workers/limits.py` | Checked in code before anything is spoken. Add your own blocks there, with a test |
+| Example reactions | `workers/lines_events.txt`, `workers/lines_talk.txt`, and your own in `data/own_lines.txt` | The first two are made up, so change them to fit the person. One line each: `kind \| what happened \| mood \| what is said`, with `{n}` for the name |
+| Sayings it looks for | `CALLS` and `SAYINGS` in `workers/style.py` | It counts them in the recordings, so only the ones the person really says are used |
+| What it talks about when chat is quiet | `data/topics.txt` | One per line: `topic \| what you think about it` |
+| Which gift does what | the hub, **Games**, or `data/games/events.json` | By coins. See `games/README.md` |
 | Another language model | set `BRAIN_MODEL` to a `.gguf` file | Any chat model that llama.cpp runs. Then check `workers/wording_score.py` |
 | Another language | `workers/voice.py`, `voice_train.py`, `transcribe.py`, `voice_check.py`, `spoken.py` | Not tried. Qwen3-TTS speaks ten languages, but `spoken.py` (numbers as words) and `voice_check.py` are English only |
 | What counts as slow or fast talking | `SLOW` and `FAST` in `workers/timing.py` | Syllables a second. Set them so that about a quarter of your answers lie on either side |

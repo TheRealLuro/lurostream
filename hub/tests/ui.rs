@@ -299,9 +299,13 @@ fn live_explains_the_obs_microphone_and_speaks_a_typed_line() {
     use egui::accesskit::Role;
     h.get_by_role_and_label(Role::ComboBox, "Voice");
     h.get_by_value("My voice 1");
+    h.get_by_label("Talk faster").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Talk faster").click();
     h.run_steps(2);
     assert!(std::fs::read_to_string(dir.path().join("data/settings.json")).unwrap().contains("\"fast_voice\": true"));
+    h.get_by_label("Talk faster").scroll_to_me();
+    h.run_steps(3);
     h.get_by_label("Talk faster").click();
     h.run_steps(2);
     shot(&mut h, "live-trained");
@@ -367,6 +371,67 @@ fn luro_reacts_to_the_fake_chat_and_the_voice_says_it() {
 }
 
 #[test]
+fn the_stream_shows_what_it_says_and_takes_comments() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Live");
+    h.get_by_label("Start the stream");
+    h.get_by_label("Upright, for TikTok");
+    // A stream program opens the picture itself, so it needs the link and the size.
+    click(&mut h, "OBS or TikTok LIVE Studio");
+    h.get_by_label(hub::games::STREAM_LINK);
+    h.get_by_label("3. Turn on Custom resolution: 1080 wide, 1920 high. Then drag it over the whole picture.");
+    // Made-up viewers have no place on a real live, so it says so.
+    assert!(h.query_by_label_contains("These gifts and comments are made up").is_some());
+    shot(&mut h, "stream-link");
+    click(&mut h, "Use OBS instead");
+    h.run_steps(20);
+    h.get_by_label(&format!("{}?sound=game", hub::games::STREAM_LINK));
+    h.get_by_label("http://127.0.0.1:7410/voice");
+    click(&mut h, "A window");
+    assert!(h.query_by_label("http://127.0.0.1:7410/voice").is_none());
+    // With real viewers it needs the owner's name, and says nothing about made-up ones.
+    click(&mut h, "Real, from my TikTok LIVE");
+    assert!(h.query_by_label_contains("These gifts and comments are made up").is_none() && h.query_by_label("Fake chat comments").is_none());
+    h.get_by_label("Your TikTok name:");
+    shot(&mut h, "stream-real");
+    click(&mut h, "Made up, to practice");
+    // One click sets everything for TikTok.
+    click(&mut h, "Quick start for TikTok");
+    h.get_by_label("Train your voice first. The stream talks with your own voice.");
+    click(&mut h, "Dismiss");
+    h.get_by_label("1. Click Add source, then Link.");
+    click(&mut h, "A window");
+    // Without a trained voice it says so, and opens nothing.
+    click(&mut h, "Start the stream");
+    h.get_by_label("Train your voice first. The stream talks with your own voice.");
+    click(&mut h, "Dismiss");
+    let code = "import sys,json\np=lambda **k: print(json.dumps(k),flush=True)\np(ready=True)\np(said=dict(id=1,mood='shocked',text='Mia! Are we serious right now?',about='gift',to='Mia sent a Doughnut'))\np(said=dict(id=2,mood='laughing',text='That did nothing, bro.',about='survived',to='Push ran out'))\np(error='it was cut off')\nfor l in sys.stdin:\n c=json.loads(l)['chat']\n p(said=dict(id=3,mood='chill',text='You said '+c['text'],about='chat',to=c['user']))";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    h.state_mut().use_for_talking(Some(hub::talk::Talk::start_with(cmd, dir.path().join("talk.log")).unwrap()));
+    let until = |h: &mut Harness<'_, HubApp>, label: &str| {
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+            if h.query_by_label(label).is_some() { return; }
+        }
+        panic!("never saw {label}");
+    };
+    until(&mut h, "Mia! Are we serious right now?");
+    until(&mut h, "That did nothing, bro.");
+    until(&mut h, "One line did not work out. it was cut off");
+    h.get_by_label("Write a comment as a viewer").focus();
+    h.run_steps(2);
+    h.get_by_label("Write a comment as a viewer").type_text("hi bro");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    until(&mut h, "You said hi bro");
+    shot(&mut h, "stream");
+    click(&mut h, "Stop the stream");
+    h.get_by_label("Start the stream");
+}
+#[test]
 fn a_new_voice_is_trained_and_compared_without_names() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = app(dir.path());
@@ -425,4 +490,163 @@ fn a_new_voice_is_trained_and_compared_without_names() {
     h.get_by_label("My voice 2 is in use");
     shot(&mut h, "train-result");
     assert!(std::fs::read_to_string(data.join("settings.json")).unwrap().contains("My voice 2"));
+}
+
+/// A training folder in which every player practises, as this very program.
+fn training(h: &Harness<HubApp>, pid: u32) -> std::path::PathBuf {
+    let games = h.state().lib.dir().join("games");
+    std::fs::create_dir_all(&games).unwrap();
+    let lane = r#""sessions":64,"doing":"Practising","minutes":130.4,"better":3,"goal":8,"kept":{"8":0.49},"since_start":{"normal":[0.9,0.96],"worst":[0.27,0.41]}"#;
+    let rounds = |top: f32| {
+        let all: Vec<_> = (0..9).map(|i| format!(r#"{{"won":{},"scores":{{"none":{top},"4":{},"8":{}}}}}"#, i % 3 == 1, top * (0.7 + 0.03 * i as f32), top * (0.3 + 0.045 * i as f32))).collect();
+        all.join(",")
+    };
+    std::fs::write(games.join("training.json"), format!(
+        r#"{{"running":true,"pid":{pid},"steps":10,"games":{{"dropper":{{"step":8,{lane},"history":[{}],"streak":{{"normal":{{"best_streak":41,"usual_streak":12.5}},"worst":{{"best_streak":4,"usual_streak":0.8}}}}}},"strimmer":{{"step":8,{lane},"history":[{}]}}}}}}"#,
+        rounds(1.0), rounds(1200.0))).unwrap();
+    games
+}
+
+#[test]
+fn the_games_tab_shows_each_player_and_can_stop_the_training() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    // A program that has long gone does not count as running, whatever the file says.
+    training(&h, u32::MAX - 3);
+    click(&mut h, "Games");
+    assert!(h.query_by_label("Start training").is_some());
+    assert!(h.query_by_label("Training is off. Press Start training and the games show up here.").is_some());
+
+    let games = training(&h, std::process::id());
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    h.run_steps(3);
+    click(&mut h, "Progress");
+    assert_eq!(h.query_all_by_label("Step 8 of 10").count(), 2);
+    assert!(h.query_by_label("Since the first day: 90% to 96% of levels in a typical live, 27% to 41% of levels in your busiest chat.").is_some());
+    assert!(h.query_by_label("Longest streak in three hours of play: 41 levels in a typical live, 4 in your busiest chat.").is_some());
+    assert!(h.query_by_label("Has not trained yet.").is_some());
+    shot(&mut h, "games");
+    click(&mut h, "Stop training");
+    assert!(games.join("stop").exists());
+    assert!(h.query_by_label("Saving and stopping").is_some());
+}
+
+#[test]
+fn the_owner_can_play_and_sees_how_much_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    let mine = training(&h, u32::MAX - 3).join("mine");
+    std::fs::create_dir_all(&mine).unwrap();
+    // Two senses and five things the hands do, ten times a second for four minutes, and a game that was closed at once.
+    std::fs::write(mine.join("strimmer-20261227180000.json"), r#"{"senses":["a","b"],"hands":["walk","side","run","turn","blow"]}"#).unwrap();
+    std::fs::write(mine.join("strimmer-20261227180000.bin"), vec![0u8; 4 * 7 * 2400]).unwrap();
+    std::fs::write(mine.join("strimmer-20261227180500.json"), "{").unwrap();
+    click(&mut h, "Games");
+    click(&mut h, "You play");
+    assert!(h.query_by_label("4.0 of 10 minutes recorded.").is_some());
+    assert!(h.query_by_label("0.0 of 10 minutes recorded.").is_some());
+    assert!(h.query_by_label("Its next round of training learns from how you play.").is_some());
+    assert!(h.query_by_label("It starts to learn from you after 3 minutes.").is_some());
+    assert!(h.query_by_label("Play Strimmer").is_some() && h.query_by_label("Play Leaf Blower").is_some() && h.query_by_label("Play Dropper").is_none());
+    shot(&mut h, "you-play");
+}
+
+/// With `LIVE_FROM` set to the folder of a training that runs, the picture shows the real thing.
+#[test]
+fn the_live_view_shows_every_practice_game_at_once() {
+    use base64::Engine;
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    let games = training(&h, std::process::id());
+    click(&mut h, "Games");
+    assert!(h.query_by_label("All games").is_some());
+    let resting = "Still going. After each round the games stop for a few minutes while the new player is tested against the best one. They come back by themselves.";
+    assert_eq!(h.query_all_by_label(resting).count(), 2);
+    shot(&mut h, "live-resting");
+    let port = || std::fs::read_to_string(games.join("live.port")).ok().and_then(|p| p.parse::<u16>().ok());
+    let port = port().expect("the hub did not ask for pictures");
+    let real = std::env::var_os("LIVE_FROM").map(std::path::PathBuf::from);
+    let send = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let feed = |h: &mut Harness<HubApp>, turn: u64| {
+        for (game, seed, count, side) in [("dropper", 1, 64, 20), ("dropper", 2, 64, 20), ("strimmer", 1, 16, 24), ("leaf-blower", 1, 10, 24)] {
+            let views: Vec<_> = (0..count).map(|i| {
+                let cells: Vec<u8> = (0..side * side).map(|c| if game == "dropper" { 1 + ((c / side + i) % 5 == 0) as u8 } else { (10 + (c * 7 + i * 13 + turn as usize) % 240) as u8 }).collect();
+                let just = ["", "", "won", "", "crashed", ""][i % 6];
+                format!(r#"{{"side":{side},"cells":"{}","x":0.4,"z":0.6,"way":[0.2,0.1],"dots":[[0.2,0.3]],"title":"Level {i}","note":"Ring 3 of 9","on":[{}],"just":"{just}","said":[{}]}}"#,
+                    base64::engine::general_purpose::STANDARD.encode(cells), if i % 3 == 0 { r#""Blur","Push""# } else { "" },
+                    if i == 3 { format!(r#"[{},"nightbus","Doughnut",30,"Push",1]"#, turn + 1) } else { String::new() })
+            }).collect();
+            // In two parts, as the practice programs send them.
+            for (from, part) in [(0, &views[..count / 2]), (count / 2, &views[count / 2..])] {
+                send.send_to(format!(r#"{{"game":"{game}","seed":{seed},"from":{from},"of":{count},"views":[{}]}}"#, part.join(",")).as_bytes(), ("127.0.0.1", port)).unwrap();
+            }
+        }
+        send.send_to(b"nonsense", ("127.0.0.1", port)).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        h.run_steps(2);
+    };
+    for turn in 0..if real.is_some() { 20 } else { 3 } {
+        if let Some(real) = &real {
+            std::fs::write(real.join("live.port"), port.to_string()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            h.run_steps(2);
+        } else {
+            feed(&mut h, turn);
+        }
+    }
+    if real.is_none() {
+        assert!(h.query_by_label("Dropper   128 games. Practising").is_some());
+        assert!(h.query_by_label("Dropper game 128").is_some() && h.query_by_label("Strimmer game 16").is_some());
+        assert!(h.query_all_by_label("nightbus sent Doughnut (30 coins)").next().is_some(), "no gift in the chat");
+        shot(&mut h, "live-all");
+    }
+    if real.is_some() {
+        shot(&mut h, "live-all");
+        for name in ["Dropper", "Strimmer", "Leaf Blower"] {
+            click(&mut h, name);
+            for _ in 0..12 {
+                std::fs::write(real.as_ref().unwrap().join("live.port"), port.to_string()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                h.run_steps(1);
+            }
+            shot(&mut h, &format!("live-{name}"));
+        }
+        return;
+    }
+    feed(&mut h, 3); // pictures older than three seconds are not shown
+    // The square, and not the link in the chat.
+    h.query_all_by_label("Dropper game 4").next().unwrap().click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Watch Dropper in 3D").is_some() && h.query_by_label("Gifts in this game").is_some());
+    shot(&mut h, "live");
+    if real.is_none() {
+        assert!(h.query_by_label("Level 3").is_some() && h.query_by_label("Blur, Push").is_some());
+        feed(&mut h, 4);
+        click(&mut h, "Close");
+        feed(&mut h, 5);
+        assert!(h.query_by_label("Watch Dropper in 3D").is_none());
+        click(&mut h, "Strimmer");
+        feed(&mut h, 6);
+        assert!(h.query_by_label("Dropper game 1").is_none() && h.query_by_label("Strimmer game 1").is_some());
+    }
+}
+
+#[test]
+fn events_can_be_priced_in_coins_or_turned_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Games");
+    click(&mut h, "Events");
+    assert!(h.query_by_label("30 coins").is_some() && h.query_by_label("Off").is_none());
+    shot(&mut h, "events");
+    let file = h.state().lib.dir().join("games/events.json");
+    assert!(!file.exists(), "nothing was changed yet");
+    click(&mut h, "Push");
+    click(&mut h, "Off");
+    let saved = hub::games::Chat::read(h.state().lib.dir());
+    assert_eq!(saved.coins["dropper"]["Push"], 0);
+    assert_eq!(saved.crowd("4", "dropper"), "4:10:Push=0");
+    assert!(h.query_by_label("No event here, so these gifts get one from the row above.").is_some());
+    click(&mut h, "Back to the usual prices");
+    assert!(hub::games::Chat::read(h.state().lib.dir()).coins.is_empty());
 }

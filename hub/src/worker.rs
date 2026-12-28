@@ -3,11 +3,16 @@ use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-/// A worker script: beside the exe when installed, in the repo during development.
+/// A worker script.
 pub fn worker(name: &str) -> Result<PathBuf> {
-    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("workers").join(name)));
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../workers").join(name);
-    beside.into_iter().chain([repo]).find(|p| p.exists()).with_context(|| format!("workers/{name} is missing"))
+    script("workers", name)
+}
+
+/// A script in one of the project's folders: beside the exe when installed, in the repo during development.
+pub fn script(folder: &str, name: &str) -> Result<PathBuf> {
+    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(folder).join(name)));
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(folder).join(name);
+    beside.into_iter().chain([repo]).find(|p| p.exists()).with_context(|| format!("{folder}/{name} is missing"))
 }
 
 /// The last thing a worker wrote before it stopped.

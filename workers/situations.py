@@ -1,0 +1,297 @@
+"""What happens in the game, told the way Luro needs it to react: what it is, who did it, what to do with it, and which moods fit.
+
+None of this is ever said out loud. Luro reads it, looks at how the owner talks, and makes up a new line every time.
+"""
+import re
+from pathlib import Path
+
+from limits import allowed
+from spoken import number
+
+GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "strimmer": "cutting a huge lawn with a strimmer",
+         "leaf-blower": "blowing autumn leaves into shredders"}
+HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "laughing", "shocked"], ["shocked", "annoyed"]
+WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["chill", "laughing", "sarcastic", "hype"]
+# How much each moment matters, and for how many seconds it is still worth a word.
+WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
+          "chat": (25, 15), "level": (20, 5), "quiet": (0, 8)}
+
+# How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
+# answers that are all built alike are what gives a robot away.
+# A reaction takes three to five seconds. Whatever comes in meanwhile has to wait for its end, so long ones made gifts wait for 20 seconds.
+FORMS = {
+    "hurt": [("You cannot believe that they really did this to you, right now.", 9, 16),
+             ("You ask the mods to ban them for it, as a joke.", 9, 16),
+             ("You were doing so well, and then they had to do this.", 9, 16),
+             ("You want them to take it back, and you beg a little.", 9, 16),
+             ("It will not stop you, because nobody is better at this game than you.", 9, 16),
+             ("You show chat what they just did to you.", 9, 16),
+             ("You act like you give up, and then you go on anyway.", 9, 16),
+             ("You promise that you remember this, and that you get them back in the game.", 9, 16)],
+    "help": [("You thank them, and tell them what it changes for you.", 8, 15),
+             ("You get the whole chat to celebrate them for it.", 8, 15),
+             ("You scream for joy, and then you thank them.", 8, 15),
+             ("Now nobody can stop you, and that is thanks to them.", 8, 15),
+             ("You tell the haters in chat to look at what this person did.", 8, 15)],
+    "lost": [("You cannot accept that it is over because of this.", 9, 16),
+             ("You blame all of chat for it, and never yourself.", 9, 16),
+             ("You want them banned for it, as a joke.", 9, 16),
+             ("You were so close, and you tell them how close.", 9, 16),
+             ("You swear that the next run goes further.", 9, 16)],
+    "crowd": [("You panic about everything that goes wrong.", 10, 18),
+             ("You ask chat what you ever did to them.", 10, 18),
+             ("You cannot believe that they all did it at the same time.", 10, 18),
+             ("You declare war on the whole chat, as a joke.", 10, 18)],
+    "won": [("This is why nobody is better than you.", 7, 14),
+             ("You want somebody to clip that.", 7, 14),
+             ("You act like it was easy.", 7, 14),
+             ("You dare chat to try harder next time.", 7, 14),
+             ("You laugh at everybody who thought this would stop you.", 7, 14)],
+    "close": [("Shout at yourself to hurry.", 3, 10), ("Swear that you will still make it.", 3, 11), ("Beg the clock to slow down.", 3, 11)],
+    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 20), ("Think out loud and change your mind halfway.", 7, 14),
+             ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then find something in the game that is just like it you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
+    "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
+    "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
+}
+EVENTS = {"hurt", "help", "lost", "crowd", "won", "close"}  # shouted as a reflex. Everything else is talking
+RUSH = 11  # the most words while more is waiting to be said
+LOUD = {"lost": 1.35, "close": 1.2, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
+
+
+DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
+FRONT = {"xoxo", "ttv", "itz", "itzz", "its", "xxx", "xx", "x", "im", "iam"}
+TAILS = {"plays", "gaming", "games", "live", "ttv", "official", "wav", "real", "the"}
+
+
+LEET = str.maketrans("013457@$!", "oieastasi")
+HIDDEN = re.compile(r"nigg|fagg?ot|retard|wetback|tranny")  # also in the middle of a name. Others would hit good names, like Spicy Ramen
+
+
+def clean(name):
+    """Whether a name can be said out loud, also when it is written with numbers or signs between the letters."""
+    plain = (name or "").lower()
+    ways = plain, re.sub(r"[\W_]+", " ", plain), re.sub(r"[\W_\d]+", "", plain), re.sub(r"[\W_]+", " ", plain.translate(LEET)), re.sub(r"[\W_]+", "", plain.translate(LEET))
+    return all(allowed(t) and not HIDDEN.search(t) for t in ways)
+
+
+def called(name):
+    """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Ren, and "user8273649261" is User Eight Two."""
+    if m := re.fullmatch(r"\W*user\W*(\d{3,})\W*", name or "", re.I):  # what TikTok calls people who never picked a name
+        return "User " + " ".join(DIGITS[int(d)] for d in m[1][:2])
+    if not clean(name):
+        return "Mystery Guest"
+    words = re.findall(r"[^\W\d_]+", name or "")
+    while len(words) > 1 and words[0].lower() in FRONT:
+        words = words[1:]
+    long = [w for w in words if len(w) > 2 or w.lower() in ("mo", "jo", "al", "ty", "bo", "ed")]
+    words = [w for i, w in enumerate(long) if i == 0 or w.lower() not in TAILS | FRONT]
+    return " ".join(w.capitalize() for w in words[:2]) or re.sub(r"[\W_]+", " ", name or "").strip() or "somebody"
+
+
+def named(text, name):
+    """Whether a line says this name. For Big Tony, Tony is enough."""
+    said, words = re.findall(r"[^\W\d_]+", text.lower()), name.lower().split()
+    return any(w in said for w in words if len(w) > 2 or len(words) == 1) or bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I))
+
+
+# Comments that only mean something to whoever wrote them: "yes it is", "i did that", "there u go". Nobody answers those.
+LITTLE = set("""i me my we us it its it's is isn't isnt was wasn't wasnt are arent aren't am be been do does doesnt doesn't did didnt didn't done not no nope yes yeah yea yep ye u you your ur the a an this that thats that's
+    there here he she him her they them to of for from in on at and or but so too all of one got get gets have has had will would could should just now then again lol lmao haha oh ah hey ok okay well saw see seen seent knew know said
+    im i'm ill i'll id i'd ive i've hes he's shes she's theres there's go goes went xd really like same if as with me some more most time what""".split())
+ASKS = re.compile(r"^(what|who|why|how|when|where|which|are|do|did|can|will|would|is) ", re.I)
+KEEP = {"you got this", "u got this", "you got it", "we got this", "we did it", "you did it", "do it again", "you know it", "go for it", "i just got here", "i like you", "i like it", "what time is it", "here we go"}
+
+
+def says_nothing(text):
+    """Whether a comment has nothing in it that somebody could answer."""
+    words = re.findall(r"[a-z']+", text.lower())
+    if " ".join(words) in KEEP or ASKS.match(text) and ({"you", "u", "ur", "your", "this", "that"} & set(words)):
+        return False
+    return len(words) > 0 and all(w in LITTLE for w in words) and len(words) < 7
+
+
+STAYS = re.compile(r"I\b|(?!Well|Yeah|Nah|No|Oh|Okay|So|But|And|Now|Look|Wait)[A-Z][a-z]+,")  # keeps its capital in the middle of a sentence
+
+
+BIG = "You also thank them for the big gift."
+
+
+def hail(text, names, answer=False):
+    """Puts the names of people a line forgot where a person would say them: "Yo, what is that" becomes "Yo Mia, what is that".
+    An `answer` starts with what it says and has the name after it: "Yes, I do." becomes "Yes, I do, Mia."."""
+    who = several(names)
+    if (answer or re.match(r"(bro|dude|guys|chat)\b", text, re.I)) and (first := re.match(r"[^.!?]+(?=[.!?])", text)) and len(first[0].split()) <= 12:
+        return f"{first[0]}, {who}{text[first.end():]}"
+    if first := re.match(r"(yo|bro|dude|hey|no|okay|wow|oh my gosh|what|come on|thank you|thanks|let's go)\b(?:, (?:yo|bro|no)\b)*[,.!]+ ", text, re.I):
+        return f"{text[:first.end(1)]} {who}, {text[first.end():][:1].lower() if not STAYS.match(text[first.end():]) else 'I'}{text[first.end() + 1:]}"
+    return f"{who}, {text if STAYS.match(text) else text[:1].lower() + text[1:]}"
+
+
+SMALL = {"the", "you", "your", "and", "with", "for", "that", "this", "from", "out", "into", "every", "while", "back", "than", "them", "they", "then", "wide", "over", "more", "less", "seconds",
+         "time", "times", "metres", "makes", "goes", "comes", "random", "current", "viewer", "level", "levels", "steering",
+         "all", "are", "their", "right", "ran", "can", "cannot", "anything", "everything", "everywhere", "somebody", "something", "got", "get", "now", "just", "twice", "through", "way", "too", "did", "one", "two",
+         "three", "unless", "there", "not", "next", "around", "whole", "themselves", "like", "has", "have", "was", "super", "already", "sooner", "doing", "does", "what", "here", "coming", "new", "keeps", "side", "front"}
+# What people say instead of the name of an event.
+SAID = {"fog": "see blind vision", "blur": "see blurry vision blind", "blind": "see dark", "dark": "see light", "reverse": "backwards controls wrong flipped", "slow": "slow crawl speed", "stall": "stuck engine broke dead start",
+        "jail": "locked cage out free prison", "push": "shoved wall hit", "restart": "start zero again beginning gone", "reset": "start zero again beginning gone streak", "teleport": "where am", "upside": "flip head",
+        "spin": "dizzy round spun", "wind": "blow blew storm", "grass": "grow lawn cut", "leaves": "leaf pile mess", "shredder": "machine jam", "speed": "fast slow quick", "shield": "safe touch protect", "tornado": "wind storm"}
+
+
+# What the viewer did to the streamer, the way the moments read that the owner reacted to: "ty_the_guy did it: got chat to vote away your best item".
+# The name of an event never gets to Luro. It took "Slow Player" and "Dog" for people, and mixed them up with the viewers.
+DID = {
+    "Balloon Drop": "dropped balloons that burst all over your garden", "Tornado": "sent a tornado that rips out the grass for you",
+    "Slow Down": "put the whole game in slow motion, so it is easy now", "Freeze Obstacles": "froze all the obstacles for you", "Extra Leeway": "made all the gaps bigger for you", "Shield": "gave you a shield, so the next crash does nothing",
+    "Next Level": "let you skip a whole level", "Reset Save": "saved your whole run at the last second", "Speed Up": "made you fall way too fast", "Black Fog": "filled the pipe with black fog, so you cannot see what is coming",
+    "Blur": "made your whole screen blurry", "Push": "keeps shoving you around in the pipe", "Flip Controls": "swapped your left and right", "Spin Obstacles Faster": "made all the obstacles spin like crazy",
+    "Wobble Camera": "made your camera wobble until you get seasick", "Previous Level": "threw you back a whole level", "Restart Level": "made you start the level all over again", "Restart Game": "threw you all the way back to level one",
+    "Reset Timer": "started a countdown that deletes your whole run unless somebody saves you",
+    "Remove Grass": "cut a big piece of the lawn for you", "Ride Mower": "gave you a huge riding mower", "Wider Blade": "made your blade twice as wide", "Triple Strimmer": "gave you three strimmers at once", "Speed Boost": "made you super fast",
+    "Robot Mower": "sent robots that mow the lawn for you", "Groundskeeper": "sent a helper who cuts the grass with you", "Flamethrower": "gave you a flamethrower", "Crop Duster": "sent a plane that clears the lawn for you", "Lawn Roller": "sent a roller that flattens the grass for you",
+    "Scythe Sweep": "cut down everything around you", "Golf Ball Rain": "made it rain golf balls that clear the grass", "Combine Harvester": "sent a giant harvester that clears the lawn for you", "Remove Jail Time": "got you out of jail sooner",
+    "Remove From Jail": "broke you out of jail", "Reset Game Save": "saved everything you did from being deleted", "Add Grass": "made the grass grow back that you already cut", "Slow Player": "made you walk as slow as a snail",
+    "Stall Engine": "killed the engine of your strimmer", "Sprinklers": "turned on the sprinklers, so the grass grows back", "Rain Shower": "made it rain, so the grass grows back", "Seed Drop": "dropped grass seeds all over your lawn",
+    "Regrow Trail": "makes the grass grow back right behind you", "Upside Down": "turned your whole screen upside down", "Spin Screen": "made your whole screen spin until you get dizzy", "Teleport": "teleported you to the wrong side of the garden",
+    "Narrow Blade": "made your blade tiny", "Reverse Controls": "turned all your controls backwards", "Tall Grass": "made the grass huge", "Fog Bank": "filled the garden with fog, so you cannot see anything", "Fertiliser Truck": "sent a truck that makes the grass grow back",
+    "Meteor Garden": "dropped meteors on your lawn", "Jail": "locked you in jail", "Reset Game Timer": "started a countdown that deletes everything you did unless somebody saves you",
+    "Reset Game": "deleted everything you did, so you start from zero",
+    "Remove Leaves": "made a big pile of leaves disappear for you", "Bigger Blower": "made your leaf blower huge", "Leaf Vacuum": "made your blower eat the leaves", "Faster Shredder": "made your shredders twice as fast", "Leaf Magnet": "made the shredders pull in the leaves by themselves",
+    "Gardener": "sent a gardener who cleans up the leaves with you", "Robot Vacuum": "sent robots that clean up the leaves for you", "Street Sweeper": "sent a street sweeper that cleans the garden for you", "Extra Shredder": "gave you one more shredder",
+    "Add Leaves": "dropped more leaves right in front of you", "Shake Trees": "shook all the trees, so the leaves you cleaned up are back", "Grow Tree": "planted a tree that drops even more leaves", "Leaf Truck": "dumped a whole truck of leaves on your garden",
+    "Leaf Plane": "sent a plane that drops leaves all over your garden", "Giant Leaf": "dropped a giant leaf on your garden", "Leaf Fountain": "built a fountain that sprays leaves everywhere", "Leaf Cannon": "is shooting leaves at you with a cannon",
+    "Exploding Pumpkin": "blew up a pumpkin full of leaves next to you", "Leaf Monster": "sent a monster made of leaves into your garden", "Leaf Tornado": "sent a tornado that throws your leaves around", "Dog": "sent a dog that ran right through your pile of leaves",
+    "Reverse Blower": "made your blower suck the leaves back at you", "Wind Gust": "made the wind blow your leaves all over the garden", "Jam Shredders": "jammed all your shredders", "Move Shredder": "moved your shredder far away", "Stall Blower": "killed your leaf blower",
+    "Smaller Blower": "made your leaf blower tiny", "Rain": "made it rain, so the leaves are wet and heavy",
+}
+
+
+def did(m):
+    """What a viewer did, to be read after their name."""
+    return DID.get(m["event"]) or f"did something to you: {m.get('does', '')[:1].lower()}{m.get('does', '')[1:]}".rstrip(".: ")
+
+
+def topic(ms):
+    """Beginnings of the words that show a line is about these events and not about just anything."""
+    out = set()
+    for m in ms:
+        ws = [re.sub(r"(ing|ed|s)$", "", w) or w for w in re.findall(r"[a-z]+", f"{m['event']} {did(m)} {m['gift']}".lower()) if len(w) > 2 and w not in SMALL]
+        out |= {w[:5] for w in ws} | {x[:5] for w in ws for k, more in SAID.items() if w.startswith(k[:5]) for x in more.split()}
+    return out
+
+
+def several(names):
+    names = list(dict.fromkeys(names))
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def score(m):
+    run = m.get("streak") or 0
+    return f"You are on level {m['level']} with {run} in a row." if run > 1 else f"You are on level {m['level']}."
+
+
+def both(ms):
+    """Who did what. Somebody who did two things is named once."""
+    told, last = [], None
+    for m in ms:
+        who = called(m["user"])
+        told.append(did(m) if who == last else f"{who} {did(m)}")
+        last = who
+    return " and ".join(told)
+
+
+def gifts(ms):
+    """One reaction to what arrives at once. From three on it is a crowd, and a crowd is one big mess, not a list."""
+    if len(ms) > 2:
+        return crowd(ms)
+    hurt, big = any(m["kind"] == "hinder" for m in ms), max(m["coins"] * m["count"] for m in ms) >= 99
+    again = {2: " It is the second time already.", 3: " It is the third time already."}.get(ms[-1]["times"], " They keep doing it all the time." if ms[-1]["times"] > 3 else "")
+    people = several([called(m["user"]) for m in ms])
+    good, bad = [m for m in ms if m["kind"] != "hinder"], [m for m in ms if m["kind"] == "hinder"]
+    if good and bad:  # told as one list, the helper got the blame
+        told = f"{called(good[0]['user'])} helped you and {did(good[0])}. At the same moment {called(bad[0]['user'])} messed it up and {did(bad[0])}"
+    else:
+        told = did(ms[0]) if len(ms) == 1 else both(ms) + ", both at the same time"
+    return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", user=people if len(ms) == 1 else "", message=f"{told}.{again}",
+                note=BIG if big and hurt else "", moods=HURT if hurt else HELP,
+                names=[called(m["user"]) for m in ms], topic=topic(ms), thanks=not hurt or big)
+
+
+def crowd(ms):
+    bad = [m for m in ms if m["kind"] == "hinder"]
+    top = sorted(bad or ms, key=lambda m: -m["coins"] * m["count"])[:2]
+    names = list(dict.fromkeys(called(m["user"]) for m in top))
+    told = both(top)
+    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=f"{len(ms)} things happen at the same time. {told}.",
+                note="", moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, crowd=True, topic=topic(top) | {"once", number(len(ms))}, thanks=not bad)
+
+
+def comments(ms):
+    """What viewers wrote. Several that wait together get one answer that takes them all."""
+    if len(ms) == 1:
+        who = called(ms[0]["user"])
+        return dict(kind="chat", form="chat", user=who, message=ms[0]["text"], note="", names=[who])
+    told = " ".join(f'{called(m["user"])}: "{m["text"]}"' for m in ms)
+    return dict(kind="chat", form="chats", user="", message=told, note="Answer everybody by name.", names=[called(m["user"]) for m in ms], every=True)
+
+
+def moment(m):
+    what, by = m["what"], m.get("by")
+    who = f" It was {called(by['user'])}, who {did(by)}." if by else ""
+    if what == "streak over":
+        return dict(kind="bad moment", message=f"Your streak just ended at {m['levels']} in a row.{who}", moods=LOST, form="lost", names=[called(by["user"])] if by else [],
+                    note="")
+    if what == "crash":
+        return dict(kind="bad moment", message=f"You just crashed.{who}", moods=LOST, form="lost", names=[called(by["user"])] if by else [], note=score(m))
+    if what == "record":
+        return dict(kind="good moment", message=f"New record: {m['streak']} levels in a row!", moods=WON, form="won", note="")
+    if what == "level":
+        hard = f", even though somebody {DID.get(m['despite'][0], 'messed with you')}" if m.get("despite") else " with seconds to spare" if m.get("close") else ""
+        return dict(kind="good moment", message=f"You cleared the level{hard}." + (f" That is {m['streak']} in a row." if m["streak"] > 1 else ""), moods=WON, form="won", note="")
+    if what == "survived":
+        return dict(kind="good moment", user=called(m["user"]), message=f"{did(m)}, but it is over now and it did not stop you.", moods=TEASE, form="won", names=[called(m["user"])],
+                    note=score(m))
+    if what == "pile":
+        return dict(kind="bad moment", message=f"{len(m['events'])} things are going wrong at once. Somebody " + ", and somebody ".join(DID.get(e, "messed with you") for e in m["events"][:2]) + ".",
+                    moods=LOST + ["laughing"], form="crowd", names=[called(u) for u in m["users"][:3]], note="")
+    if what == "close":
+        return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], busy=True, form="close", note="")
+    raise KeyError(what)
+
+
+def topics(file):
+    """The owner's list of things to talk about: "topic | what you think about it" in every line."""
+    rows = [r.split("|", 1) for r in Path(file).read_text(encoding="utf-8").splitlines() if "|" in r and not r.startswith("#")] if Path(file).exists() else []
+    return [(a.strip(), b.strip()) for a, b in rows if a.strip() and b.strip() and allowed(a + " " + b)]
+
+
+def quiet(now, game, memory, dice, opinions=()):
+    """Something to talk about when nothing happens. `now` is how the game stands. `opinions` are (topic, what the owner thinks about it): about a third
+    of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up."""
+    run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
+    share = round(100 * goal["done"] / max(1, goal["all"]))
+    ideas = [("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
+             ("goal", f"Your best ever is {best} levels in a row, and right now you have {run or 'none'}. Say that you will beat it." if run < best else f"You have {run} levels in a row, your best run ever. Say how far you want to go.", ["hype", "chill"]),
+             ("play", f"Show off how good you are at this game. Level {level}, {share} percent done.", ["sarcastic", "laughing", "chill"]),
+             ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work. {share} percent is done.", ["chill", "sarcastic"]),
+             ("ask", "Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", ["chill", "laughing"])]
+    ideas += [("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
+    person = memory.somebody(dice)
+    if person:
+        ideas += [("person", f"About {called(person[0])}: {person[1]}", TEASE)] * 2
+    if left := [o for o in opinions if o[0] not in memory.topics[-30:]]:
+        asked, said = dice.choice(left)
+        ideas += [(asked, f"You bring up something to talk about: {asked}. What you think: {said}.", ["chill", "laughing", "sarcastic"])] * (len(ideas) // 2)
+    fresh = [i for i in ideas if i[0] not in memory.topics[-3:]] or ideas
+    what, note, moods = dice.choice(fresh)
+    memory.topics.append(what)
+    # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
+    life = any(what == o[0] for o in opinions) or what in ("ask", "how", "goal", "person")  # only the rest is about what happens in the game right now
+    return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet",
+                topic=[w[:5] for w in re.findall(r"[a-z]+", what.lower()) if len(w) > 3] if any(what == o[0] for o in opinions) else [],  # it has to say what it is talking about
+                check=f"Nothing much happens, so the streamer chats about something: {note if what in ('how', 'goal', 'person') else what}." if life else f"The streamer is {GAMES[game]} and talks to chat. {note}")
+
+
+def spare(now, game):
+    """Made in advance, because nobody can see a crash coming. So it must not name anybody or any number."""
+    return dict(kind="bad moment", message="You just crashed out of nowhere.", moods=["shocked"], short=True,
+                note="Only the first shout. No names and no numbers.")

@@ -7,7 +7,7 @@ import numpy as np
 
 SHORT = 0.2  # seconds: the longest silence without a "...". The owner's pauses from 0.35 s are the ones that get a "..."
 PAUSE = 0.4  # seconds, plus the soft end and start around it. The owner's usual pause is 0.5 s
-ROOM = 0.01  # the owner's room between words is about 37 dB softer than their voice. Pure silence sounds cut
+ROOM = 0.001  # hardly more than silence. At 0.01 the pauses inside a line were heard as hiss
 FRAME = 0.01
 
 
@@ -29,8 +29,8 @@ def parts(text):
 class Pacer:
     """Give it the sound piece by piece and play what comes back. Silence is held back until it is clear how long it gets."""
 
-    def __init__(self, rate, pause=PAUSE):
-        self.size, self.short, self.pause = int(rate * FRAME), int(rate * SHORT), int(rate * pause)
+    def __init__(self, rate, pause=PAUSE, short=SHORT):
+        self.size, self.short, self.pause = int(rate * FRAME), int(rate * short), int(rate * pause)
         self.rest = self.held = np.zeros(0, np.float32)
         self.loud, self.talked, self.waiting = 0.05, False, False
         self.dice = np.random.default_rng(0)
@@ -116,3 +116,53 @@ class Tempo:
             out.append(rest)
             self.sound, self.tail, self.at, self.follow = self.sound[:0], None, 0.0, 0
         return np.concatenate(out) if out else np.zeros(0, np.float32)
+
+
+STEP = 0.02  # seconds
+
+
+def sounding(sound, rate):
+    """Which 20 ms steps of a line have a voice in them."""
+    size = int(rate * STEP)
+    level = np.sqrt((sound[:len(sound) // size * size].reshape(-1, size) ** 2).mean(1)) if len(sound) >= size else np.zeros(1)
+    top = level.max()
+    return level > 0.06 * np.sqrt((level[level > 0.15 * top] ** 2).mean()) if top > 1e-3 else np.zeros(len(level), bool)
+
+
+def fault(sound, rate, words):
+    """How wrong a spoken line is, 0 if it is fine. The voice now and then babbles on after the last word, stops for a second in the middle, or leaves
+    words out. In 66 lines that were written down again, all 4 that babbled took longer than 0.55 seconds a word and 2.2 on top, and 1 of the other 62 did."""
+    on = sounding(sound, rate)
+    if not on.any():
+        return 100.0
+    first, last = np.flatnonzero(on)[[0, -1]]
+    hole = most = 0
+    for v in on[first:last + 1]:
+        hole = 0 if v else hole + 1
+        most = max(most, hole)
+    talked = on.sum() * STEP
+    return max(0.0, len(sound) / rate - 0.55 * words - 2.2) + max(0.0, most * STEP - 1.2) + 10 * max(0.0, 0.14 * words - talked)
+
+
+def shortened(sound, rate, words):
+    """A line that babbles on, cut where the voice rests for the first time after it had enough time for all its words."""
+    on, size = sounding(sound, rate), int(rate * STEP)
+    enough = int((0.42 * words + 0.4) / STEP)
+    end = next((i for i in range(enough, len(on) - 6) if not on[i:i + 6].any()), None)
+    if end is None:
+        return sound
+    out = sound[:(end + 3) * size].copy()
+    fade = min(len(out), 3 * size)
+    out[-fade:] *= np.linspace(1, 0, fade, dtype=out.dtype)
+    return out
+
+
+def haste(sound, rate, words, breaths=0.0, calm=0.36, goal=0.42, most=1.1, least=0.87):
+    """How much faster a line that drags has to be, or slower (under 1) if it rushes. The voice takes 0.34 to 0.51 seconds a word, and lines that differ that much
+    after each other were heard as jumpy. Between `calm` and `goal` nothing is touched, and much more than 10 % either way would be heard. The
+    owner needs 0.36 to 0.42. `breaths` are the seconds of pause between its sentences, which do not count."""
+    on = np.flatnonzero(sounding(sound, rate))
+    if len(on) < 2 or words < 3:  # one long shout is not slow
+        return 1.0
+    pace = max(0.0, (on[-1] - on[0]) * STEP - breaths) / words
+    return float(np.clip(pace / goal, 1.0, most) if pace > calm else max(pace / calm, least))

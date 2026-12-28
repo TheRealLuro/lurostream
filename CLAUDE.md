@@ -10,6 +10,7 @@ who made it. Read `HANDOFF.md` before changing anything: it says what works, wha
 | To get started | skill `set-up` |
 | A player for a game, theirs or one of ours | skill `train-a-player`, details in `docs/TRAINING.md` |
 | Their voice | skill `make-a-voice`, details in `docs/VOICE.md` and `docs/DATA.md` |
+| To go live with it | `HANDOFF.md`, "How it fits together". They press Go LIVE themselves, never you |
 | To change it to fit them | `docs/CUSTOMIZE.md` |
 
 ## Commands
@@ -18,7 +19,8 @@ who made it. Read `HANDOFF.md` before changing anything: it says what works, wha
     uv run --script games/train.py <game> --minutes 10     train
     node games/try.mjs <game>                              the trained player next to doing nothing and random moves
     node --test games/tests/harness.test.mjs games/tests/play.test.mjs      no download needed
-    node --test games/tests/events.test.mjs                needs: node games/get.mjs
+    node --test games/tests/events.test.mjs                needs: node games/get.mjs, like the other tests of the three real games
+    python games/nonstop.py --only <game>                  train in the background until: python games/nonstop.py --stop
     cargo test --manifest-path hub/Cargo.toml              the hub
     uv run --no-project --python 3.12 --with pytest --with "numpy>=2" --with onnxruntime --with "tokenizers<0.22" pytest workers -q -p no:cacheprovider
 

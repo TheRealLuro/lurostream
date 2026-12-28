@@ -2,7 +2,11 @@
 mod checklist;
 mod collect;
 mod data;
+mod games;
+mod events;
+mod wall;
 mod live;
+mod stream;
 pub mod theme;
 mod train;
 
@@ -19,6 +23,7 @@ pub enum Tab {
     Collect,
     Data,
     Train,
+    Games,
     Live,
 }
 
@@ -27,6 +32,8 @@ pub enum Tab {
 pub struct Settings {
     pub mic_id: String,
     pub mute_headphones: bool,
+    /// The TikTok name whose LIVE sends gifts and comments, as the owner typed it.
+    pub tiktok: String,
     /// Makes the voice hurry. Version 1 needs it; later ones learned the owner's pace.
     pub fast_voice: bool,
     /// The trained voice in use. Empty means the newest.
@@ -48,7 +55,9 @@ pub struct HubApp {
     collect: collect::CollectState,
     data: data::DataState,
     live: live::LiveState,
+    stream: stream::StreamState,
     train: train::TrainState,
+    games: games::GamesState,
     /// Shown along the bottom until dismissed or replaced.
     notice: Option<Notice>,
 }
@@ -61,12 +70,13 @@ struct Notice {
 impl HubApp {
     pub fn new(ctx: &egui::Context, lib: Library) -> Self {
         theme::apply(ctx);
-        let settings = std::fs::read(lib.dir().join("settings.json"))
+        let settings: Settings = std::fs::read(lib.dir().join("settings.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let notice = (!lib.problems().is_empty())
             .then(|| Notice { text: lib.problems().join("\n"), is_error: true });
+        let real = !settings.tiktok.trim().is_empty();
         Self {
             thumbs: Thumbs::new(ctx.clone(), lib.dir().join("thumbs")),
             lib,
@@ -81,7 +91,9 @@ impl HubApp {
             collect: Default::default(),
             data: Default::default(),
             live: Default::default(),
+            stream: stream::StreamState::new(real),
             train: Default::default(),
+            games: Default::default(),
             notice,
         }
     }
@@ -94,6 +106,7 @@ impl HubApp {
         self.run_transcripts(ui.ctx());
         self.run_voice(ui.ctx());
         self.run_brain(ui.ctx());
+        self.run_stream(ui.ctx());
         self.run_training(ui.ctx());
         self.run_session(ui);
         self.notice_bar(ui);
@@ -102,6 +115,7 @@ impl HubApp {
             Tab::Collect => self.collect_tab(ui),
             Tab::Data => self.data_tab(ui),
             Tab::Train => self.train_tab(ui),
+            Tab::Games => self.games_tab(ui),
             Tab::Live => self.live_tab(ui),
         }
     }
@@ -110,7 +124,7 @@ impl HubApp {
         ui.horizontal(|ui| {
             ui.label(theme::bold("lurostream").size(17.0));
             ui.add_space(14.0);
-            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Live, "Live")] {
+            for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Games, "Games"), (Tab::Live, "Live")] {
                 if ui.selectable_label(self.tab == tab, name).clicked() {
                     self.tab = tab;
                 }

@@ -15,11 +15,13 @@ from spoken import spoken
 UNSAFE = re.compile(r"\b(?:where (?:he|she|they|you) lives?|find (?:his|her|their|your) (?:house|address)|take care of (?:him|her|them)|"
                     r"(?:kill|hurt) (?:him|her|them|you|your\s?sel(?:f|ves)|my\s?self)|kys)\b", re.I)
 KINDS = {"normal-chat": "chat", "game-suggestions": "chat", "trolls": "chat", "opinions": "chat", "dodging-politics": "chat",
-         "gifts-and-follows": "gift", "good-game-moments": "good moment", "bad-game-moments": "bad moment"}
+         "gifts-and-follows": "gift", "good-game-moments": "good moment", "bad-game-moments": "bad moment", "teasing-chat": "quiet"}
 
 
 def situation(kind, user, message):
     """What happened, as Luro reads it."""
+    if kind == "quiet":
+        return f"Nothing is going on, so you keep the stream alive: {message}"
     who = {"chat": "{user} says", "gift": "{user}"}.get(kind, "Something good happens in the game" if kind == "good moment" else
                                                           "Something bad happens in the game")
     if kind in ("good moment", "bad moment"):
