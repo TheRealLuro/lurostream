@@ -73,7 +73,7 @@ fn counts_follow_every_answer_and_rejection() {
     let mut lib = open(&dir);
     let id = say(&mut lib, "hype", 8.0);
     assert_eq!(amount(&task(&lib, "Voice and personality", "hype").needs), "0:08 / 7:00");
-    assert_eq!(amount(&task(&lib, "Voice and personality", "Reactions").needs), "1 / 440 lines");
+    assert_eq!(amount(&task(&lib, "Voice and personality", "Reactions").needs), "1 / 500 lines");
     assert_eq!(amount(&section(&lib, "Set up").total), "1 / 3 answers");
     lib.set_status(&id, Status::Rejected).unwrap();
     assert_eq!(amount(&task(&lib, "Voice and personality", "hype").needs), "0:00 / 7:00");
@@ -108,7 +108,7 @@ fn the_next_step_moves_on_as_each_part_is_finished() {
     // All the minutes are there, but only one kind of message was ever answered.
     assert_eq!(next(&lib, facts).unwrap().title, "Answer a few more messages");
     assert_eq!(amount(&task(&lib, "Voice and personality", "Your picks").needs), "0 / 200 picks");
-    for r in Reaction::ALL {
+    for r in Reaction::ALL.into_iter().chain([Reaction::Talk]) {
         let g = lib.group(&r.group_id()).unwrap().clone();
         lib.update_group(Group { targets: Targets::default(), ..g }).unwrap();
     }

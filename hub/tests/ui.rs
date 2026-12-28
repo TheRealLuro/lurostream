@@ -219,6 +219,50 @@ fn collect_records_answers_with_the_keyboard() {
     assert!(h.state().session.is_none());
 }
 
+#[test]
+fn a_talk_with_a_friend_is_recorded_and_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    click(&mut h, "Collect");
+    h.get_by_label("Just talk");
+    assert!(h.query_by_label("Edit chat messages").is_none());
+    shot(&mut h, "talk-start");
+
+    let code = "import sys,json\np=lambda **k: print(json.dumps(k),flush=True)\np(ready=True,thinks=True,sayings={'you know what':18,'oh my gosh':19,'whatever':8})\nfor l in sys.stdin:\n r=json.loads(l);i=r['id']\n if r.get('open'): p(id=i,user='kittycannon',say='which game made you the angriest and what happened',mood='annoyed')\n else: p(id=i,heard='Oh my gosh, the one with the hammer. I was at the top, and then I sneezed.'); p(sayings={'you know what':18,'oh my gosh':20,'whatever':8,'on my mama':3}); p(id=i,user='kittycannon',say='you lost it all because of a sneeze. what did you do in that second',mood='annoyed')";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-I", "-c", code]);
+    let state = h.state_mut();
+    state.use_friend(hub::friend::Friend::start_with(cmd, dir.path().join("friend.log")).unwrap());
+    let planner = Planner::new(ChatBank::parse(BUNDLED).unwrap(), &state.lib, 42);
+    state.session = Some(Session::talk("test".into(), Box::new(FakeMic(Default::default())), planner, &state.lib, false));
+    h.run_steps(1);
+    shot(&mut h, "talk-calling");
+    let until = |h: &mut Harness<'static, HubApp>, label: &str| {
+        for _ in 0..400 {
+            if h.query_all_by_label(label).next().is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(1);
+        }
+        panic!("{label} never came up");
+    };
+    until(&mut h, "which game made you the angriest and what happened");
+    h.key_press(egui::Key::Space);
+    h.run_steps(3);
+    h.get_by_label("Listening");
+    shot(&mut h, "talk-listening");
+    h.key_press(egui::Key::Space);
+    h.run_steps(2);
+    until(&mut h, "you lost it all because of a sneeze. what did you do in that second");
+    h.get_by_label("on my mama  3");
+    h.key_press(egui::Key::Num1);
+    h.run_steps(3);
+    let id = h.state().session.as_ref().unwrap().last.as_ref().unwrap().item_id.clone();
+    assert_eq!(h.state().lib.item(&id).unwrap().groups, vec![mood_group_id(MOODS[0]), Reaction::Talk.group_id()]);
+    shot(&mut h, "talk-answered");
+}
+
 /// Presses a button that may be outside the visible part.
 fn press(h: &mut Harness<'static, HubApp>, role: egui::accesskit::Role, label: &str) {
     h.get_by_role_and_label(role, label).scroll_to_me();

@@ -23,8 +23,9 @@ from pathlib import Path
 
 import numpy as np
 
-from corpus import build, situation
+from corpus import PRIVATE, build, situation
 from demos import LINES, own
+import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, MACHINE, allowed, asks_if_real
 from situations import BIG, EVENTS, RUSH, called, comments, hail, named
@@ -169,6 +170,14 @@ def mixed_up(text, scene):
                for word, other in ((r"shredder|leaf blower", r"grass|strimmer|lawn|blade"), (r"strimmer|\bblade", r"leaf|leaves|shredder|blower")))
 
 
+BLAME = re.compile(r"\b(hit(?:ting|s)? me|attack\w*|against me|jump(?:ing|ed) me|mess(?:ing|ed) (?:with|up)|ruin\w*|grief\w*|take it back|stop (?:it|that|this|doing|sending)|ban (?:this|him|her|them|that)|did (?:i|we) (?:ever )?do to|why (?:are|would|did) you|you guys are broken|troll\w*|cooked)\b", re.I)
+
+
+def ungrateful(kind, text):
+    """Takes help for an attack: "a tornado and a mower hitting me at the same time"."""
+    return 3 * min(2, len(BLAME.findall(text))) if kind == "good moment" else 0
+
+
 def limp(text):
     """A shrug, where the owner would yell: "It's a nice one, but it's also annoying"."""
     return 1.3 * len(LIMP.findall(text)) + (1.2 if not re.search(r"[!?]", text) else 0) + (0.6 if "!" not in text else 0)
@@ -241,14 +250,21 @@ class Brain:
     def __init__(self, data, address):
         from picker import MiniLM
 
-        self.address, self.answers = address, build(data)
+        everything = build(data)
+        self.address, self.answers = address, [a for a in everything if a["about"] != PRIVATE]
         self.own = own(data)
-        self.style = Style(self.answers, self.own)
+        try:  # new sayings from everything that was recorded since the last time
+            found = lingo.update(data, [a["said"] for a in everything], lambda before, q: self.odds(before, q, "yes", "no", 2))
+        except Exception as e:  # a talk without new sayings is better than none
+            print("sayings:", e, file=sys.stderr)
+            found = lingo.load(data)["sayings"]
+        lingo.learn(found)
+        self.style = Style(everything, self.own)
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])} | set(words(KNOWN))
         self.lines_near = [*LINES, *self.own]
         self.shown = [once(d["said"]) for d in self.lines_near] + [once(r[-1]) for r in ROWS]
-        self.streaming = [(d["kind"], d["said"]) for d in LINES if used(d["said"])]  # lines that have a streamer word in them
+        self.streaming = [(d["message"].split("\n")[0], d["said"]) for d in LINES if used(d["said"])]  # lines that have a streamer word in them
         self.thanked = np.array([d.get("big", False) for d in self.lines_near])
         self.embed = MiniLM(ROOT / "models/all-MiniLM-L6-v2")
         self.known = self.embed([a["message"] for a in self.answers])
@@ -419,7 +435,7 @@ class Brain:
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
-                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + 2.5 * piled(text, s.get("names") or ()))
+                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ()))
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
             if best and best[0] < 2:

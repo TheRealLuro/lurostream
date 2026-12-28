@@ -103,11 +103,12 @@ class Style:
             x["quiet"] = x["chat"]
         self.sayings = set().union(*self.rates.values()) - set(CALLS)
         # Whole sentences that show how the owner uses each saying, and whether it usually comes first.
-        for t in [a["said"] for a in [*clean, *answers]]:
+        for a in [*clean, *answers]:
+            t, private = a["said"], a.get("about") == "just-talking"  # a story for a friend: only the saying counts, the sentence stays here
             for i, part in enumerate(p for p in re.split(r"(?<=[.!?])\s+", t) if p):
                 for k in said_in(part, SAYINGS) & self.sayings:
                     at = re.search(SAYINGS[k], part.lower().replace("\u2019", "'").replace(",", ""))
-                    self.uses.setdefault(k, []).append((i == 0 and at.start() < 14, part.strip()))
+                    self.uses.setdefault(k, []).append((i == 0 and at.start() < 14, "" if private else part.strip()))
         thick = sorted(self.slang(ws) for ws in said if len(ws) > 6)
         self.thick = thick[int(len(thick) * 0.9)] if thick else 0.2  # nine out of ten answers have less slang than this
 
@@ -124,8 +125,10 @@ class Style:
 
         out = []
         if dice.random() < self.share.get(kind, 0) and (k := one(SAYINGS, 4)):
-            uses = [(first, t) for first, t in self.uses.get(k, ()) if 3 <= len(t.split()) <= 14][:4]
-            first = uses and sum(f for f, _ in uses) > len(uses) / 2
+            all = self.uses.get(k, ())
+            uses = [(first, t) for first, t in all if 3 <= len(t.split()) <= 14][:4]
+            of = uses or all
+            first = of and sum(f for f, _ in of) > len(of) / 2
             out.append((f'Start with "{k}"' if first else f'After you said what happened, say "{k}"' if kind != "chat" else f'Say "{k}" in it') + (f', like you did here: "{uses[dice.integers(len(uses))][1]}"' if uses else ""))
         if (not out or dice.random() < 0.3) and (k := one(CALLS, 1)):
             out.append(f'Say "{k}" once')

@@ -6,7 +6,12 @@ Everything is done from the hub, `lurostream.exe`.
 ## Using the hub
 
 - **Checklist:** what to collect next, with counts that update as you add things.
-- **Collect:** start a session and answer the fake chat out loud. Comments come three at a time: press `Q`, `W` or `E`
+- **Collect:** two ways to record.
+  - **Just talk:** a friend asks you something, listens to the answer and follows up on it. It hears when you start and stop, so
+    there is nothing to press. `N` changes the topic, `R` takes an answer back, `1` to `7` correct how you said it. Sayings you use a lot
+    show up on the left, and Luro uses them from its next start (`workers/friend.py`, `workers/lingo.py`; kept in `data/lingo.json`).
+    It needs about 6 GB of free graphics memory. Without it, the friend only has set questions.
+  - **Live chat:** answer the fake chat out loud. Comments come three at a time: press `Q`, `W` or `E`
   for the one you would answer live, and `Space` when you are done talking. `Space` also starts the others. `R` redoes it,
   `N` skips, `S` changes the situation, `1` to `7` pick the mood. With **Film me while I answer** ticked, the webcam records too:
   choose the outfit you are wearing, press **Show camera** and sit inside the bright frame. The Checklist counts the filmed minutes for each outfit.

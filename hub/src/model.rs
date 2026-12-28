@@ -122,6 +122,8 @@ pub enum Reaction {
     Suggestion,
     Troll,
     Politics,
+    /// Answers in a talk with a friend. The fake chat never sends these.
+    Talk,
 }
 
 impl Reaction {
@@ -131,6 +133,7 @@ impl Reaction {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Talk => "Just talking",
             Self::Normal => "Normal chat",
             Self::Opinion => "Opinions",
             Self::Gift => "Gifts and follows",
@@ -145,6 +148,7 @@ impl Reaction {
 
     fn how(self) -> &'static str {
         match self {
+            Self::Talk => "A friend asks, you tell. This is where your twin learns your lingo.",
             Self::Normal => "Questions, jokes and stories.",
             Self::Opinion => "What you really think. Your twin will say the same.",
             Self::Gift => "Thank people the way you would live.",
@@ -159,6 +163,7 @@ impl Reaction {
 
     pub fn target_lines(self) -> u32 {
         match self {
+            Self::Talk => 60,
             Self::Normal => 120,
             Self::Opinion => 80,
             Self::Gift | Self::GameBad | Self::GameGood | Self::Tease => 40,
@@ -223,7 +228,7 @@ pub fn starter_groups() -> Vec<Group> {
     let mut groups: Vec<Group> = MOODS.iter().zip(MOOD_GUIDE)
         .map(|(mood, (minutes, how))| group(GroupKind::Voice, mood, Targets { minutes, ..Default::default() }, how))
         .collect();
-    groups.extend(Reaction::ALL.iter()
+    groups.extend([Reaction::Talk].iter().chain(&Reaction::ALL)
         .map(|r| group(GroupKind::Reaction, r.name(), Targets { lines: r.target_lines(), ..Default::default() }, r.how())));
     groups.push(group(GroupKind::Face, "Neutral, all around", photos(40),
         "Face relaxed. Have someone circle you at eye level, then once from above and once from below."));

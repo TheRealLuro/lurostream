@@ -220,8 +220,9 @@ def crowd(ms):
     bad = [m for m in ms if m["kind"] == "hinder"]
     top = sorted(bad or ms, key=lambda m: -m["coins"] * m["count"])[:2]
     names = list(dict.fromkeys(called(m["user"]) for m in top))
-    told = both(top)
-    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=f"{len(ms)} things happen at the same time. {told}.",
+    # Told in the same words, a tornado and a mower that helped were "hitting me at the same time".
+    told = f"{len(ms)} things happen at the same time. {both(top)}." if bad else f"{len(ms)} good things happen for you at the same time, and all of them help you. {both(top)}."
+    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told,
                 note="", moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, crowd=True, topic=topic(top) | {"once", number(len(ms))}, thanks=not bad)
 
 

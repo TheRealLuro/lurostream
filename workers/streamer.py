@@ -68,7 +68,7 @@ def offer(kind, scene, before, dice, lines=()):
     special = [w for w in fit if WORDS[w]["needs"]]  # made for a moment like this one
     some = special if special and dice.random() < 0.6 else fit
     word = some[dice.integers(len(some))]
-    shown = [t for k, t in lines if k == kind and word in used(t)] or [WORDS[word]["example"]]
+    shown = [t for about, t in lines if about in scene and word in used(t)] or [WORDS[word]["example"]]  # a line about something else was copied, robots and all
     return f'If it fits, say "{word}" ({WORDS[word]["means"]}), like you did here: "{shown[dice.integers(len(shown))]}"'
 
 

@@ -569,3 +569,14 @@ def test_a_bad_username_is_never_read_out():
         assert called(name) == "Mystery Guest", name
     for name, said in (("jayden_07", "Jayden"), ("moth.king", "Moth King"), ("spicyramen", "Spicyramen"), ("grape_soda", "Grape Soda")):
         assert called(name) == said
+
+
+def test_help_is_told_as_help_and_not_blamed():
+    from brain import ungrateful
+    help = [gift(1, "ana", "Riding Mower", "help"), gift(2, "rob", "Tornado", "help"), gift(3, "kit", "Speed Up", "help")]
+    s = situations.crowd(help)
+    assert s["kind"] == "good moment" and s["thanks"] and s["message"].startswith("3 good things happen for you")
+    assert "good things" not in situations.crowd([*help, gift(4, "joy")])["message"]
+    assert ungrateful("good moment", "A tornado and a mower are hitting me at the same time, stop it!") > 0
+    assert ungrateful("good moment", "A mower? Ana, you are the goat, look at this grass go!") == 0
+    assert ungrateful("bad moment", "Why would you do that, stop it!") == 0
