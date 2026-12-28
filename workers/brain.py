@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from corpus import build, situation
-from limits import CLAIMS, allowed, asks_if_real
+from limits import CLAIMS, MACHINE, allowed, asks_if_real
 from situations import EVENTS, hail, named
 from spoken import spoken
 from style import Style, flat, once, punch, repeats, words
@@ -96,8 +96,9 @@ COUNTS = "two three four five six seven eight nine ten twenty hundred".split()
 
 def miscounts(text, scene):
     """Says a number that nobody told it, like "six events" when there were four."""
-    known = set(re.findall(r"[a-z]+", spoken(scene).lower()))
-    return sum(w in COUNTS and w not in known for w in re.findall(r"[a-z]+", spoken(text).lower()))
+    words_of = lambda t: re.findall(r"[a-z]+", spoken(t).lower())
+    said, known, told = words_of(text), set(words_of(scene)), set(words_of(scene.split("\n")[0]))  # the level and the streak come later. They do not count events
+    return sum(w in COUNTS and w not in (told if after in ("events", "things", "at", "gifts", "of") else known) for w, after in zip(said, said[1:] + [""]))
 
 
 def deaf(way, text):
@@ -236,13 +237,14 @@ class Brain:
                                       ("normal", "slow", "fast") if calm else ("fast", "normal"), size[1], loud, slot)
         for out in (out for _ in range(tries) for out in (list(self.both.map(ask, (1, 2))) if loud else [ask(0)])):
             text = HANGING.sub("", ended(fresh(out["text"], before))) if out else ""
-            if not text or not allowed(text) or (real and CLAIMS.search(text)):
+            if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
                 continue
             runs = {a["id"]: copied(once(text), [once(a["said"])]) for a in self.answers}
             old = {id for id, run in runs.items() if run > COPIED - 2}
             again = copied(once(text), [once(b) for b in before]) if before else 0
             wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + len(self.style.worn(text, before))
                      + len(forgot(s, text)) + (6 if copied(text, [s["message"]]) > (3 if loud else 5) else 0) + (2 if loud and flat(text) else 0) + (3 * miscounts(text, now) + deaf(way and way[0], text) if loud else 0)
+                     + (4 if way and copied(text, [way[0]]) > 3 else 0)  # reads its own instructions out
                      + (3 if s.get("thanks") and not THANKS.search(text) else 0) + (4 if out["cut"] else 0) + self.style.far(text, size, shape["short"], loud) + self.style.alike(text, before)
                      + self.beside(s, text))
             if best is None or wrong < best[0]:

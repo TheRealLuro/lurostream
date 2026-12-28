@@ -335,3 +335,28 @@ def test_events_are_a_reflex_and_not_a_report():
     d = director()
     d.hear(gift(1), 0)
     assert d.choose(0.1, calm=False)["form"] in situations.EVENTS and "chat" not in situations.EVENTS
+
+
+def test_luro_is_told_what_an_event_does_to_the_streamer():
+    trees = {**gift(1), "event": "Shake Trees", "kind": "hinder", "does": "That share of the trees, nearest first, shakes down extra leaves."}
+    told = situations.gifts([trees])
+    assert "all the trees are dumping their leaves on you." in told["message"] and "nearest" not in told["message"]
+    assert "dump" in told["topic"] and not {"are", "all", "their"} & told["topic"]
+    assert situations.feels({"event": "Something New", "does": "The sky falls down."}) == "the sky falls down"
+    assert "in a row" not in situations.moment({"what": "level", "level": 1, "streak": 1})["message"]
+
+
+def test_no_talk_like_an_assistant_and_no_claim_to_be_a_person():
+    from limits import CLAIMS, MACHINE
+    assert MACHINE.search("Because I don't have a physical body.") and MACHINE.search("I am a digital entity, Sunny.") and CLAIMS.search("I'm just a person, bro.")
+    assert not MACHINE.search("My body hurts, bro.") and not CLAIMS.search("I'm the goat, chat.")
+
+
+def test_jokes_stop_before_threats_and_numbers_are_the_right_ones():
+    from brain import miscounts
+    from limits import allowed
+    assert not allowed("Shredder's gone, Big Tony, I'm gonna beat you up!") and not allowed("I will punch you, bro.")
+    assert allowed("I'm gonna beat you, Tony, just watch!") and allowed("That hit me right in the middle.") and allowed("You hit me again, Mia!")
+    scene = "4 events hit you at the same time, from Mia.\n[You are on level 6 with 5 in a row.]"
+    assert miscounts("Five things at once!", scene) == 1 and miscounts("Four things at once!", scene) == 0 and miscounts("I had five in a row!", scene) == 0
+    assert "helps you" in situations.gifts([gift(1, event="Leaf Vacuum", kind="help")])["note"] and "hits you" in situations.gifts([gift(1)])["note"]

@@ -54,7 +54,7 @@ FORMS = {
              ("Talk about yourself like a sports commentator.", 6, 16)],
     "close": [("Shout at yourself to hurry.", 3, 10), ("Swear that you will still make it.", 3, 11), ("Beg the clock to slow down.", 3, 11)],
     "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 28), ("Think out loud and change your mind halfway.", 7, 20),
-             ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then drag it into the game you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
+             ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then find something in the game that is just like it you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 20), ("Answer each of them, and play them off against each other.", 8, 24)],
     "quiet": [("Two or three sentences, easy and relaxed.", 7, 22), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 20)],
 }
@@ -95,18 +95,50 @@ def hail(text, names):
 
 
 SMALL = {"the", "you", "your", "and", "with", "for", "that", "this", "from", "out", "into", "every", "while", "back", "than", "them", "they", "then", "wide", "over", "more", "less", "seconds",
-         "time", "times", "metres", "makes", "goes", "comes", "random", "current", "viewer", "level", "levels", "steering"}
+         "time", "times", "metres", "makes", "goes", "comes", "random", "current", "viewer", "level", "levels", "steering",
+         "all", "are", "their", "right", "ran", "can", "cannot", "anything", "everything", "everywhere", "somebody", "something", "got", "get", "now", "just", "twice", "through", "way", "too", "did", "one", "two",
+         "three", "unless", "there", "not", "next", "around", "whole", "themselves", "like", "has", "have", "was", "super", "already", "sooner", "doing", "does", "what", "here", "coming", "new", "keeps", "side", "front"}
 # What people say instead of the name of an event.
 SAID = {"fog": "see blind vision", "blur": "see blurry vision blind", "blind": "see dark", "dark": "see light", "reverse": "backwards controls wrong flipped", "slow": "slow crawl speed", "stall": "stuck engine broke dead start",
         "jail": "locked cage out free prison", "push": "shoved wall hit", "restart": "start zero again beginning gone", "reset": "start zero again beginning gone streak", "teleport": "where am", "upside": "flip head",
         "spin": "dizzy round spun", "wind": "blow blew storm", "grass": "grow lawn cut", "leaves": "leaf pile mess", "shredder": "machine jam", "speed": "fast slow quick", "shield": "safe touch protect", "tornado": "wind storm"}
 
 
+# What an event does to the streamer, told so that somebody can shout about it. The plan in games/events.mjs is written for the player and reads like a manual.
+FEELS = {
+    "Slow Down": "everything is in slow motion now, so it got easy", "Freeze Obstacles": "all the obstacles froze", "Extra Leeway": "the gaps got bigger for you", "Shield": "you have a shield, the next crash does nothing",
+    "Next Level": "you skipped a whole level for free", "Reset Save": "they saved your whole run from the reset", "Speed Up": "you are falling way too fast now", "Black Fog": "black fog, you cannot see what is coming",
+    "Blur": "the whole screen is blurry", "Push": "something keeps pushing you around", "Flip Controls": "left is right and right is left now", "Spin Obstacles Faster": "the obstacles spin like crazy",
+    "Wobble Camera": "the camera is wobbling, you are getting seasick", "Previous Level": "you got thrown back a level", "Restart Level": "the level starts over from the top", "Restart Game": "you are back on level one, everything is gone",
+    "Reset Timer": "a countdown is running, and at zero your whole run is gone unless somebody saves you",
+    "Remove Grass": "a big piece of the lawn just got cut for you", "Ride Mower": "you are riding a huge mower now", "Wider Blade": "your blade is twice as wide", "Triple Strimmer": "you have three strimmers at once", "Speed Boost": "you are running super fast",
+    "Robot Mower": "robots are mowing the lawn for you", "Groundskeeper": "a helper is cutting the grass for you", "Flamethrower": "you have a flamethrower", "Crop Duster": "a plane clears the lawn for you", "Lawn Roller": "a roller flattens the grass for you",
+    "Scythe Sweep": "a scythe cuts everything around you", "Golf Ball Rain": "golf balls rain down and clear the grass", "Combine Harvester": "a giant harvester clears the lawn for you", "Remove Jail Time": "you get out of jail sooner",
+    "Remove From Jail": "you are free, the jail is open", "Reset Game Save": "they saved everything you did from the reset", "Add Grass": "the grass you already cut is growing back", "Slow Player": "you are walking like a snail",
+    "Stall Engine": "your engine just died", "Sprinklers": "the sprinklers are on and the grass grows back", "Rain Shower": "it is raining and the grass grows back", "Seed Drop": "a plane is dropping seeds all over your lawn",
+    "Regrow Trail": "the grass grows back right behind you", "Upside Down": "your screen is upside down", "Spin Screen": "your screen is spinning, you are getting dizzy", "Teleport": "you got teleported to the wrong side of the garden",
+    "Narrow Blade": "your blade got tiny", "Reverse Controls": "all your controls are backwards", "Tall Grass": "the grass is huge now", "Fog Bank": "there is fog everywhere, you cannot see anything", "Fertiliser Truck": "a truck makes the grass grow back",
+    "Meteor Garden": "meteors are hitting your lawn", "Jail": "you are locked in jail and cannot do anything", "Reset Game Timer": "a countdown is running, and at zero everything you did is gone unless somebody saves you",
+    "Reset Game": "everything you did is gone, you start from zero",
+    "Remove Leaves": "a big pile of leaves just disappeared for you", "Bigger Blower": "your blower is huge now", "Leaf Vacuum": "your blower eats the leaves now", "Faster Shredder": "the shredders eat twice as fast", "Leaf Magnet": "the shredders pull the leaves in by themselves",
+    "Gardener": "a helper is cleaning up the leaves for you", "Robot Vacuum": "robots are cleaning up the leaves for you", "Street Sweeper": "a street sweeper cleans the garden for you", "Extra Shredder": "you got one more shredder",
+    "Add Leaves": "more leaves are falling right in front of you", "Shake Trees": "all the trees are dumping their leaves on you", "Grow Tree": "a new tree is growing and dumping leaves", "Leaf Truck": "a truck dumped a giant pile of leaves on your garden",
+    "Leaf Plane": "a plane is dropping leaves on your garden", "Giant Leaf": "a giant leaf crashed into your garden", "Leaf Fountain": "a fountain is spraying leaves everywhere", "Leaf Cannon": "a cannon is shooting leaves at you",
+    "Exploding Pumpkin": "a pumpkin just exploded into leaves", "Leaf Monster": "a monster made of leaves is walking around in your garden", "Leaf Tornado": "a tornado is throwing your leaves around", "Dog": "a dog ran right through your pile and wrecked it",
+    "Reverse Blower": "your blower sucks the leaves back at you", "Wind Gust": "the wind blows all your leaves away", "Jam Shredders": "your shredders are jammed", "Move Shredder": "somebody moved your shredder away", "Stall Blower": "your blower just died",
+    "Smaller Blower": "your blower got tiny", "Rain": "it is raining and the leaves are wet and heavy",
+}
+
+
+def feels(m):
+    return FEELS.get(m["event"]) or f"{m['does'][:1].lower()}{m['does'][1:]}".rstrip(".")
+
+
 def topic(ms):
     """Beginnings of the words that show a line is about these events and not about just anything."""
     out = set()
     for m in ms:
-        ws = [w for w in re.findall(r"[a-z]+", f"{m['event']} {m['does']} {m['gift']}".lower()) if len(w) > 2 and w not in SMALL]
+        ws = [re.sub(r"(ing|ed|s)$", "", w) or w for w in re.findall(r"[a-z]+", f"{m['event']} {feels(m)} {m['gift']}".lower()) if len(w) > 2 and w not in SMALL]
         out |= {w[:5] for w in ws} | {x[:5] for w in ws for k, more in SAID.items() if w.startswith(k[:5]) for x in more.split()}
     return out
 
@@ -128,10 +160,10 @@ def gifts(ms):
     told = []
     for m in ms[:4]:
         again = f", for the {['', '', 'second', 'third', 'fourth', 'fifth'][m['times']] if m['times'] < 6 else 'hundredth'} time" if m["times"] > 1 else ""
-        told.append(f"{called(m['user'])} sent {m['gift']}{again} and {'helped you' if m['kind'] == 'help' else 'got you'} with {m['event']}: {m['does'][0].lower()}{m['does'][1:]}")
+        told.append(f"{called(m['user'])} sent {m['gift']}{again} and {'helped you' if m['kind'] == 'help' else 'got you'} with {m['event']}: {feels(m)}.")
     hurt = any(m["kind"] == "hinder" for m in ms)
     people = several([called(m["user"]) for m in ms])
-    plan = f"{several([m['event'] for m in ms])} hits you right now. Shout about what it does to you, in your own words, so that everybody knows what happened, and talk straight to {people}, by name."
+    plan = f"{several([m['event'] for m in ms])} {'hits' if hurt else 'helps'} you right now. Shout about what it does {'to' if hurt else 'for'} you, in your own words, so that everybody knows what happened, and talk straight to {people}, by name."
     if hurt and max(m["coins"] * m["count"] for m in ms) >= 99:
         plan += " It was a big gift, so there is a thank you in it."
     return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", message=" ".join(told), note=f"{score(ms[-1])} {plan}", moods=HURT if hurt else HELP,
@@ -169,7 +201,7 @@ def moment(m):
         return dict(kind="good moment", message=f"New record: {m['streak']} levels in a row!", moods=WON, form="won", note="Loud and cocky. Nobody in chat can beat you.")
     if what == "level":
         hard = f" with {several(m['despite'])} on" if m.get("despite") else " with seconds to spare" if m.get("close") else ""
-        return dict(kind="good moment", message=f"You cleared the level{hard}. That is {m['streak']} in a row.", moods=WON, form="won", note="Cocky. Chat still has not stopped you.")
+        return dict(kind="good moment", message=f"You cleared the level{hard}." + (f" That is {m['streak']} in a row." if m["streak"] > 1 else ""), moods=WON, form="won", note="Cocky. Chat still has not stopped you.")
     if what == "survived":
         return dict(kind="good moment", message=f"{called(m['user'])} tried to stop you with {m['event']}. It just ran out, and it did nothing.", moods=TEASE, form="won", names=[called(m["user"])],
                     note=f"{score(m)} Talk straight to {called(m['user'])} and laugh about it. Cocky.")
