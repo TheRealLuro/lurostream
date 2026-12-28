@@ -9,6 +9,7 @@ import { mirror, notebook } from "/_watch/mine.mjs";
 import { talk } from "/_watch/talk.mjs";
 import { stream } from "/_watch/stream.mjs";
 import { phone } from "/_watch/phone.mjs";
+import { running } from "/_watch/running.mjs";
 
 const page = window.__harness, game = window.__game, ask = new URLSearchParams(location.search);
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
@@ -35,6 +36,7 @@ if (page.tap.maps) {
 }
 me.rest();
 page.me = me;
+if (page.tap.camera) running(page.tap);
 const gifts = []; // what viewers have sent since the last moment that was written down
 function decide() {
   me.sense(senses);

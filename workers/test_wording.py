@@ -1,4 +1,5 @@
 """Run: uv run --no-project --with pytest --with numpy pytest workers/test_wording.py"""
+import numpy as np
 import json
 
 from brain import Brain
@@ -97,3 +98,23 @@ def test_luro_reads_what_happened():
     assert situation("gift", "lunaa", "sent a Rose") == "lunaa sent a Rose"
     assert situation("bad moment", "", "You fell") == "Something bad happens in the game: You fell"
     assert situation("good moment", "lunaa", "healed you") == "Something good happens in the game, and lunaa did it: healed you"
+
+
+def test_streamer_words_fit_the_moment():
+    import streamer as w
+    dice = np.random.default_rng(3)
+    for word, d in w.WORDS.items():
+        assert d["find"].search(d["example"]), word
+    bad = [w.offer("bad moment", "Mia made your blade tiny.", [], dice) for _ in range(60)]
+    assert any('"nerfed"' in b for b in bad) and not any('"buffed"' in b or '"MVP"' in b for b in bad)  # nobody who hurts you is the MVP
+    assert not any('"glazing"' in w.offer("chat", "best game ending ever", [], dice) for _ in range(60))
+    assert any('"glazing"' in w.offer("chat", "you are the best", [], dice) for _ in range(60))
+    assert not any('"cooked"' in w.offer("bad moment", "It rains.", ["I'm so cooked right now."], dice) for _ in range(60))  # not the same word again and again
+    assert w.offer("chat", "hi", [d["example"] for d in list(w.WORDS.values())[-8:]], dice)
+
+
+def test_streamer_words_are_not_piled_up_or_used_wrong():
+    import streamer as w
+    assert w.used("They got locked in jail") == set() and w.used("Mia is the best") == set()
+    assert w.overdone("bad moment", "I'm so cooked right now.", []) < 0 < w.overdone("bad moment", "I'm cooked, that's rage bait, clip that!", [])
+    assert w.overdone("chat", "That's a cap.", []) > 1 and w.overdone("bad moment", "I'm cooked!", ["I'm so cooked."]) > 1

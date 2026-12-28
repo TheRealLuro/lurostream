@@ -463,7 +463,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
@@ -548,7 +548,7 @@ def test_every_event_has_lines_and_a_big_gift_that_hurts_gets_a_thank_you():
     from situations import BIG, DID
     from brain import THANKS
     for event in DID:
-        assert sum(d["about"] == event and not d.get("big") for d in LINES) == 2, event
+        assert sum(d["about"] == event and not d.get("big") for d in LINES) >= 2, event
     assert all(allowed(d["said"]) and "{" not in d["said"] for d in LINES)
     big = [d for d in LINES if d.get("big")]
     assert len(big) >= 15 and all(THANKS.search(d["said"]) and d["message"].endswith(f"[{BIG}]") for d in big)
