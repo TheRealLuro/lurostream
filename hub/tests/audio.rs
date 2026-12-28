@@ -32,7 +32,7 @@ fn each_problem_is_named() {
     assert!(warned(&speech(4.0, 0.01, 0.0001), "Too quiet"));
     assert!(warned(&speech(4.0, 0.3, 0.03), "Background noise"));
     assert!(warned(&speech(0.5, 0.3, 0.0005), "Very short"));
-    assert!(warned(&speech(29.0, 0.3, 0.0005), "too long to train"));
+    assert!(warned(&speech(26.0, 0.3, 0.0005), "25 seconds"));
     assert!(warned(&[], "Very short"));
 }
 
