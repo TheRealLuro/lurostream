@@ -3,7 +3,9 @@
 None of this is ever said out loud. Luro reads it, looks at how the owner talks, and makes up a new line every time.
 """
 import re
+from pathlib import Path
 
+from limits import allowed
 from spoken import number
 
 GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "strimmer": "cutting a huge lawn with a strimmer",
@@ -49,7 +51,7 @@ FORMS = {
     "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 28), ("Think out loud and change your mind halfway.", 7, 20),
              ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then find something in the game that is just like it you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 20), ("Answer each of them, and play them off against each other.", 8, 24)],
-    "quiet": [("Two or three sentences, easy and relaxed.", 7, 22), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 20)],
+    "quiet": [("Two or three sentences, easy and relaxed.", 9, 28), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 20)],
 }
 EVENTS = {"hurt", "help", "lost", "crowd", "won", "close"}  # shouted as a reflex. Everything else is talking
 RUSH = 14  # the most words while more is waiting to be said
@@ -217,24 +219,37 @@ def moment(m):
     raise KeyError(what)
 
 
-def quiet(now, game, memory, dice):
-    """Something to talk about when nothing happens. `now` is how the game stands."""
+def topics(file):
+    """The owner's list of things to talk about: "topic | what you think about it" in every line."""
+    rows = [r.split("|", 1) for r in Path(file).read_text(encoding="utf-8").splitlines() if "|" in r and not r.startswith("#")] if Path(file).exists() else []
+    return [(a.strip(), b.strip()) for a, b in rows if a.strip() and b.strip() and allowed(a + " " + b)]
+
+
+def quiet(now, game, memory, dice, opinions=()):
+    """Something to talk about when nothing happens. `now` is how the game stands. `opinions` are (topic, what the owner thinks about it): about a third
+    of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up."""
     run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
     share = round(100 * goal["done"] / max(1, goal["all"]))
     ideas = [("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
              ("goal", f"Tell them what you are after: {'more than ' + str(best) + ' in a row, your best ever' if run < best else 'this is your best run ever'}.", ["hype", "chill"]),
              ("play", f"Show off how good you are at this game. Level {level}, {share} percent done.", ["sarcastic", "laughing", "chill"]),
-             ("ask", "Ask chat one easy question about them, and say your own answer to it.", ["chill", "laughing"]),
-             ("story", "Tell chat something from your day, or something dumb that you cannot stop thinking about.", ["laughing", "chill"]),
-             ("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
+             ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work. {share} percent is done.", ["chill", "sarcastic"]),
+             ("ask", "Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", ["chill", "laughing"])]
+    ideas += [             ("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
     person = memory.somebody(dice)
     if person:
         ideas += [("person", f"About {called(person[0])}: {person[1]}", TEASE)] * 2
+    if left := [o for o in opinions if o[0] not in memory.topics[-30:]]:
+        asked, said = dice.choice(left)
+        ideas += [(asked, f"You bring up something to talk about: {asked}. What you think: {said}.", ["chill", "laughing", "sarcastic"])] * (len(ideas) // 2)
     fresh = [i for i in ideas if i[0] not in memory.topics[-3:]] or ideas
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
-    return dict(kind="quiet", message=f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet")
+    life = any(what == o[0] for o in opinions) or what == "ask"  # talking about life, so the game stays out of it
+    return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet",
+                topic=[w[:5] for w in re.findall(r"[a-z]+", what.lower()) if len(w) > 3] if any(what == o[0] for o in opinions) else [],  # it has to say what it is talking about
+                check=f"Nothing much happens, so the streamer chats about something: {what}." if life else f"The streamer is {GAMES[game]} and talks to chat. {note}")
 
 
 def spare(now, game):

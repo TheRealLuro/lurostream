@@ -53,7 +53,7 @@ class Director:
     """Decides what the next line is about. It only sees moments and the time, so it can be tested without a game or a voice."""
 
     def __init__(self, memory, dice=None):
-        self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts = memory, dice or random.Random(), [], None, None, 0, [], 0
+        self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts, self.opinions = memory, dice or random.Random(), [], None, None, 0, [], 0, ()
 
     def hear(self, m, at):
         what = m["what"]
@@ -97,7 +97,7 @@ class Director:
         if m is None:
             if not calm or not self.now or not self.game:
                 return None
-            return {**situations.quiet(self.now, self.game, self.memory, self.dice), "way": self.form("quiet"), "loud": situations.LOUD["quiet"], "weight": 0, "moments": []}
+            return {**situations.quiet(self.now, self.game, self.memory, self.dice, self.opinions), "way": self.form("quiet"), "loud": situations.LOUD["quiet"], "weight": 0, "moments": []}
         if m["what"] == "gift":
             these = sorted((g for g in self.waiting if g["what"] == "gift"), key=lambda g: -g["weight"])
             s = situations.gifts(these)
@@ -354,9 +354,8 @@ class Talker:
     def think(self):
         while (topic := self.jobs.get()) is not None:
             try:
-                about = " ".join(filter(None, (self.director.memory.about(u) for u in dict.fromkeys(m.get("user") for m in topic["moments"]) if u)))
                 began = time.perf_counter()
-                self.results.put((topic, self.brain.line(topic, self.recent[-8:], about)))
+                self.results.put((topic, self.brain.lines(topic, self.recent[-8:], self.director.memory.about)))
                 self.takes += 0.3 * (time.perf_counter() - began - self.takes)
             except Exception as e:
                 self.tell(error=str(e) or type(e).__name__)
@@ -521,6 +520,7 @@ def main():
     brain = Brain(a.data, address)
     memory = Memory(a.data / ("viewers.pretend.json" if a.chat else "viewers.json"))  # made-up viewers must not end up between the real ones
     director, mixer = Director(memory, dice), Mixer()
+    director.opinions = situations.topics(a.data / "topics.txt")
     talker = Talker(brain, speech, mixer, director, a.port, tell, loudness(a.data))
     picker = Picker(brain.embed, Settings(max_age=90, same_person=(5, 8), risky=(5, 10)), log=a.data / "picked.jsonl")
     brain.line(dict(kind="chat", message="are we live", user="chat"))  # the first answer is slow, so nobody has to wait for it

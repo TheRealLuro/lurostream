@@ -121,8 +121,6 @@ export function stream(page, game, me, levels, tall = false) {
     },
     /** Something in the game: a level done, a crash, a streak that ended. */
     moment(m) { hear.moment(m); },
-    /** The voice starts to talk, and the game gets quieter under it. */
-    voice(seconds) { hear.voice(seconds); },
     frame(dt) {
       clock += dt; hear.frame(dt);
       for (const [k, c] of caps) c.classList.toggle("on", garden ? !!me.keys[CODES[k]]?.down : me.shift.down);

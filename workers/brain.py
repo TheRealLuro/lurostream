@@ -23,9 +23,9 @@ from pathlib import Path
 import numpy as np
 
 from corpus import build, situation
-from demos import DEMOS
+from demos import CHAT as ANSWERS, DEMOS, QUIET
 from limits import CLAIMS, MACHINE, allowed, asks_if_real
-from situations import EVENTS, called, hail, named
+from situations import EVENTS, called, comments, hail, named
 from spoken import spoken
 from style import Style, flat, once, punch, repeats, words
 from wording_score import copied
@@ -42,7 +42,8 @@ No emoji and no stage directions."""
 LIVE = """You are a live streamer playing a game and talking to chat. You are told what just happened, and you write what you say out loud, word for word, with how you say it in front: (mood, speed).
 Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. One or two whole sentences that belong together.
 The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did what to whom.
-Talk like in the earlier lines: loud, cocky, funny, a little dramatic, never like an assistant. Answer a question for real, with a reason or a joke. Say the viewer's name once.
+Talk like in the earlier lines: loud, cocky, funny, a little dramatic, never like an assistant. Say the viewer's name once.
+When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji."""
 CHECK = """What happened on a live stream: {scene}
 The streamer says out loud: "{text}"
@@ -129,6 +130,28 @@ FILLERS = re.compile(r"\b(honestly|seriously|basically|literally|totally|absolut
 LIMP = re.compile(r"\b(nice one|i appreciate|appreciate (?:the|it|that)|i guess|kind of|sort of|a classic|it's (?:also|just|still)|that's just|not (?:even )?sure|pretty much|at least|i suppose|a bit|quite|simple as that|i need a (?:minute|moment)|whatever|annoying|ridiculous)\b", re.I)
 
 
+def picks_up(message, text, first=14):
+    """The beginning of the answer says what the comment was about."""
+    ws = {w[:5] for w in words(message) if len(w) > 3 or w.isdigit()} or {w for w in words(message)}
+    return not ws or bool(ws & {x for w in words(text)[:first] for x in (w[:5], w)})
+
+
+def unanswered(message, text, user):
+    """How far an answer misses its comment: nobody can tell what it is about, or it talks about the viewer instead of to them."""
+    about = re.search(rf"\b{re.escape(user.split()[0])}\b[^.!?]{{0,24}}\b(says|said|asks|asked|wants to know)\b", text) if user else None
+    return (2.5 if not picks_up(message, text) else 0) + (2.5 if turned(message, text) else 0) + (4 if about else 0) + 0.8 * len(LIMP.findall(text))
+
+
+YOU = {"you": "you", "u": "you", "ya": "you", "your": "your", "ur": "your", "youre": "you're", "you're": "you're", "yours": "your"}
+
+
+def turned(message, text):
+    """Whoever says a comment back has to turn it around: "you are the best" is "I'm the best?" out loud. True when it stayed as it was."""
+    said, asked = re.findall(r"[a-z']+", re.split(r"[.!?]", text.lower())[0]), re.findall(r"[a-z']+", message.lower())
+    pairs = lambda ws: {(YOU[a], b) for a, b in zip(ws, ws[1:]) if a in YOU}
+    return bool(pairs(asked) & pairs(said))
+
+
 def mixed_up(text, scene):
     """Talks about a thing from the other game: a shredder while it cuts grass with a strimmer."""
     return sum(re.search(word, text, re.I) is not None and re.search(word, scene, re.I) is None and re.search(other, scene, re.I) is not None
@@ -201,7 +224,7 @@ class Brain:
         self.address, self.answers = address, build(data)
         self.style = Style(self.answers)
         self.both = ThreadPoolExecutor(2)
-        self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in DEMOS for w in words(d[-1])}
+        self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in (*DEMOS, *ANSWERS, *QUIET) for w in words(d[-1])}
         self.clear = None  # the owner's answers that make sense on their own, see examples()
         self.embed = MiniLM(ROOT / "models/all-MiniLM-L6-v2")
         self.known = self.embed([a["message"] for a in self.answers])
@@ -283,13 +306,39 @@ class Brain:
         return math.log((fine + 1e-6) / (odd + 1e-6))
 
     def examples(self):
-        """What every line is written after: reactions to events (see demos.py), and the owner's own answers to chat that somebody else can follow."""
+        """What every line is written after: reactions to events and answers to comments (see demos.py), and the owner's own answers that somebody else can follow."""
         if self.clear is None:
-            short = [a for a in self.answers if a["kind"] == "chat" and 8 <= len(a["said"].split()) <= 34 and "..." not in a["said"] and allowed(a["said"])]
+            said = [{**a, "said": punch(steady(a["said"], 0), 30)} for a in self.answers if a["kind"] == "chat" and a["about"] != "dodging-politics"]
+            short = [a for a in said if 7 <= len(a["said"].split()) <= 34 and picks_up(a["message"], a["said"]) and allowed(a["said"]) and not hollow(a["said"])]
             self.clear = [a for a in short if self.sense(situation(a["kind"], called(a["user"]), a["message"]), a["said"]) >= CLEAR]
-        mine = [(situation(a["kind"], called(a["user"]), a["message"]), a["mood"], a["said"]) for a in self.clear[:12]]
+            self.near = self.embed([a["message"] for a in self.clear]) if self.clear else None
+        mine = [self.example(a) for a in self.clear[:8]]
         demos = [(situation(kind, user, message), mood, text) for kind, user, message, mood, text in DEMOS]
-        return [x for pair in zip_longest(demos, mine) for x in pair if x]  # mixed, so neither kind is far away
+        chat = [(situation("chat", user, message), mood, text) for user, message, mood, text in ANSWERS]
+        calm = [(situation("quiet", "", message), mood, text) for message, mood, text in QUIET]
+        return [x for some in zip_longest(demos, chat, mine, calm) for x in some if x]  # mixed, so no kind is far away
+
+    @staticmethod
+    def example(a):
+        return situation(a["kind"], called(a["user"]), a["message"]), a["mood"], a["said"]
+
+    def closest(self, message, shown=3):
+        """The owner's own answers to the comments that are most like this one, the closest last."""
+        if not self.clear:
+            return []
+        near = self.near @ self.embed([message])[0]
+        return [self.example(self.clear[i]) for i in np.argsort(-near)[:shown][::-1] if near[i] > 0.3]
+
+    def lines(self, s, recent=(), about=lambda user: ""):
+        """Like line(), but comments that wait together get one answer each, said one after the other. In one line for two people, Luro mixed them up or forgot one."""
+        ms = s.get("moments") or ()
+        if s.get("form") != "chats" or len(ms) < 2:
+            return self.line(s, recent, " ".join(filter(None, (about(u) for u in dict.fromkeys(m.get("user") for m in ms) if u))))
+        said = []
+        for m in ms:
+            if one := self.line({**comments([m]), "way": ("", 5, 18)}, [*recent, *said], about(m["user"]), tries=2):
+                said.append(one)
+        return {**said[0], "text": " ".join(x["text"] for x in said), "now": situation(s["kind"], "", s["message"])} if said else None
 
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
@@ -301,21 +350,22 @@ class Brain:
         notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
+        near = self.closest(s["message"]) if s["kind"] == "chat" and not politics else []
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         for _ in range(tries):
             if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
                 break
-            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], now, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
+            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], now, near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
                     continue
-                sense = self.sense(scene, text)
+                sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
-                demo = max(copied(once(text), [once(d[-1])]) for d in DEMOS)
+                demo = max(copied(once(text), [once(d[-1])]) for d in (*DEMOS, *ANSWERS, *QUIET))
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
-                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud or s.get("quiet") else 0) + 0.3 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
+                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + (limp(text) if loud else 0) + 0.3 * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
                          + (5 if hollow(text) else 0) + self.beside(s, text))
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
@@ -333,14 +383,16 @@ class Brain:
         """How far a reaction misses what happened: it names neither the event nor what it does, says thanks for something bad, or shrugs it off."""
         said, bad = re.findall(r"[a-z]+", text.lower()), s.get("form") in ("hurt", "crowd", "lost")
         off = 3 if s.get("topic") and not any(w.startswith(t) for w in said for t in s["topic"]) else 0
+        if s.get("quiet") and s.get("topic") and len(said) < 8:  # asks its question and stops
+            off += 3
         if bad and not s.get("thanks") and THANKS.search(text):
             off += 3
         return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
 
-    def go_on(self, recent, now, moods, speeds, most, slot=0):
+    def go_on(self, recent, now, near, moods, speeds, most, slot=0):
         """One line from Luro as {mood, speed, text, cut}, or None."""
         messages = [{"role": "system", "content": LIVE}]
-        for scene, mood, text in self.examples():
+        for scene, mood, text in [*self.examples(), *near]:
             messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({mood}, fast) {text}"}]
         for r in recent:
             messages += [{"role": "user", "content": r["now"]}, {"role": "assistant", "content": f"({r['mood']}, {r['speed']}) {r['text']}"}]

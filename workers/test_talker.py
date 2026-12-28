@@ -410,7 +410,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
     made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0,
-                                         go_on=lambda recent, now, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
+                                         closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
     assert Brain.line(made([-4.0, -2.0]), told) is None  # a short silence is better than nonsense
@@ -426,3 +426,49 @@ def test_things_from_the_other_game_stay_out():
     grass = "Something good happens in the game, and Zuzu did it: gave you three strimmers at once."
     assert mixed_up("Three shredders at once, Zuzu!", grass) == 1 and mixed_up("Three strimmers at once, Zuzu!", grass) == 0
     assert mixed_up("I have a shredder at home.", "Lena says: hi") == 0
+
+
+def test_an_answer_says_what_the_comment_was():
+    from brain import picks_up, unanswered
+    asked = "would you rather talk to animals or speak every language"
+    assert picks_up(asked, "Talk to animals? Animals, Ty Guy, easy.") and not picks_up(asked, "Nah, Ty Guy, I'm winning this.")
+    assert unanswered("skill issue", "Skill issue? Lena, be quiet.", "Lena") == 0
+    assert unanswered("skill issue", "Lena said skill issue, and she's right.", "Lena") >= 4  # about her instead of to her
+
+
+def test_a_comment_is_turned_around():
+    from brain import turned
+    assert turned("you are the best", "You are the best? Thanks, Mo.") and not turned("you are the best", "I'm the best? I know, Mo.")
+    assert turned("ur too slow", "Your too slow? Come on.") and not turned("what did i miss", "What did you miss? Everything.")
+
+
+def test_comments_that_wait_together_are_answered_one_by_one():
+    from types import SimpleNamespace
+    from brain import Brain
+    asked = []
+    def line(s, recent, about, tries):
+        asked.append((s["user"], s["message"], len(recent), about)); return {"text": f"To {s['user']}.", "mood": "chill", "speed": "fast"}
+    two = [dict(what="chat", user="Lena", text="w stream"), dict(what="chat", user="Marcus", text="skill issue")]
+    out = Brain.lines(SimpleNamespace(line=line), {**situations.comments(two), "moments": two}, [], lambda u: f"knows {u}")
+    assert out["text"] == "To Lena. To Marcus." and [a[0] for a in asked] == ["Lena", "Marcus"]
+    assert [a[2] for a in asked] == [0, 1] and asked[1][3] == "knows Marcus"  # the second answer knows the first
+
+
+def test_quiet_moments_use_what_the_owner_thinks_and_not_one_opinion_twice():
+    now, memory, dice = dict(streak=3, best=9, level=4, goal=dict(done=10, all=100)), Memory(), random.Random(2)
+    mine = [("is water wet", "No, it can't get wet."), ("pc or console", "PC, always.")]
+    said = [situations.quiet(now, "strimmer", memory, dice, mine)["message"] for _ in range(25)]
+    assert [sum(q in m for m in said) for q, _ in mine] == [1, 1] and not any("from your day" in m for m in said)
+
+
+def test_a_topic_is_named_and_gets_an_opinion():
+    from brain import Brain
+    s = situations.quiet(dict(streak=3, best=9, level=4, goal=dict(done=10, all=100)), "strimmer", Memory(), random.Random(0), [("is a hotdog a sandwich", "More like a sub.")] )
+    s = s if s["topic"] else {**s, "topic": ["hotdo", "sandw"]}
+    assert Brain.beside(s, "Is a hotdog a sandwich?") >= 3 and Brain.beside(s, "Totally fine, I do that all the time, chat, every day.") >= 3
+    assert Brain.beside(s, "Is a hotdog a sandwich? No, chat, that's a sub, the bread is connected.") == 0
+
+
+def test_the_list_of_topics_is_read(tmp_path):
+    f = tmp_path / "topics.txt"; f.write_text("# a note | not a topic\nis water wet | no, never\nnothing\n | empty\n", encoding="utf-8")
+    assert situations.topics(f) == [("is water wet", "no, never")] and situations.topics(tmp_path / "none.txt") == []

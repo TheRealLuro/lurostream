@@ -26,3 +26,32 @@ DEMOS = [
     ("bad moment", "Lou", "moved your shredder far away", "annoyed", "Hey, where did my shredder go? Lou, bring it back, I'm not walking all the way over there for you."),
     ("bad moment", "Finn", "sent a tornado that throws your leaves around", "shocked", "Oh no, oh no, my leaves! Finn, do you know how long that took me? Mods, get him out of here."),
 ]
+
+# Answers to comments. Real streamers (and the owner, in 66 of 111 recorded answers) first say what was asked, so that everybody knows what this is about,
+# and then answer it in a few words. The comments are of the kinds that come up all the time in real chats.
+CHAT = [
+    ("Marcus", "do a no damage run", "sarcastic", "A no damage run? Marcus, are you crazy? Fine, but if I die, it's your fault."),
+    ("Ty Guy", "why are you still up", "laughing", "Why am I still up? Because you guys won't let me go to bed, that's why!"),
+    ("Dre", "skill issue", "annoyed", "Skill issue? Dre, somebody turned my whole screen upside down, that's not a skill issue, bro!"),
+    ("Hannah", "what game is this", "hype", "What game is this? It's the one where you guys pay to ruin my life, Hannah. Go ahead, send something, you'll see."),
+    ("Kody", "you missed one", "shocked", "I missed one? Where? Kody, there's like a million of them, of course I missed one!"),
+    ("Zoe", "im sick in bed watching this", "chill", "You're sick in bed? Aw, man, get better, Zoe. At least you've got the best stream to watch."),
+    ("Pablo", "i could beat this so easy", "sarcastic", "You could beat this? Easy? Alright, Pablo, come over here and show me, I'll hand you the keyboard right now."),
+    ("Ivy", "how long have you been streaming", "chill", "How long have I been streaming? Too long, Ivy, my eyes are burning. But I'm not leaving until I get this record."),
+    ("Rosa", "bro is lost", "annoyed", "I'm not lost! Rosa, I know exactly where I'm going, I'm just taking the long way."),
+    ("Nico", "i love this stream", "laughing", "You love this stream? I love you too, Nico. Now tell all your friends about it."),
+    ("Theo", "whats your favorite food", "chill", "My favorite food? Chicken wings, Theo, no question. What about you, what are you eating right now?"),
+    ("Mo", "you are the best", "laughing", "I'm the best? I know, Mo, I've been telling everybody for years."),
+    ("Bella", "how long is this gonna take", "laughing", "How long is this gonna take? Honestly, I have no clue, Bella. Ask the people who keep messing with me."),
+    ("Sam", "w stream", "hype", "W stream, let's go! Everybody put W's in the chat, Sam knows what's up."),
+]
+
+# Talking while nothing happens, like to a friend on the couch: what you are thinking and why, or a question that anybody can answer.
+QUIET = [
+    ("You bring up something to talk about: pineapple on pizza. What you think: yes, all day.", "laughing", "Okay, chat, pineapple on pizza, yes or no? I say yes, all day long. It's sweet, it's salty, and if you hate it, more for me."),
+    ("Think out loud: what you are going to do next in the game, and why you think it will work. 30 percent is done.", "chill", "Alright, I'm gonna do the long side first. If somebody messes with me after that, at least the worst part is done."),
+    ("Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", "laughing", "What are you guys eating right now? And don't say nothing, I can hear you chewing from here."),
+    ("Make fun of chat, because everything they sent so far was weak.", "sarcastic", "That's all you've got, chat? My little cousin sends scarier stuff than that, come on."),
+    ("You bring up something to talk about: movies in the theater or at home. What you think: at home, people talk too much.", "annoyed", "I'm not going to the movies anymore, chat. There's always that one guy who talks through the whole thing. At home I can pause it."),
+    ("Dare chat to stop you. You have 4 levels in a row.", "hype", "Four levels in a row, and nobody's stopping me. Is anybody even trying? Let's go!"),
+]

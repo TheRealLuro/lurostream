@@ -1,6 +1,6 @@
-// The sound of the stream, all of it: whoever opens the page needs no other source. The voice comes in from the talker (GET /_voice). The game's own sound goes through one knob (see first.js): it always runs under the voice, a little lower while somebody talks. Gifts, levels and
+// The sound of the stream, all of it: whoever opens the page needs no other source. The voice comes in from the talker (GET /_voice). The game's own sound goes through one knob (see first.js): it always runs under the voice, at one level. Gifts, levels and
 // crashes get short sounds, made here from plain tones, so there is no music that somebody else owns. Dropper has no sound of its own and gets wind.
-const GAME = { dropper: 0.42, strimmer: 0.57, "leaf-blower": 0.7 }, UNDER = 0.6; // how loud each game is, and how much of that is left under the voice
+const GAME = { dropper: 0.27, strimmer: 0.36, "leaf-blower": 0.44 }; // how loud each game is. It stays the same while somebody talks: the owner does not want the game to dip
 
 /** The last thing before the speakers. It catches the peaks, so a scream is loud but never crackles. */
 function limiter(ctx) {
@@ -29,8 +29,7 @@ export function sound(page, game, me) {
   const ctx = new AudioContext(), all = new GainNode(ctx, { gain: 0.5 }), end = limiter(ctx); all.connect(end.into); page.sound.straight(end.out, ctx);
   const wake = () => { for (const c of [ctx, ...page.sound.knobs.keys()]) if (c.state === "suspended") c.resume().catch(() => {}); };
   speech(ctx, end.into);
-  let until = 0, clock = 0, level = -1, ring = 0, wind = null;
-  const knob = (v, slow) => page.sound?.turn(v, slow);
+  let ring = 0, wind = null, set = false;
   /** One tone that fades out: when it starts, its pitch, how long, how loud, its shape, and the pitch it slides to. */
   function tone(at, pitch, long, loud, shape = "triangle", to = pitch) {
     const t = ctx.currentTime + at, o = new OscillatorNode(ctx, { type: shape, frequency: pitch }), g = new GainNode(ctx, { gain: 0 });
@@ -61,11 +60,9 @@ export function sound(page, game, me) {
       if (m.what === "streak over") [392, 330, 262, 165].forEach((p, i) => tone(i * 0.17, p, 0.5, 0.36, "triangle", p * 0.92));
       if (m.what === "close") [0, 0.5, 1].forEach((t) => tone(t, 990, 0.09, 0.22, "square"));
     },
-    voice(seconds) { until = clock + seconds; },
     frame(dt) {
-      clock += dt; wake();
-      const now = clock < until + 0.6 ? 0 : 1; // stays down between two sentences, so the game does not jump up and down
-      if (now !== level) { level = now; knob(GAME[game] * (now ? 1 : UNDER), now ? 0.6 : 0.15); all.gain.setTargetAtTime(now ? 0.5 : 0.3, ctx.currentTime, 0.15); }
+      wake();
+      if (!set) { set = true; page.sound?.turn(GAME[game], 0.3); }
       if (!wind) return;
       const { tap } = me, fast = Math.min(3, tap.pace || 1);
       wind.g.gain.setTargetAtTime(me.alive ? 0.5 + 0.16 * fast : 0.12, ctx.currentTime, 0.2); wind.f.frequency.setTargetAtTime(300 + 170 * fast + (me.shift?.down ? 320 : 0), ctx.currentTime, 0.25);
