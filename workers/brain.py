@@ -10,6 +10,7 @@ was shown. Usage: uv run --script workers/brain.py <data folder> [Luro's address
 """
 import json
 import math
+import os
 import re
 import socket
 import subprocess
@@ -56,7 +57,7 @@ COPIED = 8  # more words in a row than this from one old answer is repeating, no
 THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
 SHRUG = re.compile(r"(doesn.t|does not|didn.t|did not|don.t) (even )?(matter|affect|bother|care|do anything)|\bno big deal|\bit.s fine\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
-QWEN = ROOT / "models/qwen/Qwen3.5-9B-Ultra-Uncensored-Heretic-Q4_K_M.gguf"  # writes the lines. Read side by side with Luro's on the same events and comments, its lines made sense far more often
+QWEN = Path(os.environ.get("BRAIN_MODEL") or ROOT / "models/qwen/Qwen3.5-9B-Ultra-Uncensored-Heretic-Q4_K_M.gguf")  # writes the lines. Read side by side with Luro's on the same events and comments, its lines made sense far more often
 LURO = ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"  # does it when Qwen is not there
 LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run. Fits Luro only
 LIKE = 0.5  # how much of it counts. At full strength it makes up things that never happened, at a quarter it sounds more like an assistant than like the owner

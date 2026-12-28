@@ -23,7 +23,7 @@ const drive = `async (tap, me, refresh, live) => {
   return path;
 }`;
 
-for (const [game, metres, share] of [["strimmer", 1e-6, 0], ["leaf-blower", 1, 0.15]]) test(`${game}: drawing on and drawing off give the same game`, { timeout: 100000 }, async () => {
+for (const [game, metres, share] of [["strimmer", 1e-6, 0], ["leaf-blower", 1, 0.15]]) test(`${game}: drawing on and drawing off give the same game`, { timeout: 100000, skip: fs.existsSync(new URL(`../players/${game}.json`, import.meta.url)) ? false : "train a player first" }, async () => {
   const { SENSES, ACTIONS } = await import(`../play/${game}.mjs`), { Practice } = await import(`../lib/${game}.mjs`);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "same-")), player = path.join(home, "still.json");
   fs.writeFileSync(player, JSON.stringify({ senses: SENSES, actions: ACTIONS, mean: SENSES.map(() => 0), scale: SENSES.map(() => 1), layers: [{ in: SENSES.length, out: ACTIONS.length, weight: Array(SENSES.length * ACTIONS.length).fill(0), bias: ACTIONS.map(() => 0) }] }));

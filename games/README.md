@@ -67,17 +67,20 @@ The game files stay as they came. The changes are made while a game loads, by `t
 
 `play/route.mjs` lays out where to walk, the way a person does a garden. `play/plan.mjs` finds the way there around walls and trees.
 
-- **Strimmer:** the lawn is split into sections. Each one gets laps around its edge, closing in, and then straight rows up and down the
-  middle. Every pass is right next to the last one.
-- **Leaf Blower:** it gets behind the leaves, comes round in a half circle, and sweeps straight towards a shredder. Then it takes the lane
-  beside it. It only blows while it faces the shredder.
+- **Strimmer** (`Lawn`): one block of the pitch after the other, in rows that all lie the same way. A row is laid when it is needed, from where
+  the standing grass really begins, 0.2 m over the last one. So a row that went wrong leaves no strip, and a wider blade gets wider rows.
+  At the end of a row the player keeps running and turns round on the way, so the blade is in line when the next row begins. It senses how
+  far the blade is off its line, where the grass begins beside it now, 2 m and 5 m further on, and whether a strip stayed behind
+  (`blade_off`, `edge_...`, `uncut_side`, `strip_left`).
+- **Leaf Blower** (`Herd`): circles around a shredder that push the leaves in. Then the shredder is carried to the next patch. It only blows
+  while it faces the shredder.
 
-The same file has `drive()`, a plain driver that follows these lines. The player gets the line and what the driver would do as senses
-(`line_...` and `drive_...`). `train.py` has it copy the driver first and then lets go, so that it can learn what the driver cannot do,
-like dealing with what viewers send. Any game can use this: give it senses called `drive_<action>`.
+Both also say what the owner's hands would do, as far as a few rules can tell. The player gets the line and that as senses (`row_...`,
+`ring_...` and `drive_...`). `train.py` has it copy the rules first and then lets go, so that it can learn what they cannot do, like
+dealing with what viewers send. Any game can use this: give it senses called `drive_<action>`.
 
 Practice pays for metres of line, and takes something away for being beside it, blowing the wrong way, walking backwards, swinging the
-mouse, tapping keys and wasting time. The numbers are in `lib/walk.mjs`. They also count when two players are compared. Swinging the
+mouse, tapping keys, wasting time and leaving strips. The numbers are in `lib/walk.mjs`. They also count when two players are compared. Swinging the
 strimmer from side to side cuts more grass a minute than a clean line, so the level goals are set for clean lines.
 
 ## Learning from how you play
@@ -99,8 +102,12 @@ They are used in two ways:
 - **How your hands do it** is mixed into every round of practice (`mine.py`, `train.py --mine --like-me`), and more so while it is new.
 
 Copying recordings move by move and going on from there was tried first and played far worse: half an hour of play does not show the way
-out of every mess. Recordings from before the plan still work. `mine.py` sees from what you did next whether you were going round a
-shredder, fetching or carrying one, or mowing a row, and leaves out the rest.
+out of every mess.
+
+Older recordings still work when the player gets new senses. For Leaf Blower, `mine.py` sees from what you did next whether you were going
+round a shredder, or fetching or carrying one, and leaves out the rest. For Strimmer, `node games/replay.mjs data/games/mine <new folder>`
+plays your game once more on a lawn: it cuts where you cut, finds your rows, and writes down what the player would have sensed. Moments in
+which the lawn looks different from what you saw, because viewers let grass grow, are left out. `nonstop.py` does this by itself.
 
 ## The picture for viewers, and talking over it
 

@@ -1,6 +1,7 @@
 // The game on screen and the game with drawing off must play out the same, frame by frame, for the same inputs.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { start } from "../lib/load.mjs";
 import { controls } from "../lib/quiet.mjs";
 import { open } from "../lib/film.mjs";
@@ -22,7 +23,7 @@ const drive = `(tap, me, refresh, live, level) => {
   return path;
 }`;
 
-test("drawing on and drawing off give the same game", { timeout: 100000 }, async () => {
+test("drawing on and drawing off give the same game", { timeout: 100000, skip: fs.existsSync(new URL("../players/dropper.json", import.meta.url)) ? false : "train a player first" }, async () => {
   const film = await open("dropper", "level=1&seed=1&nopanel");
   const g = start("dropper", { seed: 1 }), me = new Dropper(g.tap, controls(g.page));
   try {
