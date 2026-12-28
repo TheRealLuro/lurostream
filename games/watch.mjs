@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { files, GAMES } from "./lib/files.mjs";
 import { tapped } from "./lib/load.mjs";
-import { coinsOf, eventFor, chosen, giftList, Once } from "./gifts.mjs";
+import { coinsOf, eventFor, chosen, giftList, wished, Once } from "./gifts.mjs";
 import { PLAN } from "./events.mjs";
 import { follow, nameOf } from "./tiktok.mjs";
 import PRICES from "./play/prices.mjs";
@@ -42,7 +42,7 @@ const f = document.querySelector("iframe"), fit = () => { const W = innerWidth, 
 fit(); addEventListener("resize", fit);
 </script>`; };
 /** Which gift does what, for all the games, as it is set right now. */
-const giftPage = (coins) => `<!doctype html><meta charset="utf-8"><title>What the gifts do</title><style>body{font:16px/1.35 system-ui;margin:28px;color:#16181d;background:#fff}h1{margin:0 0 4px}h2{margin:26px 0 8px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 10px;border-bottom:1px solid #e3e6ea;vertical-align:top}th{color:#5a6270;font-weight:600}.help{color:#0a7a3d}.hinder{color:#b3261e}td:first-child{white-space:nowrap;font-weight:600}</style><h1>What the gifts do</h1><p>Any other gift does one of the events for its number of coins, picked by chance.</p>${Object.keys(GAMES).map((g) => `<h2>${text(NAMED[g] ?? g)}</h2><table><tr><th>Gift</th><th>Coins</th><th>Event</th><th></th><th>What happens</th></tr>${giftList(g, coins[g]).map((r) => `<tr><td>${text(r.gift ?? "any")}</td><td>${r.coins}</td><td>${text(r.event)}</td><td class="${r.kind}">${r.kind === "help" ? "helps" : "hurts"}</td><td>${text(PLAN[g]?.[r.event]?.does ?? "")}</td></tr>`).join("")}</table>`).join("")}`;
+const giftPage = (coins, mine) => `<!doctype html><meta charset="utf-8"><title>What the gifts do</title><style>body{font:16px/1.35 system-ui;margin:28px;color:#16181d;background:#fff}h1{margin:0 0 4px}h2{margin:26px 0 8px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 10px;border-bottom:1px solid #e3e6ea;vertical-align:top}th{color:#5a6270;font-weight:600}.help{color:#0a7a3d}.hinder{color:#b3261e}td:first-child{white-space:nowrap;font-weight:600}</style><h1>What the gifts do</h1><p>Any other gift does one of the events for its number of coins, picked by chance.</p>${Object.keys(GAMES).map((g) => `<h2>${text(NAMED[g] ?? g)}</h2><table><tr><th>Gift</th><th>Coins</th><th>Event</th><th></th><th>What happens</th></tr>${giftList(g, coins[g], mine).map((r) => `<tr><td>${text(r.gift ?? "any")}</td><td>${r.coins}</td><td>${text(r.event)}</td><td class="${r.kind}">${r.kind === "help" ? "helps" : "hurts"}</td><td>${text(PLAN[g]?.[r.event]?.does ?? "")}</td></tr>`).join("")}</table>`).join("")}`;
 const NAMED = { dropper: "Dropper", strimmer: "Strimmer", "leaf-blower": "Leaf Blower" };
 /** This PC under other names. TikTok LIVE Studio refuses links with a number or localhost in them, and the last two are public names that lead back to the PC that asks. */
 const NAMES = ["127.0.0.1", "localtest.me", "lvh.me"];
@@ -52,7 +52,7 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
   const send = (out) => { for (const l of live) l.write(`data: ${JSON.stringify(out)}\n\n`); };
   /** One gift of so many coins. The event it sets off, or null. */
   const pay = (coins, username, sentGift) => {
-    const giftName = eventFor(game, coins, chosen(settings).coins?.[game], Math.random, sentGift);
+    const giftName = eventFor(game, coins, chosen(settings).coins?.[game], Math.random, sentGift, wished(settings && path.join(path.dirname(settings), "gifts.json")));
     if (giftName) send({ type: "gift", username: String(username || "A viewer").slice(0, 32), giftName, count: 1, coins, ...(sentGift ? { sentGift: String(sentGift).slice(0, 40) } : {}) });
     return giftName;
   };
@@ -76,7 +76,7 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
       if (name === GAMES[game].script) return give(tapped(game, false), "js");
       // The same link for every game, so a stream program has to be set up only once.
       if (name === "stream") return give(frame(`/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}${url.searchParams.get("sound") === "game" ? "&sound=game" : ""}`, /(^|&)stream=wide/.test(page), url.searchParams.has("window")), "html");
-      if (name === "gifts") return give(giftPage(chosen(settings).coins ?? {}), "html");
+      if (name === "gifts") return give(giftPage(chosen(settings).coins ?? {}, wished(settings && path.join(path.dirname(settings), "gifts.json"))), "html");
       // Only the voice, so that a stream program has a fader for it. It belongs to /stream?sound=game.
       if (name === "voice") return give(`<!doctype html><meta charset="utf-8"><title>voice</title><script type="module">import { voice } from "/_watch/sound.mjs"; voice();</script>`, "html");
       if (name === "_player.json") return give(fs.readFileSync(player), "json");

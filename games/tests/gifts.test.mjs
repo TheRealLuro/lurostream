@@ -60,3 +60,12 @@ test("the best known gifts each do one thing, the same every time, and the list 
   for (const [origin, status] of [["http://localtest.me", 200], ["http://evil.example", 403]]) assert.equal((await fetch(home + "/_facts", { method: "POST", body: "{}", headers: { origin: `${origin}:${server.address().port}` } })).status, status);
   server.closeAllConnections(); server.close();
 });
+
+test("the streamer's own choice of a gift comes first, and the other gifts share what is left", () => {
+  const mine = { Doughnut: "Spin Screen", Satellite: "Jam Shredders" };
+  for (let i = 0; i < 20; i++) { assert.equal(eventFor("leaf-blower", 30, {}, Math.random, "doughnut", mine), "Spin Screen"); assert.equal(eventFor("leaf-blower", 30, {}, Math.random, "Satellite", mine), "Jam Shredders"); assert.equal(eventFor("strimmer", 30, {}, Math.random, "Doughnut", mine), "Spin Screen"); }
+  const list = giftList("leaf-blower", {}, mine).filter((x) => x.coins === 30), gifts = list.map((x) => x.gift).filter(Boolean);
+  assert.equal(list.find((x) => x.event === "Spin Screen").gift, "Doughnut"); assert.equal(new Set(gifts).size, gifts.length); assert.ok(list.find((x) => x.event === "Leaf Vacuum").gift);
+  assert.notEqual(eventFor("leaf-blower", 30, { "Spin Screen": 0 }, () => 0, "Doughnut", mine), "Spin Screen"); // switched off stays off
+  assert.equal(eventFor("leaf-blower", 1, {}, Math.random, "Rose", mine), "Remove Leaves");
+});

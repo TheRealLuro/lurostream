@@ -395,7 +395,7 @@ def test_events_are_a_reflex_and_not_a_report():
 def test_luro_is_told_what_an_event_does_to_the_streamer():
     trees = {**gift(1), "event": "Shake Trees", "kind": "hinder", "does": "That share of the trees, nearest first, shakes down extra leaves."}
     told = situations.gifts([trees])
-    assert told["user"] == "Mia" and "shook all the trees" in told["message"] and "Shake Trees" not in told["message"] and "nearest" not in told["message"]
+    assert told["user"] == "Mia" and "shook the trees" in told["message"] and "Shake Trees" not in told["message"] and "nearest" not in told["message"]
     assert not {"are", "all", "their"} & told["topic"]
     assert "the sky falls down" in situations.did({"event": "Something New", "does": "The sky falls down."}).lower()
     assert "in a row" not in situations.moment({"what": "level", "level": 1, "streak": 1})["message"]
@@ -421,7 +421,7 @@ def test_a_pile_up_names_what_happened_and_shouts_do_not_drag():
     from brain import steady
     assert steady("No... no... Tony... Stop... I had it...", 1) == "No... no. Tony. Stop. I had it." and steady("No... no", 0) == "No, no"
     told = situations.gifts([gift(1, event="Dog", coins=100), gift(2, event="Fog Bank", coins=5), gift(3, event="Jail", coins=300)])
-    assert "jail" in told["message"] and "dog that ran right through" in told["message"] and "fog" not in told["message"] and "every" not in told["topic"]
+    assert "jail" in told["message"] and "sent a dog through" in told["message"] and "fog" not in told["message"] and "every" not in told["topic"]
 
 
 def test_an_event_is_never_told_by_its_name():
@@ -463,8 +463,8 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
-                                         closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
+    made = lambda sense: SimpleNamespace(alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+                                         closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot, warmth: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
     assert Brain.line(made([-4.0, -2.0]), told) is None  # a short silence is better than nonsense

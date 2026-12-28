@@ -47,13 +47,20 @@ LIVE = """You are a live streamer playing a game and talking to chat. You are to
 Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. One or two whole sentences that belong together.
 The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did what to whom.
 Talk like in the earlier lines, with the same words and the same grammar: loud, cocky, funny, a little dramatic, never like an assistant. When it hits you, say it twice. Say the viewer's name once.
+When something happens in the game, you do not describe it like a reporter, you make no clever comparisons and no jokes about it. You just react, for real: you cannot believe it, you get mad at them and at chat, you want them banned, you say you are done with this stream, or you swear that it will not stop you. When it helps you, you are the best there is, or they are.
 When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji.
 """ + KNOWN
+OWN = 6  # with this many recorded reactions to one kind of moment, Luro learns that kind from the owner alone. The lines written for them by somebody else were heard as weird and not like them
+# What the owner goes on with after the first shout. One of the two lines that are written at a time gets one of these as an idea, never the same twice in a row.
+MOVES = {True: ["Tell the mods to ban them", "Blame everybody who is watching", "Say you are turning the stream off", "Swear that it will not stop you, because you are too good", "You cannot believe that it happened right now", "All your work was for nothing", "You were so close", "Call them a traitor", "Say that it is fine and that you will just do it again"],
+         False: ["Tell everybody to spam W's for them", "Call them the goat", "Brag that nobody can beat you now", "Take back everything bad you ever said about them", "Say that they saved you", "You cannot believe how good that is"]}
+CLEVER = re.compile(r"\b(like (a|an|my|some|somebody|when) \w+|(bigger|smaller|taller|faster|slower) than|as (big|tall|small|slow|fast) as|grandma|grandpa|my mom)\b", re.I)  # the owner never does that when something happens
 CLEAR = 3  # from here on a line makes sense, see sense()
 NONSENSE = 0.5  # below this nothing is said at all
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
 WARMTH = 0.9  # how freely Luro picks its words
+CALM = 0.7  # and for what happens in the game, where it otherwise wandered off
 ALWAYS = 40  # answers that are in every prompt. Luro reads them only once, so they cost no time
 SHOWN = 8  # answers to the most similar situations
 COPIED = 8  # more words in a row than this from one old answer is repeating, not reacting
@@ -260,8 +267,10 @@ class Brain:
             found = lingo.load(data)["sayings"]
         lingo.learn(found)
         self.style = Style(everything, self.own)
+        self.moved = []  # the last of the MOVES
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])} | set(words(KNOWN))
+        self.alone = {k for k in ("bad moment", "good moment", "gift") if sum(a["kind"] == k for a in self.own) >= OWN}
         self.lines_near = [*LINES, *self.own]
         self.shown = [once(d["said"]) for d in self.lines_near] + [once(r[-1]) for r in ROWS]
         self.streaming = [(d["message"].split("\n")[0], d["said"]) for d in LINES if used(d["said"])]  # lines that have a streamer word in them
@@ -363,7 +372,7 @@ class Brain:
             plain, some = ([a for a in all if bool(used(a["said"])) == b] for b in (False, True))
             return [x for i, a in enumerate(spread(plain, 2 * len(some))) for x in ((a, some[i // 2]) if i % 2 else (a,))] if some else plain
         mine = lambda kind: [a for a in self.own if a["kind"] == kind]
-        half = lambda kind, n: [*spread(of(kind), n - len(m)), *m] if (m := spread(mine(kind), n * 3 // 5)) else spread(of(kind), n)
+        half = lambda kind, n: spread(mine(kind), n + 4) if kind in self.alone else [*spread(of(kind), n - len(m)), *m] if (m := spread(mine(kind), n * 3 // 5)) else spread(of(kind), n)
         kinds = half("bad moment", 9), half("chat", 9), half("good moment", 8), spread(of("quiet"), 4)
         return [self.example(a) for some in zip_longest(*kinds) for a in some if a]  # mixed, so no kind is far away
 
@@ -384,7 +393,9 @@ class Brain:
         for i in np.argsort(-near):
             a, mine = self.lines_near[i], i >= len(LINES)
             # Some of the closest are always the owner's own, because the others only know what an event is, and not how the owner talks about it.
-            if a["kind"] == s["kind"] and a["about"] not in seen and (own_ones < 2 if mine else len(out) - own_ones < shown - min(2, len(self.own))):
+            if s["kind"] in self.alone and not mine:
+                continue
+            if a["kind"] == s["kind"] and a["about"] not in seen and (s["kind"] in self.alone or own_ones < 2 if mine else len(out) - own_ones < shown - min(2, len(self.own))):
                 out.append(self.example(a)), seen.add(a["about"])
                 own_ones += mine
             if len(out) == shown:
@@ -410,12 +421,14 @@ class Brain:
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
         size = way[1:] if way else (3, 16) if s.get("short") else (5, 26)
         hurry = size[1] <= RUSH
-        notes = [s.get("note", ""), about, "This is politics. Dodge it like you always do and give no opinion." if politics else "",
+        notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
+                  "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They ask if you are real. Turn it into a joke, and do not claim to be human." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
         near = [] if politics else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
+        alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "crowd", "lost")
         for _ in range(tries):
             if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
                 break
@@ -424,8 +437,12 @@ class Brain:
                 said[1] = ""  # not every answer has a saying in it, and a forced one is worse than none
             if not politics and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
                 said[1] = hint  # what streamers say, in place of the owner's saying
+            if alone and not hurry:
+                left = [m for m in MOVES[s["kind"] == "bad moment"] if m not in self.moved[-4:]]
+                said[1] = left[int(self.dice.integers(len(left)))]
+                self.moved.append(said[1])
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
-            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot), (0, 1))):
+            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
                     continue
@@ -435,7 +452,8 @@ class Brain:
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
-                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ()))
+                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
+                         + (1.5 * max(0, copied(once(text), [once(scene)]) - 2) + (1.5 if len(text.split()) < 12 and not hurry else 0) if alone else 0))  # read out like a report, or over after the first shout
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
             if best and best[0] < 2:
@@ -453,26 +471,29 @@ class Brain:
     def beside(s, text):
         """How far a reaction misses what happened: it names neither the event nor what it does, says thanks for something bad, or shrugs it off."""
         said, bad = re.findall(r"[a-z]+", text.lower()), s.get("form") in ("hurt", "crowd", "lost")
-        off = 3 if s.get("topic") and not any(w.startswith(t) for w in said for t in s["topic"]) else 0
+        # The owner shouts at whoever did it and seldom says what it was. Everybody sees that on the screen.
+        off = (1 if s.get("form") in ("hurt", "help", "crowd") else 3) if s.get("topic") and not any(w.startswith(t) for w in said for t in s["topic"]) else 0
         if s.get("quiet") and s.get("topic") and len(said) < 8:  # asks its question and stops
             off += 3
+        if s.get("form") in ("hurt", "help", "crowd", "lost", "won", "close"):
+            off += 3 * len(CLEVER.findall(text))
         if bad and not s.get("thanks") and THANKS.search(text):
             off += 3
         if s.get("form") in ("hurt", "help", "crowd") and re.search(r"\banother\b|\bagain\b", text, re.I) and not re.search(r"\bagain\b|\btime already\b|\ball the time\b|\bone more\b|\banother\b", s["message"]):
             off += 2.5  # "another tornado", and it was the first one
         return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
 
-    def go_on(self, recent, now, near, moods, speeds, most, slot=0):
+    def go_on(self, recent, now, near, moods, speeds, most, slot=0, warmth=WARMTH):
         """One line from Luro as {mood, speed, text, cut}, or None."""
         messages = [{"role": "system", "content": LIVE}]
         for scene, mood, text in [*self.examples(), *near]:
             messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({mood}, fast) {text}"}]
         for r in recent:
             messages += [{"role": "user", "content": r["now"]}, {"role": "assistant", "content": f"({r['mood']}, {r['speed']}) {r['text']}"}]
-        body = {"messages": messages + [{"role": "user", "content": now}], "temperature": WARMTH, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True, "id_slot": slot,
+        body = {"messages": messages + [{"role": "user", "content": now}], "temperature": warmth, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True, "id_slot": slot,
                 "max_tokens": 20 + round(1.6 * most), "repeat_penalty": 1.0,
                 # After so many sentences the line is over. It then ends by itself, where a limit on the words would cut it off in the middle.
-                "grammar": 'root ::= "(" (%s) ", " (%s) ") " part (" " part){0,%d}\npart ::= [^\\n()\\[\\].!? ] [^\\n()\\[\\].!?]+ ("..." | "?!" | "." | "!" | "?")' % (*(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)), max(1, round(most / 8))),
+                "grammar": 'root ::= "(" (%s) ", " (%s) ") " part (" " part){0,%d}\npart ::= [^\\n()\\[\\].!? ] [^\\n()\\[\\].!?]+ ("..." | "?!" | "." | "!" | "?")' % (*(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)), max(1, round(most / 5))),
                 "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
         request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=60) as reply:
