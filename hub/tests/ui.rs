@@ -505,8 +505,9 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     h.get_by_label("Upright, for TikTok");
     // A stream program opens the picture itself, so it needs the link and the size.
     click(&mut h, "OBS or TikTok LIVE Studio");
-    h.get_by_label(hub::games::STREAM_LINK);
-    h.get_by_label("3. Turn on Custom resolution: 1080 wide, 1920 high. Then drag it over the whole picture.");
+    h.get_by_label(hub::games::TIKTOK_LINK);
+    h.get_by_label("What each gift does");
+    h.get_by_label("3. Turn on Custom resolution: 720 wide, 1280 high. Then pull its edges until it covers the whole picture.");
     // Made-up viewers have no place on a real live, so it says so.
     assert!(h.query_by_label_contains("These gifts and comments are made up").is_some());
     shot(&mut h, "stream-link");

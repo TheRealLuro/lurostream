@@ -30,8 +30,17 @@ function keep(q, a, url, folder, give) {
 }
 
 const text = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-/** The stream in its own shape, as big as fits, however wide or high the stream program opens it. */
-const frame = (src, wide) => { const [w, h] = wide ? [16, 9] : [9, 16]; return `<!doctype html><meta charset="utf-8"><title>LUROSTREAM</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;inset:0;margin:auto;border:0;width:min(100vw,${(100 * w) / h}vh);height:min(100vh,${(100 * h) / w}vw)}p{position:absolute;left:2vw;top:2vh;width:22vw;margin:0;color:#aaa;font:2.2vw system-ui}</style><p>Set Custom resolution to ${wide ? "1920 × 1080" : "1080 × 1920"}</p><iframe src="${text(src)}" allow="autoplay"></iframe>`; };
+/**
+ * The stream for a stream program. It is always drawn in its own shape and then fills whatever size the program opens the link in. TikTok LIVE
+ * Studio starts with 800 x 600, and never opens a page higher than the screen. Laid over the whole picture there, it has the right shape again.
+ * In a `window` of its own it keeps its shape instead, with black beside it.
+ */
+const frame = (src, wide, window) => { const [w, h] = wide ? [16, 9] : [9, 16]; return `<!doctype html><meta charset="utf-8"><title>LUROSTREAM</title><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0}</style><iframe src="${text(src)}" allow="autoplay"></iframe><script>
+const f = document.querySelector("iframe"), fit = () => { const W = innerWidth, H = innerHeight; if (!W || !H) return;
+  const w = Math.round(Math.min(${wide ? 1920 : 1080}, ${window ? `Math.min(W, H * ${w} / ${h})` : `Math.max(W, H * ${w} / ${h})`})), h = Math.round(w * ${h} / ${w}), k = Math.min(W / w, H / h);
+  f.style.width = w + "px"; f.style.height = h + "px"; f.style.transform = ${window ? "`translate(${(W - w * k) / 2}px,${(H - h * k) / 2}px) scale(${k})`" : "`scale(${W / w},${H / h})`"}; };
+fit(); addEventListener("resize", fit);
+</script>`; };
 /** Which gift does what, for all the games, as it is set right now. */
 const giftPage = (coins) => `<!doctype html><meta charset="utf-8"><title>What the gifts do</title><style>body{font:16px/1.35 system-ui;margin:28px;color:#16181d;background:#fff}h1{margin:0 0 4px}h2{margin:26px 0 8px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 10px;border-bottom:1px solid #e3e6ea;vertical-align:top}th{color:#5a6270;font-weight:600}.help{color:#0a7a3d}.hinder{color:#b3261e}td:first-child{white-space:nowrap;font-weight:600}</style><h1>What the gifts do</h1><p>Any other gift does one of the events for its number of coins, picked by chance.</p>${Object.keys(GAMES).map((g) => `<h2>${text(NAMED[g] ?? g)}</h2><table><tr><th>Gift</th><th>Coins</th><th>Event</th><th></th><th>What happens</th></tr>${giftList(g, coins[g]).map((r) => `<tr><td>${text(r.gift ?? "any")}</td><td>${r.coins}</td><td>${text(r.event)}</td><td class="${r.kind}">${r.kind === "help" ? "helps" : "hurts"}</td><td>${text(PLAN[g]?.[r.event]?.does ?? "")}</td></tr>`).join("")}</table>`).join("")}`;
 const NAMED = { dropper: "Dropper", strimmer: "Strimmer", "leaf-blower": "Leaf Blower" };
@@ -66,7 +75,7 @@ export function serve(game, { port = 7410, player = path.join(HERE, "players", `
       if (name === "" || name === "index.html") return give(held.get("index.html").toString("utf8").replace(/<script type="module"/, `<script>window.__game="${game}";window.__map="${GAMES[game].map ?? ""}"</script><script src="/_watch/first.js"></script><script type="module"`).replace("</body>", `<script type="module" src="/_watch/play.mjs"></script></body>`), "html");
       if (name === GAMES[game].script) return give(tapped(game, false), "js");
       // The same link for every game, so a stream program has to be set up only once.
-      if (name === "stream") return give(frame(`/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}${url.searchParams.get("sound") === "game" ? "&sound=game" : ""}`, /(^|&)stream=wide/.test(page)), "html");
+      if (name === "stream") return give(frame(`/?${page}${url.searchParams.has("phone") ? "&phone=1" : ""}${url.searchParams.get("sound") === "game" ? "&sound=game" : ""}`, /(^|&)stream=wide/.test(page), url.searchParams.has("window")), "html");
       if (name === "gifts") return give(giftPage(chosen(settings).coins ?? {}), "html");
       // Only the voice, so that a stream program has a fader for it. It belongs to /stream?sound=game.
       if (name === "voice") return give(`<!doctype html><meta charset="utf-8"><title>voice</title><script type="module">import { voice } from "/_watch/sound.mjs"; voice();</script>`, "html");
@@ -130,7 +139,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   ask.delete("tiktok");
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
-  const url = `http://127.0.0.1:${server.address().port}/${ask.has("stream") ? `stream${ask.has("phone") ? "?phone=1" : ""}` : `?${ask}`}`;
+  const url = `http://127.0.0.1:${server.address().port}/${ask.has("stream") ? `stream?window=1${ask.has("phone") ? "&phone=1" : ""}` : `?${ask}`}`;
   console.log(url);
   if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, ask.get("stream") === "tall" ? "--window-size=576,1064" : "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check", ...(ask.has("stream") ? ["--autoplay-policy=no-user-gesture-required", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-features=CalculateNativeWinOcclusion"] : [])], { detached: true, stdio: "ignore" }).unref();
 }

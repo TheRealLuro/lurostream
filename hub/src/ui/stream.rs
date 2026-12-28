@@ -1,6 +1,6 @@
 //! The faceless stream: the real game with the keyboard, mouse and goals on top, and the owner's voice talking over it.
 use super::{HubApp, theme};
-use crate::games::{GAMES, Picture, STREAM_LINK, TikTok};
+use crate::games::{GAMES, Picture, STREAM_LINK, TIKTOK_LINK, TikTok};
 use crate::talk::{Event, Said, Talk};
 use egui::{Color32, RichText, Ui, vec2};
 use std::time::Duration;
@@ -147,7 +147,7 @@ impl HubApp {
         if quick {
             self.stream.picture = Picture { tall: true, buttons: false, elsewhere: true };
             self.stream.mic = false; // one link carries everything
-            ui.ctx().copy_text(STREAM_LINK.into());
+            ui.ctx().copy_text(TIKTOK_LINK.into());
         }
         if start || quick {
             self.start_stream();
@@ -172,19 +172,23 @@ impl HubApp {
                 ui.ctx().copy_text(link.into());
             }
         };
-        let size = if self.stream.picture.tall { "1080 wide, 1920 high" } else { "1920 wide, 1080 high" };
+        let size = if self.stream.picture.tall { "720 wide, 1280 high" } else { "1920 wide, 1080 high" };
         ui.add_space(6.0);
         ui.label(theme::bold("In TikTok LIVE Studio"));
         ui.label(theme::small("Start the stream here first, then open LIVE Studio. Steps 1 to 4 are only needed once: the link stays the same, also for another game."));
         ui.label("1. Click Add source, then Link.");
         ui.horizontal_wrapped(|ui| {
             ui.label("2. Paste this link:");
-            copy(ui, "TikTok LIVE Studio", STREAM_LINK);
+            copy(ui, "TikTok LIVE Studio", TIKTOK_LINK);
         });
-        ui.label(format!("3. Turn on Custom resolution: {size}. Then drag it over the whole picture."));
+        ui.label(format!("3. Turn on Custom resolution: {size}. Then pull its edges until it covers the whole picture."));
         ui.label("4. Mute the microphone there, or viewers hear your room too.");
         ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
         ui.label(theme::small("Picture empty? LIVE Studio was open before the stream. Remove the link there and add it again."));
+        ui.horizontal_wrapped(|ui| {
+            ui.label("For your viewer wishes:");
+            ui.hyperlink_to("What each gift does", STREAM_LINK.replace("/stream", "/gifts"));
+        });
         if !self.stream.real && (self.stream.crowd > 0 || !self.stream.no_comments) {
             ui.label(RichText::new("These gifts and comments are made up. Before you go live, set Viewers to Real.").color(theme::WARN));
         }
