@@ -13,7 +13,7 @@ GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "s
 HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "laughing", "shocked"], ["shocked", "annoyed"]
 WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["chill", "laughing", "sarcastic", "hype"]
 # How much each moment matters, and for how many seconds it is still worth a word.
-WEIGHT = {"streak over": (100, 14), "record": (85, 9), "pile": (70, 6), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
+WEIGHT = {"streak over": (100, 14), "record": (85, 9), "mess": (72, 5), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
           "chat": (25, 15), "level": (20, 5), "quiet": (0, 8)}
 
 # How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
@@ -38,10 +38,7 @@ FORMS = {
              ("You want them banned for it, as a joke.", 9, 16),
              ("You were so close, and you tell them how close.", 9, 16),
              ("You swear that the next run goes further.", 9, 16)],
-    "crowd": [("You panic about everything that goes wrong.", 10, 18),
-             ("You ask chat what you ever did to them.", 10, 18),
-             ("You cannot believe that they all did it at the same time.", 10, 18),
-             ("You declare war on the whole chat, as a joke.", 10, 18)],
+    "mess": [("Shout at all of chat to stop.", 2, 9), ("So much is going on that you cannot take it.", 2, 9), ("They are messing you up, all of them.", 2, 9), ("You cannot believe it.", 2, 9)],
     "won": [("This is why nobody is better than you.", 7, 14),
              ("You want somebody to clip that.", 7, 14),
              ("You act like it was easy.", 7, 14),
@@ -53,9 +50,9 @@ FORMS = {
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
     "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
 }
-EVENTS = {"hurt", "help", "lost", "crowd", "won", "close"}  # shouted as a reflex. Everything else is talking
+EVENTS = {"hurt", "help", "lost", "mess", "won", "close"}  # shouted as a reflex. Everything else is talking
 RUSH = 11  # the most words while more is waiting to be said
-LOUD = {"lost": 1.35, "close": 1.2, "crowd": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
+LOUD = {"lost": 1.35, "close": 1.2, "mess": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
 DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
@@ -200,7 +197,7 @@ def both(ms):
 
 
 def gifts(ms):
-    """One reaction to what arrives at once. From three on it is a crowd, and a crowd is one big mess, not a list."""
+    """One reaction to one gift, or to two that belong together. Many bad ones at once are a mess, see moment(), and many good ones are a party."""
     if len(ms) > 2:
         return crowd(ms)
     hurt, big = any(m["kind"] == "hinder" for m in ms), max(m["coins"] * m["count"] for m in ms) >= 99
@@ -217,13 +214,11 @@ def gifts(ms):
 
 
 def crowd(ms):
-    bad = [m for m in ms if m["kind"] == "hinder"]
-    top = sorted(bad or ms, key=lambda m: -m["coins"] * m["count"])[:2]
+    """Many gifts at once that all help."""
+    top = sorted(ms, key=lambda m: -m["coins"] * m["count"])[:2]
     names = list(dict.fromkeys(called(m["user"]) for m in top))
-    # Told in the same words, a tornado and a mower that helped were "hitting me at the same time".
-    told = f"{len(ms)} things happen at the same time. {both(top)}." if bad else f"{len(ms)} good things happen for you at the same time, and all of them help you. {both(top)}."
-    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told,
-                note="", moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, crowd=True, topic=topic(top) | {"once", number(len(ms))}, thanks=not bad)
+    return dict(kind="good moment", form="help", message=f"{len(ms)} good things happen for you at the same time, and all of them help you. {both(top)}.", note="", moods=HELP, names=names, crowd=True,
+                topic=topic(top) | {"once", number(len(ms))}, thanks=True)
 
 
 def comments(ms):
@@ -251,9 +246,8 @@ def moment(m):
     if what == "survived":
         return dict(kind="good moment", user=called(m["user"]), message=f"{did(m)}, but it is over now and it did not stop you.", moods=TEASE, form="won", names=[called(m["user"])],
                     note=score(m))
-    if what == "pile":
-        return dict(kind="bad moment", message=f"{len(m['events'])} things are going wrong at once. Somebody " + ", and somebody ".join(DID.get(e, "messed with you") for e in m["events"][:2]) + ".",
-                    moods=LOST + ["laughing"], form="crowd", names=[called(u) for u in m["users"][:3]], note="")
+    if what == "mess":  # nobody can follow so much, so the streamer names nothing and nobody and only shouts
+        return dict(kind="too much", message=f"{m['count']} things at once", moods=["shocked", "annoyed"], form="mess", names=[], note="", users=m.get("users", []))
     if what == "close":
         return dict(kind="bad moment", message=f"Only {m['left']} seconds left and you are {round(100 * m['share'])} percent there.", moods=["hype", "shocked"], busy=True, form="close", note="")
     raise KeyError(what)

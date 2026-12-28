@@ -49,6 +49,10 @@ TOGETHER = 1  # one comment at a time. The others were not worth an answer, or s
 GAP = (7, 16)  # seconds between two comments that it picks, in a quiet and in a busy chat. In between it plays, talks about the game or says nothing
 HEARD = 4.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
 PATIENT = 2.5  # unless a gift has waited longer than this: a late reaction to an event is worse than a comment without an answer
+BIG = 99  # coins. Whoever sends that much always gets an answer
+PASS = (9, 18)  # seconds after a reaction in which small gifts just happen. A streamer who comments on every single one never plays
+MANY, WITHIN = 3, 9.0  # so many bad ones in so many seconds are too much at once, and get one short outburst together
+CALMER = (14, 26)  # seconds until the next outburst
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
 
@@ -57,6 +61,7 @@ class Director:
 
     def __init__(self, memory, dice=None):
         self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts, self.opinions = memory, dice or random.Random(), [], None, None, 0, [], 0, ()
+        self.lately, self.passed, self.pass_until, self.burst_at = [], [], 0.0, 0.0  # bad gifts of the last seconds, and gifts that happen without a word
 
     def hear(self, m, at):
         what = m["what"]
@@ -69,6 +74,23 @@ class Director:
             self.now = {**self.now, **{k: m[k] for k in ("level", "streak", "best") if k in m}}
         if what == "gift":
             self.memory.gift(m)
+            small = m["coins"] * m["count"] < BIG
+            if m["kind"] == "hinder":
+                self.lately = [x for x in self.lately if at - x[0] < WITHIN] + [(at, m)]
+                if len(self.lately) >= MANY and at >= self.burst_at:
+                    self.mess(at, len(self.lately), [x["user"] for _, x in self.lately])
+                    if small:
+                        self.passed.append(m)
+                        return
+            if small and at < self.pass_until:
+                self.passed.append(m)
+                return
+        if what == "pile":  # the game counts what is still running
+            if at >= self.burst_at:
+                self.mess(at, len(m["events"]), m["users"])
+            return
+        if what == "survived" and at < self.pass_until:
+            return
         if what == "streak over" and m.get("by"):
             self.memory.ended(m["by"]["user"], m["levels"])
         if what == "level":  # not every level is news, or it would say the same thing all day
@@ -77,6 +99,14 @@ class Director:
                 return
         weight = WEIGHT[what][0] + (12 * min(3, np.log10(max(1, m["coins"] * m["count"]))) if what == "gift" else 0) + (min(20, m["levels"]) if what == "streak over" else 0)
         self.waiting.append({**m, "at": at, "weight": weight})
+
+    def mess(self, at, count, users):
+        """Too much at once: one outburst for all of it. The small gifts that waited happen now."""
+        small = [g for g in self.waiting if g["what"] == "gift" and g["coins"] * g["count"] < BIG]
+        self.passed += small
+        self.waiting = [g for g in self.waiting if g not in small and g["what"] != "mess"] + [{"what": "mess", "count": count, "users": users, "at": at, "weight": WEIGHT["mess"][0]}]
+        self.burst_at = at + self.dice.uniform(*CALMER)
+        self.pass_until = max(self.pass_until, at + self.dice.uniform(*PASS))
 
     def top(self, at):
         # Nobody reacts to old news. Only somebody who sent something big always hears a thank you.
@@ -104,13 +134,16 @@ class Director:
             return {**situations.quiet(self.now, self.game, self.memory, self.dice, self.opinions), "way": self.form("quiet"), "loud": situations.LOUD["quiet"], "weight": 0, "moments": []}
         if m["what"] == "gift":
             these = sorted((g for g in self.waiting if g["what"] == "gift"), key=lambda g: -g["weight"])
-            s = situations.gifts(these)
+            bad = [g for g in these if g["kind"] == "hinder"]
+            # Nobody lists what two people did. The biggest one gets the reaction, and the others just happen with it.
+            s = situations.gifts(these if len(these) > 1 and not bad else [m])
+            self.pass_until = at + self.dice.uniform(*PASS)
         elif m["what"] == "chat":
             these = [m, *(g for g in self.waiting if g["what"] == "chat" and g is not m)][:TOGETHER]
             s = situations.comments(these)
         else:
             # A crash and the streak that ended with it are one story.
-            these, s = [g for g in self.waiting if g["what"] == m["what"] or {g["what"], m["what"]} <= {"crash", "streak over", "pile", "close"}], situations.moment(m)
+            these, s = [g for g in self.waiting if g["what"] == m["what"] or {g["what"], m["what"]} <= {"crash", "streak over", "mess", "close"}], situations.moment(m)
         self.waiting = [g for g in self.waiting if g not in these]
         turn = m["what"] == "chat" and self.gifts >= 2  # its turn after two gifts, and nobody takes that away
         self.gifts = self.gifts + 1 if m["what"] == "gift" else 0 if m["what"] == "chat" else self.gifts
@@ -387,6 +420,9 @@ class Talker:
     def step(self, now):
         """Called a hundred times a second. Everything that is said is decided here."""
         d, mixer = self.director, self.mixer
+        if d.passed:
+            self.post(release=[m["id"] for m in d.passed])
+            d.passed = []
         while not self.results.empty():
             topic, out = self.results.get()
             if topic is not self.thinking:
@@ -421,7 +457,7 @@ class Talker:
             if self.spare and self.spare.whole and left < 1.3:
                 self.next, self.spare = self.spare, None
         # Somebody sent something while it was chatting. Once the reaction is ready, the chat ends at its next pause, as if it had just seen it.
-        fresh = self.next and self.next.whole and any(m["what"] in ("gift", "survived", "level", "record", "close", "pile") for m in self.next.topic["moments"])
+        fresh = self.next and self.next.whole and any(m["what"] in ("gift", "survived", "level", "record", "close", "mess") for m in self.next.topic["moments"])
         if fresh and speaking and self.current and left > 1.4 and self.current.topic["weight"] < self.next.topic["weight"]:
             if (ends := mixer.wrap_up(most=1.1, polite=True)) is not None:
                 left, self.current, self.calm_at = ends, None, now

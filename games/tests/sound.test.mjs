@@ -27,3 +27,12 @@ test("OBS can take the game and the voice as two inputs", async () => {
     assert.match(text, /voice\(\)/); assert.doesNotMatch(text, /strimmer/i); // it plays the voice, and no second game
   } finally { page.kill(); }
 });
+
+test("every ring, crash and splash in Dropper is heard once, and nothing in between", async () => {
+  let made = 0; const node = () => ({ connect() {}, start() { made++; }, stop() {}, getChannelData: () => new Float32Array(4), gain: knob, frequency: knob }), knob = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  for (const n of ["AudioBuffer", "AudioBufferSourceNode", "BiquadFilterNode", "GainNode", "OscillatorNode"]) globalThis[n] = function () { return node(); };
+  const { falls } = await import("../watch/sound.mjs"), tap = { mode: "ready", me: { next: 0 }, plan: { layers: Array(3) } }, step = falls(tap, { sampleRate: 4, currentTime: 0, destination: {} });
+  const is = (mode, next, wanted) => { tap.mode = mode; tap.me = { next }; const before = made; assert.equal(step(), wanted); assert.equal(made > before, wanted !== null); };
+  is("falling", 0, null); is("falling", 1, "ring"); is("falling", 1, null); is("dead", 1, "crash"); is("dead", 1, null);
+  is("ready", 0, null); is("falling", 0, null); is("falling", 2, "ring"); is("frozen", 2, null); is("falling", 2, null); is("falling", 3, "ring"); is("won", 3, "splash"); is("won", 3, null); is("ready", 0, null);
+});

@@ -31,8 +31,20 @@ def director():
 def test_gifts_that_come_together_get_one_reaction():
     d = director()
     d.hear(gift(1), 0), d.hear(gift(2, "jayden_07", "Blur", coins=1), 0.1)
-    t = d.choose(0.3, calm=False)
-    assert [m["id"] for m in t["moments"]] == [1, 2] and "Mia" in t["message"] and "Jayden" in t["message"] and t["form"] == "hurt" and not d.waiting
+    t = d.choose(0.3, calm=False)  # the bigger one is what the streamer talks about, and both happen with it
+    assert [m["id"] for m in t["moments"]] == [1, 2] and "Mia" in t["user"] + t["message"] and "Jayden" not in t["message"] and t["form"] == "hurt" and not d.waiting
+
+
+def test_not_every_small_gift_gets_a_reaction():
+    d = director()
+    d.hear(gift(1), 0)
+    assert d.choose(0.3, calm=False)["moments"][0]["id"] == 1
+    d.hear(gift(2, "jayden_07", "Blur", coins=1), 3)  # so soon after a reaction it just happens
+    assert [m["id"] for m in d.passed] == [2] and not d.waiting
+    d.hear(gift(3, "zuzu", coins=500), 4)  # somebody who sends that much is always heard
+    assert d.choose(4.3, calm=False)["moments"][0]["id"] == 3
+    d.hear(gift(4, "bento", "Blur", coins=1), 40)
+    assert d.choose(40.3, calm=False)["moments"][0]["id"] == 4
 
 
 def test_a_crowd_of_events_gets_one_huge_reaction():
@@ -40,7 +52,10 @@ def test_a_crowd_of_events_gets_one_huge_reaction():
     for k in range(7):
         d.hear(gift(k, ["mia", "jayden", "zuzu", "bento", "toast", "nolan", "ren"][k], ["Push", "Blur", "Speed Up"][k % 3], "help" if k == 6 else "hinder"), 0)
     t = d.choose(0.3, calm=False)
-    assert len(t["moments"]) == 7 and not d.waiting and "7 things" in t["message"] and t["form"] == "crowd"
+    assert t["form"] == "mess" and t["names"] == [] and not any(n in t["message"] for n in ("Mia", "Jayden", "Zuzu")) and t["way"][2] < 12
+    assert sorted(m["id"] for m in d.passed) == list(range(7))  # none of them waits for a reaction of its own
+    d.hear({"what": "pile", "events": ["A"] * 4, "users": ["mia"]}, 3)  # and it does not shout again right away
+    assert not d.waiting
     assert t["loud"] == max(situations.LOUD.values()) > 1.2 > 1 > situations.LOUD["chat"] and set(t["moods"]) <= {"shocked", "annoyed", "laughing"}
 
 
@@ -56,8 +71,8 @@ def test_picked_comments_are_answered_one_by_one_even_between_gifts():
     d.waiting, told = [say(9)], []
     for k in range(40):
         d.hear(gift(k, coins=1), k * 2)
-        told.append(d.choose(k * 2, calm=False)["moments"][0]["what"])
-    assert told[0] == "gift" and "chat" in told
+        told += [m["what"] for m in (d.choose(k * 2, calm=False) or {"moments": []})["moments"][:1]]
+    assert told[0] == "gift" and "chat" in told and "mess" in told and len(told) < 20
 
 
 def test_a_comment_gets_its_turn_after_two_gifts_however_big_the_next_one_is():
@@ -75,12 +90,12 @@ def test_a_comment_gets_its_turn_after_two_gifts_however_big_the_next_one_is():
 
 
 def test_lines_are_short_and_shorter_still_while_somebody_waits():
-    for family in ("hurt", "help", "lost", "crowd", "won", "close"):
+    for family in ("hurt", "help", "lost", "mess", "won", "close"):
         assert all(most <= 26 for _, _, most in situations.FORMS[family]), family
     d = director()
     d.hear(gift(1), 0)
     assert d.choose(0.1, calm=False)["way"][2] > situations.RUSH
-    d.hear(gift(2), 1), d.waiting.append({"what": "chat", "user": "lena", "text": "hi", "at": 1, "weight": WEIGHT["chat"][0], "id": None})
+    d.hear(gift(2, coins=200), 1), d.waiting.append({"what": "chat", "user": "lena", "text": "hi", "at": 1, "weight": WEIGHT["chat"][0], "id": None})
     assert d.choose(1.1, calm=False)["way"][2] <= situations.RUSH
 
 
@@ -126,7 +141,7 @@ def test_every_moment_can_be_told():
     by = {"user": "x_y", "event": "Push"}
     where = {"level": 4, "streak": 3, "best": 5}
     for m in ({"what": "streak over", "levels": 3, "by": by}, {"what": "crash", "by": None}, {"what": "record"}, {"what": "level", "despite": ["Fog Bank"]}, {"what": "survived", "user": "a.b", "event": "Blur"},
-              {"what": "pile", "events": ["A", "B", "C", "D"], "users": ["mia", "bob"]}, {"what": "close", "left": 8, "share": 0.7}):
+              {"what": "mess", "count": 4, "users": ["mia", "bob"]}, {"what": "close", "left": 8, "share": 0.7}):
         s = moment({**where, **m})
         assert s["message"] and s["moods"], m
 
@@ -305,9 +320,16 @@ class World:
 
 def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
     w = World(monkeypatch)
-    w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(20)])
+    w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", "Speed Up", "help", coins=150)) for k in range(20)])
     gaps = w.gaps()
     assert len(gaps) >= 8 and max(gaps) < 0.95 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
+
+
+def test_a_storm_of_small_gifts_is_not_talked_about_one_by_one(monkeypatch):
+    w = World(monkeypatch)
+    w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(20)])
+    about = [s["about"] for s in w.t.stats]
+    assert 1 <= about.count("gift") <= 5 and 2 <= about.count("mess") <= 5, about
 
 
 def test_an_event_is_louder_than_a_comment_however_softly_the_voice_said_it():
@@ -364,6 +386,7 @@ def test_whoever_sends_or_writes_something_hears_their_name():
     two, three = {**one, "id": 2, "user": "big.tony"}, {**one, "id": 3, "user": "lena"}
     assert forgot(gifts([one]), "I cannot see a thing!") == ["Mia"] and forgot(gifts([one]), "Mia, I cannot see a thing!") == []
     assert forgot(gifts([one, two]), "Mia, I cannot see a thing!") == ["Big Tony"]  # two people, two names
+    one, two, three = ({**m, "kind": "help"} for m in (one, two, three))
     assert forgot(crowd([one, two, three]), "Tony, what is this!") == [] and len(forgot(crowd([one, two, three]), "What is this!")) == 1
     assert forgot(comments([{"user": "jayden_07", "text": "are you tired"}]), "Never.") == ["Jayden"]
     assert forgot(comments([{"user": "jayden_07", "text": "are you tired"}, {"user": "lena", "text": "hi"}]), "Hi Lena!") == ["Jayden"]
@@ -420,8 +443,8 @@ def test_jokes_stop_before_threats_and_numbers_are_the_right_ones():
 def test_a_pile_up_names_what_happened_and_shouts_do_not_drag():
     from brain import steady
     assert steady("No... no... Tony... Stop... I had it...", 1) == "No... no. Tony. Stop. I had it." and steady("No... no", 0) == "No, no"
-    told = situations.gifts([gift(1, event="Dog", coins=100), gift(2, event="Fog Bank", coins=5), gift(3, event="Jail", coins=300)])
-    assert "jail" in told["message"] and "sent a dog through" in told["message"] and "fog" not in told["message"] and "every" not in told["topic"]
+    told = situations.gifts([gift(1, event="Ride Mower", kind="help", coins=100), gift(2, event="Speed Up", kind="help", coins=5), gift(3, event="Tornado", kind="help", coins=300)])
+    assert situations.DID["Tornado"] in told["message"] and situations.DID["Ride Mower"] in told["message"] and situations.DID["Speed Up"] not in told["message"] and "every" not in told["topic"]
 
 
 def test_an_event_is_never_told_by_its_name():
@@ -576,7 +599,6 @@ def test_help_is_told_as_help_and_not_blamed():
     help = [gift(1, "ana", "Riding Mower", "help"), gift(2, "rob", "Tornado", "help"), gift(3, "kit", "Speed Up", "help")]
     s = situations.crowd(help)
     assert s["kind"] == "good moment" and s["thanks"] and s["message"].startswith("3 good things happen for you")
-    assert "good things" not in situations.crowd([*help, gift(4, "joy")])["message"]
     assert ungrateful("good moment", "A tornado and a mower are hitting me at the same time, stop it!") > 0
     assert ungrateful("good moment", "A mower? Ana, you are the goat, look at this grass go!") == 0
     assert ungrateful("bad moment", "Why would you do that, stop it!") == 0

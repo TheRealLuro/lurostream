@@ -51,6 +51,7 @@ When something happens in the game, you do not describe it like a reporter, you 
 When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji.
 """ + KNOWN
+BURST = 9  # the most words of a shout when it is all too much
 SHOUT = 18  # the most words of a reaction to something in the game. About six seconds
 OWN = 6  # with this many recorded reactions to one kind of moment, Luro learns that kind from the owner alone. The lines written for them by somebody else were heard as weird and not like them
 # What the owner goes on with after the first shout. One of the two lines that are written at a time gets one of these as an idea, never the same twice in a row.
@@ -268,7 +269,7 @@ class Brain:
             found = lingo.load(data)["sayings"]
         lingo.learn(found)
         self.style = Style(everything, self.own)
-        self.moved = []  # the last of the MOVES
+        self.moved, self.bursts = [], []  # the last of the MOVES, and of the shouts when it is all too much
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])} | set(words(KNOWN))
         self.alone = {k for k in ("bad moment", "good moment", "gift") if sum(a["kind"] == k for a in self.own) >= OWN}
@@ -417,6 +418,8 @@ class Brain:
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
         what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
+        if s.get("form") == "mess":
+            return self.outburst(s, recent)
         politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
@@ -429,7 +432,7 @@ class Brain:
         near = [] if politics else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
-        alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "crowd", "lost")
+        alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
         if alone:  # the next gift waits until this is said, and longer lines made it wait for up to 16 seconds
             size, tries = (size[0], min(size[1], SHOUT)), min(tries, 2)
         for _ in range(tries):
@@ -468,6 +471,26 @@ class Brain:
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
         if not hurry and not (alone and len(best[1]["text"].split()) > SHOUT - 3):
             best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
+        return best[1]
+
+    def outburst(self, s, recent=()):
+        """A short shout at everybody, when so much happens that nobody could say what. It names nothing and nobody."""
+        mine = [a for a in self.own if a["kind"] == "too much"]
+        scene = situation("bad moment", "", s["message"] + ". It is way too much")
+        now = scene + f"\n[One or two short shouts at the whole chat, {BURST} words or less. {s['way'][0]} Say no names, and not what happened.]"
+        near = [(situation("bad moment", "", a["message"].rstrip(".") + ". It is way too much"), a["mood"], a["said"]) for a in (mine[int(i)] for i in self.dice.permutation(len(mine))[:7])]
+        before, who, best = [r["text"] for r in recent], [called(u) for u in s.get("users", ())], None
+        for out in self.both.map(lambda slot: self.go_on((), now, near, s["moods"], ("fast",), BURST, slot, WARMTH), (0, 1)):
+            text = ended(out["text"]) if out else ""
+            if not text or out["cut"] or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text):
+                continue
+            n = len(text.split())
+            wrong = 2 * max(0, n - BURST) + 3 * sum(w in text for w in who) + (3 if CLEVER.search(text) else 0) + 1.5 * max([0, *(copied(once(text), [once(b)]) - 2 for b in self.bursts[-6:])]) + 0.5 * max([0, *(copied(once(text), [once(b)]) - 3 for b in before)])
+            if best is None or wrong < best[0]:
+                best = wrong, {**out, "text": text, "copied": 0, "again": 0, "now": scene, "sense": 5.0}
+        if not best or best[0] > 6:
+            return None
+        self.bursts.append(best[1]["text"])
         return best[1]
 
     @staticmethod
