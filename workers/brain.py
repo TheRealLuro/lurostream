@@ -42,8 +42,10 @@ ALWAYS = 40  # answers that are in every prompt. Luro reads them only once, so t
 SHOWN = 8  # answers to the most similar situations
 COPIED = 8  # more words in a row than this from one old answer is repeating, not reacting
 THANKS = re.compile(r"\bthank|\bappreciate|\bthanks\b", re.I)
+SHRUG = re.compile(r"(doesn.t|does not|didn.t|did not|don.t) (even )?(matter|affect|bother|care|do anything)|\bno big deal|\bit.s fine\b", re.I)
 CHAT = ROOT / "hub/assets/chat.txt"
 LIKE_ME = ROOT / "data/luro/like-me.gguf"  # what luro_train.py learned from the owner, if it was ever run
+LIKE = 0.5  # how much of it counts. At full strength it talks like the owner, but loses sight of what is going on in the game
 
 
 def start_luro():
@@ -53,8 +55,8 @@ def start_luro():
         port = s.getsockname()[1]
     server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(ROOT / "models/luro/luro-nemotron-bolt-e4b-Q4_K_M.gguf"),
                                "-ngl", "99", "-c", "6144", "-np", "1", "--swa-full",  # keeps the examples in memory
-                               *(["--lora", str(LIKE_ME)] if LIKE_ME.exists() else []),
-                                "--host", "127.0.0.1", "--port", str(port)],
+                               *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if LIKE_ME.exists() else []),
+                                "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
     address = f"http://127.0.0.1:{port}"
     for _ in range(240):
@@ -195,7 +197,7 @@ class Brain:
             wrong = (10 * len(old) + (8 if again > 4 else 0) + (5 if opening(text) in [opening(b) for b in before[-3:]] else 0) + 4 * len(self.style.foreign(text)) + len(self.style.worn(text, before))
                      + (2 if names and not any(n.lower() in text.lower() for n in names) else 0) + (6 if copied(text, [s["message"]]) > 5 else 0)
                      + (3 if s.get("thanks") and not THANKS.search(text) else 0) + (4 if out["cut"] else 0) + self.style.far(text, size, shape["short"]) + self.style.alike(text, before)
-                     + (4 if s.get("every") and not all(n.lower() in text.lower() for n in names) else 0))
+                     + self.beside(s, text) + (4 if s.get("every") and not all(n.lower() in text.lower() for n in names) else 0))
             if best is None or wrong < best[0]:
                 best = wrong, {**out, "text": text, "copied": max(runs.values(), default=0), "again": again, "now": scene}
             if wrong < 1.6:  # as good as it gets. Trying again would only cost time
@@ -203,6 +205,15 @@ class Brain:
             parroted |= old
         # A line that mostly says the same again is worse than a short silence.
         return best[1] if best and best[1]["again"] < 7 else None
+
+    @staticmethod
+    def beside(s, text):
+        """How far a reaction misses what happened: it names neither the event nor what it does, says thanks for something bad, or shrugs it off."""
+        said, bad = re.findall(r"[a-z]+", text.lower()), s.get("form") in ("hurt", "crowd", "lost")
+        off = 3 if s.get("topic") and not any(w.startswith(t) for w in said for t in s["topic"]) else 0
+        if bad and not s.get("thanks") and THANKS.search(text):
+            off += 3
+        return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
 
     def go_on(self, shown, recent, now, moods, speeds, most):
         """One line from Luro as {mood, speed, text, cut}, or None."""
@@ -212,7 +223,7 @@ class Brain:
         body = {"messages": messages + [{"role": "user", "content": now}], "temperature": 1.0, "top_p": 0.95, "min_p": 0.06, "cache_prompt": True,
                 "max_tokens": 20 + round(1.7 * most),
                 # Luro likes to say a sentence over and over. This makes every further round less likely.
-                "dry_multiplier": 0.6, "dry_base": 1.75, "dry_allowed_length": 3, "dry_penalty_last_n": 120,
+                "dry_multiplier": 0.8, "dry_base": 1.75, "dry_allowed_length": 2, "dry_penalty_last_n": 120,
                 "grammar": 'root ::= "(" (%s) ", " (%s) ") " [^\\n()\\[\\]]+' % tuple(" | ".join(f'"{x}"' for x in some) for some in (moods, speeds)),
                 "chat_template_kwargs": {"enable_thinking": False}, "thinking_budget_tokens": 0, "reasoning_budget": 0}
         request = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})

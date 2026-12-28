@@ -42,6 +42,23 @@ def called(name):
     return " ".join(w.capitalize() for w in words[:2]) or re.sub(r"[\W_]+", " ", name or "").strip() or "somebody"
 
 
+SMALL = {"the", "you", "your", "and", "with", "for", "that", "this", "from", "out", "into", "every", "while", "back", "than", "them", "they", "then", "wide", "over", "more", "less", "seconds",
+         "time", "times", "metres", "makes", "goes", "comes", "random", "current", "viewer", "level", "levels", "steering"}
+# What people say instead of the name of an event.
+SAID = {"fog": "see blind vision", "blur": "see blurry vision blind", "blind": "see dark", "dark": "see light", "reverse": "backwards controls wrong flipped", "slow": "slow crawl speed", "stall": "stuck engine broke dead start",
+        "jail": "locked cage out free prison", "push": "shoved wall hit", "restart": "start zero again beginning gone", "reset": "start zero again beginning gone streak", "teleport": "where am", "upside": "flip head",
+        "spin": "dizzy round", "wind": "blow blew storm", "grass": "grow lawn cut", "leaves": "leaf pile mess", "shredder": "machine jam", "speed": "fast slow quick", "shield": "safe touch protect", "tornado": "wind storm"}
+
+
+def topic(ms):
+    """Beginnings of the words that show a line is about these events and not about just anything."""
+    out = set()
+    for m in ms:
+        ws = [w for w in re.findall(r"[a-z]+", f"{m['event']} {m['does']} {m['gift']}".lower()) if len(w) > 2 and w not in SMALL]
+        out |= {w[:5] for w in ws} | {x[:5] for w in ws for k, more in SAID.items() if w.startswith(k[:5]) for x in more.split()}
+    return out
+
+
 def several(names):
     names = list(dict.fromkeys(names))
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
@@ -62,11 +79,11 @@ def gifts(ms):
         told.append(f"{called(m['user'])} sent {m['gift']}{again} and {'helped you' if m['kind'] == 'help' else 'got you'} with {m['event']}: {m['does'][0].lower()}{m['does'][1:]}")
     hurt = any(m["kind"] == "hinder" for m in ms)
     people = several([called(m["user"]) for m in ms])
-    plan = f"This hits you right now. Talk straight to {people}, by name."
+    plan = f"This hits you right now. Say what is happening to you, in your own words, and talk straight to {people}, by name."
     if hurt and max(m["coins"] * m["count"] for m in ms) >= 99:
         plan += " It was a big gift, so there is a thank you in it."
     return dict(kind="bad moment" if hurt else "good moment", form="hurt" if hurt else "help", message=" ".join(told), note=f"{score(ms[-1])} {plan}", moods=HURT if hurt else HELP,
-                names=[called(m["user"]) for m in ms], thanks=not hurt or max(m["coins"] * m["count"] for m in ms) >= 99)
+                names=[called(m["user"]) for m in ms], topic=topic(ms), thanks=not hurt or max(m["coins"] * m["count"] for m in ms) >= 99)
 
 
 def crowd(ms):
@@ -75,8 +92,8 @@ def crowd(ms):
     who = several(names) if len(names) < 4 else f"{', '.join(names[:2])} and {len(names) - 2} more"
     events = lambda some: several([m["event"] for m in some][:5])
     told = f"{len(ms)} events hit you at the same time, from {who}." + (f" Against you: {events(bad)}." if bad else "") + (f" For you: {events(good)}." if good else "")
-    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one. Name one or two of them at most.",
-                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, thanks=False)
+    return dict(kind="bad moment" if bad else "good moment", form="crowd" if len(bad) > 1 else "hurt" if bad else "help", message=told, note=f"{score(ms[-1])} React to the whole thing at once, not one by one, and say how much is going wrong. Name one or two of them at most.",
+                moods=["shocked", "annoyed", "laughing"] if bad else HELP, names=names, topic=topic(ms) | {"all", "every", "same", "once", "every"[:5], "too"}, thanks=False)
 
 
 def comments(ms):

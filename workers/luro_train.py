@@ -66,7 +66,6 @@ def main():
 
     dice = random.Random(a.seed)
     torch.manual_seed(a.seed)
-    torch.cuda.set_per_process_memory_fraction(min(1.0, a.limit * 1e9 / torch.cuda.get_device_properties(0).total_memory))
     answers = build(a.data)
     kept_back = {json.loads(f.read_text(encoding="utf-8"))["id"] for f in (a.data / "lines").glob("*.json") if json.loads(f.read_text(encoding="utf-8"))["line"]["held_out"]}
     rest = [x for x in answers if x["id"] not in kept_back]
@@ -80,6 +79,7 @@ def main():
     remove_hook_from_module(table)
     table.to("cpu")
     torch.cuda.empty_cache()
+    torch.cuda.set_per_process_memory_fraction(min(1.0, a.limit * 1e9 / torch.cuda.get_device_properties(0).total_memory))
     look = table.forward
     table.forward = lambda ids: look(ids.cpu()).to("cuda")
     model.requires_grad_(False)
@@ -104,7 +104,7 @@ def main():
         pairs = zip(hidden.split(48), ids[0, 1:][at].split(48))
         return sum(torch.utils.checkpoint.checkpoint(part, h, w, use_reentrant=False) for h, w in pairs) / len(at), len(at)
 
-    def rest(since):
+    def breather(since):
         torch.cuda.synchronize()
         time.sleep((time.time() - since) * a.breaks / max(0.05, 1 - a.breaks))
 
@@ -125,7 +125,7 @@ def main():
             ids, yes = pieces(tok, LIVE, [*shots, x], situation)
             t = time.time()
             one, k = loss(ids, [False] * len(before) + yes[len(before):])
-            rest(t)
+            breather(t)
             total, n = total + one.item() * k, n + k
         practising(True)
         return total / n
@@ -146,7 +146,7 @@ def main():
                 t = time.time()
                 one, _ = loss(*pieces(tok, LIVE, talk, situation))
                 (one / TOGETHER).backward()
-                rest(t)
+                breather(t)
                 heard += one.item() / len(talks)
             torch.nn.utils.clip_grad_norm_(ours, 1.0)
             opt.step(), rate.step(), opt.zero_grad()
