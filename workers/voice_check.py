@@ -26,8 +26,9 @@ import sys
 from pathlib import Path
 
 from spoken import spoken
-from timing import listener, mark, speed, talking
+from timing import halves, listener, mark, speed, talking
 
+LONGEST = 27  # seconds; training cannot take much more, so a longer clip becomes two
 AGREE = 0.70  # share of letters that must match; slang and laughs never reach 1
 
 
@@ -66,6 +67,14 @@ def main(folder):
         if why := problem(c["text"], c["heard"]) or (None if found else "too short for its text"):
             c["skip"] = why
             print(f"left out {c['id']}: {why} | text: {c['text'][-60:]}")
+            continue
+        if c["seconds"] > LONGEST and not c["test"] and (cut := halves(soxr.resample(x, rate, 16000), c["text"], found[0], LONGEST)):
+            at, parts = int(cut[0] * rate), []
+            for name, y, text in (("a", x[:at], cut[1]), ("b", x[at:], cut[2])):
+                parts.append({**c, "id": c["id"] + name, "audio": f"clips/{c['id']}{name}.wav", "text": text, "seconds": round(len(y) / rate, 2)})
+                sf.write(folder / parts[-1]["audio"], y, rate, subtype="PCM_16")
+            clips += parts  # their turn comes at the end of this same loop
+            c["skip"] = "too long, so it became two clips"
             continue
         c["pauses"] = [round(p, 2) for p in found[0]]
         c["said"] = spoken(mark(c["text"], found[0]))

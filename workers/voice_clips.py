@@ -11,21 +11,33 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
+
 from spoken import spoken
 
 RATE = 24000
+GOAL, PEAK = 10 ** (-22 / 20), 0.84  # how loud the voice is on average, and the loudest moment
 LEAD, TAIL = 0.10, 0.22  # seconds kept around the speech, so soft endings survive
 
 
 def loudness(x):
-    import numpy as np
-
     voiced = x[np.abs(x) > 0.006]
     return float(np.sqrt(np.mean((voiced if len(voiced) > 400 else x).astype(np.float64) ** 2)) + 1e-9)
 
 
+def even(x):
+    """The clip at the same loudness as every other. A shout or a knock is turned down by itself, instead of keeping the whole clip quiet."""
+    reach = int(0.005 * RATE)  # the gain starts to fall this long before a peak, so nothing clicks
+    for _ in range(4):
+        x = x * (GOAL / loudness(x))
+        peak = sliding_window_view(np.pad(np.abs(x), 2 * reach), 4 * reach + 1).max(1)
+        gain = np.minimum(1, PEAK / np.maximum(peak, 1e-9))
+        x = x * np.convolve(np.pad(gain, reach, "edge"), np.ones(2 * reach + 1) / (2 * reach + 1), "valid")
+    return x.astype(np.float32)
+
+
 def main(data, out):
-    import numpy as np
     import soundfile as sf
     import soxr
     from faster_whisper.vad import VadOptions, get_speech_timestamps
@@ -51,8 +63,7 @@ def main(data, out):
             continue
         first, last = speech[0]["start"] / 16000 - LEAD, speech[-1]["end"] / 16000 + TAIL
         y = soxr.resample(x[max(0, int(first * rate)):int(last * rate)], rate, RATE)
-        goal = 10 ** (-20 / 20)
-        y = y * min(goal / loudness(y), 0.84 / (np.abs(y).max() + 1e-9))
+        y = even(y)
         fade = int(0.01 * RATE)
         y[:fade] *= np.linspace(0, 1, fade)
         y[-fade:] *= np.linspace(1, 0, fade)

@@ -1,9 +1,11 @@
-import pathlib, sys
+import functools, pathlib, sys
 
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import fit
+
+fit.WIDE = 48  # quick to learn, and enough for a made-up owner
 
 rng = np.random.default_rng(3)
 HOW = rng.normal(size=(20, 18)) * 0.02
@@ -23,9 +25,10 @@ def clip(n):
     return {"hear": hear, "real": real, "exp": real @ LINK + 0.2, "gap": np.maximum(0, 0.05 + real[:, 0])}
 
 
+@functools.cache
 def learnt():
-    D = {n: clip(600) for n in "abc"}
-    return D, fit.learn(D, {n: np.ones(600, bool) for n in D}, ["a", "b"], I)
+    D = {n: clip(900) for n in "abc"}
+    return D, fit.learn(D, {n: np.ones(900, bool) for n in D}, ["a", "b"], I, steps=400, seeds=1)
 
 
 def test_the_mouth_follows_a_clip_it_never_saw():
@@ -54,6 +57,13 @@ def test_the_late_picture_of_the_clips_is_moved_back_to_its_sound(tmp_path):
     assert len(ok["a"]) == len(D["a"]["gap"]) == n - late
 
 
+def test_how_late_a_camera_is_shows_in_the_sound():
+    talk = np.convolve(rng.random(3000) < 0.03, np.hanning(24), "same")
+    for pictures in (1, 3):
+        late = np.r_[np.zeros(4 * pictures), talk][:3000]
+        assert fit.delay([(20 * np.log10(talk + 0.01), late)]) == pictures
+
+
 def test_the_mouth_never_goes_far_beyond_the_owners_own():
     D, M = learnt()
     got = fit.say(M, D["c"]["hear"] * 50)
@@ -80,7 +90,7 @@ def test_a_mood_stops_where_the_owners_own_face_stops():
 def test_a_mood_leaves_the_opening_of_the_mouth_to_the_voice():
     D, M = learnt()
     real = np.concatenate([D[n]["real"] for n in "abc"])
-    M |= fit.known(real, [real[0]], I)
+    M = M | fit.known(real, [real[0]], I)
     mood = (real[real[:, 0].argmax()] - real.mean(0)).astype(np.float32)
     opens = lambda m: (fit.use(M["open"], m[None, I]) - fit.use(M["open"], 0 * m[None, I]))[0, 0]
     assert abs(opens(fit.talking(M, mood)) / opens(mood) - 0.25) < 0.02

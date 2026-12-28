@@ -1,7 +1,7 @@
 """Run: uv run --no-project --with pytest --with numpy pytest workers/test_timing.py"""
 import numpy as np
 
-from timing import mark, pauses, place, silences, speed, talking
+from timing import halves, mark, pauses, place, silences, speed, talking
 
 
 def test_pauses_become_dots_and_nothing_else_changes():
@@ -41,3 +41,13 @@ def test_a_pause_is_given_to_the_word_before_it():
 def test_speed_ignores_the_pauses():
     assert abs(talking("one two three four", [0, 1.0, 0, 5], 2.0) - 4) < 1.1
     assert [speed(r) for r in (3, 4, 5)] == ["slow", "", "fast"]
+
+
+def test_a_long_clip_is_cut_at_its_longest_good_pause():
+    noise = np.random.default_rng(0).normal(0, 0.1, 16000 * 30)
+    noise[2 * 16000:3 * 16000] = 0  # the longest pause, but it would leave 27 seconds
+    noise[14 * 16000:int(14.6 * 16000)] = 0
+    a, b = [g[1] - g[0] for g in silences(noise)[2]]
+    at, first, second = halves(noise, "one two three four", [a, b, 0, 0], 20)
+    assert abs(at - 14.3) < 0.1 and (first, second) == ("one two", "three four")
+    assert halves(noise, "one two three four", [a, b, 0, 0], 12) is None

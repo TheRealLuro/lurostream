@@ -47,7 +47,7 @@ def loudness(x, n):
 
 class You:
     def __init__(self, path):
-        z = np.load(path); self.m = {k: z[k] for k in ("mu", "V", "rest", "mid", "lo", "hi", "way", "wide_said", "wide_real", "face_mu", "face_W", "face_far", "face_C")} | {k: tuple(z[f"{k}_{i}"] for i in range(4)) for k in ("speak", "follow", "open", "link")} | {k: z[k].astype(int) for k in "IO"}
+        z = np.load(path); self.m = {k: z[k] for k in z.files if k.startswith("net_") or k in ("mu", "V", "sd", "rest", "mid", "lo", "hi", "way", "wide_said", "wide_real", "face_mu", "face_W", "face_far", "face_C")} | {k: tuple(z[f"{k}_{i}"] for i in range(4)) for k in ("follow", "open", "link")} | {k: z[k].astype(int) for k in "IO"}
         self.moods = {}
         for name, mix in MOODS.items(): self.moods[name] = sum((a*z["mood_"+k] for k, a in mix.items() if "mood_"+k in z), np.zeros(72, np.float32)).astype(np.float32)*CALM
         self.talking = {k: fit.talking(self.m, v) for k, v in self.moods.items()}
@@ -73,10 +73,10 @@ class Hearing:
             q[a-s:b-s] = self.x[a:b]; self.f = np.concatenate([self.f, self.w(q)])
         have = len(self.f); sure = min(n, have) if self.done else have-fit.LATER-3
         if sure <= self.given: return []
-        y = fit.say(self.m, self.f)
-        q = np.clip((20*np.log10(loudness(self.x, have))+48)/8, 0, 1)
+        near = max(0, self.given-40); y = fit.say(self.m, self.f[near:])                 # what came earlier no longer matters
+        q = np.clip((20*np.log10(loudness(self.x, have)[near:])+48)/8, 0, 1)
         q = np.convolve(np.pad(q, 3, "edge"), np.ones(7)/7, "valid")[:, None]; y = y*q+self.m["rest"]*(1-q)      # silence closes the mouth
-        y = np.stack([np.convolve(np.pad(v, 1, "edge"), [.2, .6, .2], "valid") for v in y.T], 1).astype(np.float32); y = np.where(np.isfinite(y), y, self.m["rest"]); r = y[self.given:sure]; self.given = sure; return list(r)
+        y = np.stack([np.convolve(np.pad(v, 1, "edge"), [.2, .6, .2], "valid") for v in y.T], 1).astype(np.float32); y = np.where(np.isfinite(y), y, self.m["rest"]); r = y[self.given-near:sure-near]; self.given = sure; return list(r)
 
 class Look:
     """One outfit: a video of the owner, or one photo that borrows its head movement from the video."""
