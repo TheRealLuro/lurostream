@@ -161,6 +161,10 @@ impl HubApp {
         if start || quick {
             self.start_stream();
         }
+        if quick && self.stream.talk.is_some() && crate::obs::ready(self.lib.dir()) {
+            let opened = crate::obs::open();
+            self.check(opened);
+        }
         if quick && self.stream.talk.is_some() && self.stream.music.is_none() && !self.settings.music.is_empty() && self.has_cable() {
             self.play_music();
         }
@@ -178,29 +182,21 @@ impl HubApp {
 
     /// How to get the running stream into TikTok LIVE Studio or OBS.
     fn stream_steps(&self, ui: &mut Ui) {
-        let copy = |ui: &mut Ui, name: &str, link: &str| {
-            ui.monospace(link);
-            if ui.button("Copy").on_hover_text(format!("Copy the link for: {name}")).clicked() {
-                ui.ctx().copy_text(link.into());
-            }
-        };
         let size = if self.stream.picture.tall { "720 wide, 1280 high" } else { "1920 wide, 1080 high" };
         ui.add_space(6.0);
         ui.label(theme::bold("In TikTok LIVE Studio"));
-        ui.label(theme::small("Steps 1 to 4 are only needed once. The link works as long as this hub is open, and shows whichever game you start here."));
-        ui.label("1. Click Add source, then Link.");
-        ui.horizontal_wrapped(|ui| {
-            ui.label("2. Paste this link:");
-            copy(ui, "TikTok LIVE Studio", TIKTOK_LINK);
-        });
-        ui.label(format!("3. Turn on Custom resolution: {size}. Then pull its edges until it covers the whole picture."));
-        ui.label("4. Mute the microphone there, or viewers hear your room too. For music, pick CABLE Output as the microphone instead.");
-        ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
-        ui.label(theme::small("Picture black? Nothing is running yet: press Quick start, and it appears by itself. If it stays black, remove the link there and add it once more."));
-        ui.horizontal_wrapped(|ui| {
-            ui.label("For your viewer wishes:");
-            ui.hyperlink_to("What each gift does", STREAM_LINK.replace("/stream", "/gifts"));
-        });
+        if crate::obs::ready(self.lib.dir()) {
+            ui.label(theme::small("OBS passes the picture on, which is smoother than a link. Quick start opens it for you. Steps 1 and 2 are only needed once."));
+            ui.label("1. Click Add source, then Camera, and pick OBS Virtual Camera with 1080x1920 and 60 FPS. Pull its edges until it covers the whole picture.");
+            ui.label("2. Pick CABLE Output as the microphone, and turn noise reduction off. It carries the game, your voice and your music.");
+            ui.label("3. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
+            ui.label(theme::small("No picture? Press Start Virtual Camera in OBS. Do not add the link as well, or everything is there twice."));
+            self.gift_list(ui);
+            egui::CollapsingHeader::new("Use a link instead").show(ui, |ui| self.link_steps(ui, size));
+        } else {
+            self.link_steps(ui, size);
+            self.gift_list(ui);
+        }
         if !self.stream.real && (self.stream.crowd > 0 || !self.stream.no_comments) {
             ui.label(RichText::new("These gifts and comments are made up. Before you go live, set Viewers to Real.").color(theme::WARN));
         }
@@ -209,11 +205,31 @@ impl HubApp {
             for (name, link) in [("Game", format!("{STREAM_LINK}?sound=game")), ("Voice", STREAM_LINK.replace("/stream", "/voice"))] {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(name);
-                    copy(ui, name, &link);
+                    copy_row(ui, name, &link);
                 });
             }
             ui.label(theme::small(format!("Size: {size}")));
         });
+    }
+
+    fn gift_list(&self, ui: &mut Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("For your viewer wishes:");
+            ui.hyperlink_to("What each gift does", STREAM_LINK.replace("/stream", "/gifts"));
+        });
+    }
+
+    fn link_steps(&self, ui: &mut Ui, size: &str) {
+        ui.label(theme::small("Steps 1 to 4 are only needed once. The link works as long as this hub is open, and shows whichever game you start here."));
+        ui.label("1. Click Add source, then Link.");
+        ui.horizontal_wrapped(|ui| {
+            ui.label("2. Paste this link:");
+            copy_row(ui, "TikTok LIVE Studio", TIKTOK_LINK);
+        });
+        ui.label(format!("3. Turn on Custom resolution: {size}. Then pull its edges until it covers the whole picture."));
+        ui.label("4. Mute the microphone there, or viewers hear your room too. For music, pick CABLE Output as the microphone instead.");
+        ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
+        ui.label(theme::small("Picture black? Nothing is running yet: press Quick start, and it appears by itself. If it stays black, remove the link there and add it once more."));
     }
 
     /// Music from one program, like Spotify, on the cable's microphone. The owner sets how loud it is.
@@ -376,5 +392,13 @@ fn color(what: &str) -> Color32 {
         "streak over" | "crash" | "a shout" | "pile" | "close" => theme::RED,
         "record" | "level" | "survived" => theme::ACCENT,
         _ => theme::MUTED,
+    }
+}
+
+/// A link with a button that copies it.
+fn copy_row(ui: &mut Ui, name: &str, link: &str) {
+    ui.monospace(link);
+    if ui.button("Copy").on_hover_text(format!("Copy the link for: {name}")).clicked() {
+        ui.ctx().copy_text(link.into());
     }
 }

@@ -11,6 +11,7 @@ pub mod camera;
 pub mod chat;
 pub mod checklist;
 pub mod music;
+pub mod obs;
 pub mod quality;
 pub mod session;
 pub mod stage;
