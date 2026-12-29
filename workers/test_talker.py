@@ -305,6 +305,35 @@ def test_calling_it_a_recording_is_not_calling_it_an_ai(text, taped, real):
     assert (asks_if_recorded(text), asks_if_real(text)) == (taped, real)
 
 
+def test_in_a_small_live_everybody_who_comes_in_is_welcomed_once():
+    d = Director(Memory(), random.Random(1))
+    come = lambda user, viewers=3: {"what": "join", "user": user, "viewers": viewers}
+    d.memory.people["kai.rose"] = {}
+    d.hear(come("mia.plays"), 1)
+    s = d.choose(2, calm=False)
+    assert s["names"] == ["Mia"] and "Mia just came into your stream" in s["message"] and "from before" not in s["message"]
+    d.hear(come("mia.plays"), 3), d.hear(come("kai.rose"), 4), d.hear(come("zuzu"), 6)
+    assert d.choose(7, calm=False) is None  # not one welcome after the other
+    s = d.choose(2 + talker.HELLO[1], calm=False)
+    assert s["names"] == [called("kai.rose"), "Zuzu"] and f"You know {called('kai.rose')} from before" in s["message"]
+    d.hear(come("lena", viewers=400), 80)
+    assert d.top(81) is None  # a big live
+    d.hear(come("noah"), 200)
+    d.memory.chat("noah", "hi", "Hey, Noah!")
+    assert d.top(201) is None  # already said hi in the chat
+
+
+def test_a_welcome_waits_for_a_comment_and_stops_when_many_come_in():
+    d = Director(Memory(), random.Random(1))
+    d.hear({"what": "join", "user": "mia", "viewers": 2}, 0)
+    d.waiting.append({"what": "chat", "user": "Lena", "text": "hi", "at": 0, "weight": WEIGHT["chat"][0], "id": None})
+    assert d.top(1)["what"] == "chat"
+    d = Director(Memory(), random.Random(1))
+    for i in range(20):
+        d.hear({"what": "join", "user": f"viewer{i}", "viewers": None}, i)
+    assert len(d.waiting) == talker.CROWD
+
+
 def test_a_finished_level_is_not_celebrated():
     d = Director(Memory(), random.Random(1))
     for n in range(1, 30):

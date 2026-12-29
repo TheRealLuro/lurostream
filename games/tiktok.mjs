@@ -28,6 +28,13 @@ export function commentOf(m, since) {
   return !text || (at && at < since - OLD * 1000) ? null : { user: who(m), text, id: id(m) };
 }
 
+/** Who just came in, or null: nobody without a name, not the owner, and not somebody who only subscribed. */
+export function joinOf(m, owner = "") {
+  if (Number(m?.action ?? 1) !== 1 || !(m?.user?.nickname || m?.user?.displayId || m?.user?.uniqueId)) return null;
+  const own = [m.user.displayId, m.user.uniqueId].some((n) => n && String(n).toLowerCase() === owner.toLowerCase());
+  return own ? null : { user: who(m), id: id(m) };
+}
+
 /** Adds up combos. The first gift counts at once, so the viewer sees that it worked, and the rest counts as one bigger gift when the combo is over. */
 export class Combos {
   open = new Map();
@@ -61,7 +68,7 @@ async function connection(name) {
 }
 
 /** Stays connected until `stop` is called, also before the owner goes live and after a break. `tell` gets {state, why, gifts, comments}. */
-export function follow(name, { gift, comment, tell = () => {}, connect = connection, wait = (s) => new Promise((r) => setTimeout(r, s * 1000)) }) {
+export function follow(name, { gift, comment, join = () => {}, tell = () => {}, connect = connection, wait = (s) => new Promise((r) => setTimeout(r, s * 1000)) }) {
   const seen = new Set(), at = { state: "connecting", why: "", gifts: 0, comments: 0 }, say = (more) => { Object.assign(at, more); tell({ ...at }); };
   const combos = new Combos((g) => { say({ gifts: at.gifts + 1 }); gift(g); }), clock = setInterval(() => combos.tick(), 1000);
   let on = true, open = null, wake = () => {};
@@ -76,6 +83,8 @@ export function follow(name, { gift, comment, tell = () => {}, connect = connect
         c.on("error", () => {}); // it also comes as "disconnected" when it matters
         c.on("gift", safe((m) => { const g = giftOf(m); if (fresh(g.id)) combos.gift(g); }));
         c.on("chat", safe((m) => { const t = commentOf(m, since); if (t && fresh(t.id)) { say({ comments: at.comments + 1 }); comment({ user: t.user, text: t.text }); } }));
+        c.on("roomUser", safe((m) => { const n = Number(m.viewerCount ?? m.total ?? NaN); if (Number.isFinite(n)) at.viewers = n; }));
+        c.on("member", safe((m) => { const j = joinOf(m, name); if (j && fresh(j.id)) join({ user: j.user, viewers: at.viewers ?? null }); }));
         await c.connect(); if (!on) break;
         say({ state: "live", why: "" });
         next = await closed;

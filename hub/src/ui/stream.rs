@@ -382,6 +382,7 @@ fn about(what: &str) -> &str {
         "pile" => "Many at once",
         "close" => "Almost out of time",
         "chat" => "Comment",
+        "join" => "Welcome",
         _ => "Just talking",
     }
 }

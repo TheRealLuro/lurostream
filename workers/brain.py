@@ -29,7 +29,7 @@ import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, DENIES, MACHINE, LIVE as SAYS_LIVE, PROMISES, REFUSES, TAPE, allowed, asks_for_song, asks_if_real, asks_if_recorded
 from tied import tied
-from situations import BIG, EVENTS, RUSH, called, comments, hail, named
+from situations import BIG, EVENTS, RUSH, called, comments, hail, named, welcome
 from spoken import spoken
 from streamer import KNOWN, ROWS, SHARE, offer, overdone, used
 from style import Style, flat, once, punch, repeats, words
@@ -70,6 +70,10 @@ REQUESTS = [("can I request a song", "laughing", "Can you request a song? No! My
 TAPED = [("this is a recording", "laughing", "A recording? {who}, I just said your name, dude! How would a recording know that?"), ("is this live", "hype", "Is this live? {who}, I'm talking to you right now! Yes, it's live, bro."),
          ("bro this is prerecorded", "sarcastic", "Prerecorded? You're crazy, {who}! Send a gift and watch my game fall apart, live."), ("its just a loop", "annoyed", "A loop? {who}, are we serious? This is not a recording, type something and I'll read it."),
          ("old video", "sarcastic", "An old video? {who}, how would a video know your name? We're live, bro."), ("ur not live", "laughing", "Not live? {who}, I'm literally reading your comment, dude! It's not a recording.")]
+# Somebody comes in.
+WELCOMES = [("hype", "Yo, {who}! Welcome in, welcome in. You came just in time to watch chat ruin my run."), ("chill", "{who}, what's up, welcome to the stream. Get comfortable, because I'm about to beat this level."),
+            ("laughing", "Oh, {who} just walked in! Welcome, welcome. Okay, now I have to play good, because somebody is watching."), ("chill", "Hey, {who}, good to see you. So, how's your day going?"),
+            ("hype", "{who} just pulled up! Welcome, welcome. Sit down and stay a while."), ("chill", "Welcome in, {who}. I'm just trying to stay alive over here, so wish me luck.")]
 PLAIN_NO = [REQUESTS[2], REQUESTS[5], ("", "sarcastic", "Nah, bro, nobody touches the music but me."), ("", "laughing", "You guys can break my game, but the music is mine!")]  # these fit however somebody asks
 CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
           ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
@@ -491,7 +495,7 @@ class Brain:
                  "They want to pick the music. Say no and tease them a little." if song else "",
                  f"They say this is a recording. It is not, it is live. Say so with their name, {s.get('user', '')}, and tease them: you are reading their comment right now." if taped else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
+        near = [(welcome([{"user": who}])["message"], mood, said.format(who=who)) for (mood, said), who in zip((WELCOMES[i] for i in self.dice.permutation(len(WELCOMES))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if s["kind"] == "join" else [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
@@ -534,7 +538,8 @@ class Brain:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
-            fresh_one = [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)] or [(q, mood, said.format(who=s.get("user", "dude"))) for q, mood, said in sorted(TAPED, key=lambda t: TAPE.search(t[0])[0].lower() not in s["message"].lower()) if taped and not any(copied(once(said.format(who=s.get("user", "dude"))), [once(b)]) > 5 for b in before)] or [c for c in PLAIN_NO if song and not any(once(c[2]) == once(b) for b in before)]
+            hello = [("", mood, said.format(who=" and ".join(s["names"]))) for mood, said in WELCOMES] if s["kind"] == "join" else []
+            fresh_one = [c for c in hello if not any(copied(once(c[2]), [once(b)]) > 4 for b in before)] or [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)] or [(q, mood, said.format(who=s.get("user", "dude"))) for q, mood, said in sorted(TAPED, key=lambda t: TAPE.search(t[0])[0].lower() not in s["message"].lower()) if taped and not any(copied(once(said.format(who=s.get("user", "dude"))), [once(b)]) > 5 for b in before)] or [c for c in PLAIN_NO if song and not any(once(c[2]) == once(b) for b in before)]
             if not fresh_one:
                 return None
             _, mood, text = fresh_one[0 if taped else int(self.dice.integers(len(fresh_one)))]  # "a loop?" is no answer to "this is an old video"

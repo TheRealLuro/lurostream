@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
-import { Combos, commentOf, follow, giftOf, nameOf, reason } from "../tiktok.mjs";
+import { Combos, commentOf, follow, giftOf, joinOf, nameOf, reason } from "../tiktok.mjs";
 import { serve } from "../watch.mjs";
 
 const user = (nickname) => ({ id: "7" + nickname, nickname, displayId: nickname.toLowerCase() });
@@ -43,6 +43,17 @@ test("it waits until the owner is live, comes back after a break, and hears noth
   assert.deepEqual(comments, [{ user: "Zuzu", text: "hi there" }]); assert.deepEqual(gifts, [{ user: "Toast", gift: "Lion", coins: 29999 }]);
   c.emit("disconnected"); await soon(); await soon(); await soon();
   assert.equal(tries.length, 3); assert.equal(f.at.state, "live"); c.emit("gift", lion); assert.equal(gifts.length, 1);
+  f.stop(); await f.done;
+});
+
+test("whoever comes in is told with how many are watching, but not the owner", async () => {
+  assert.deepEqual(joinOf({ common: { msgId: "3" }, action: 1, user: user("Mia") }, "zoe"), { user: "Mia", id: "3" });
+  assert.equal(joinOf({ action: 1, user: user("Zoe") }, "zoe"), null); assert.equal(joinOf({ action: 3, user: user("Mia") }), null); assert.equal(joinOf({ action: 1 }), null);
+  const c = new EventEmitter(), joined = []; c.connect = async () => {}; c.disconnect = async () => {};
+  const f = follow("zoe", { gift() {}, comment() {}, join: (j) => joined.push(j), connect: async () => c }); await soon();
+  const come = (name, msgId) => c.emit("member", { common: { msgId }, action: 1, user: user(name) });
+  come("Mia", "1"); c.emit("roomUser", { total: "4" }); come("Kai", "2"); come("Kai", "2");
+  assert.deepEqual(joined, [{ user: "Mia", viewers: null }, { user: "Kai", viewers: 4 }]);
   f.stop(); await f.done;
 });
 

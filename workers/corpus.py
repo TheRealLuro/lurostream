@@ -22,6 +22,8 @@ def situation(kind, user, message):
     """What happened, as Luro reads it."""
     if kind == "quiet":
         return f"Nothing is going on, so you keep the stream alive: {message}"
+    if kind == "join":
+        return message
     who = {"chat": "{user} says", "gift": "{user}"}.get(kind, "Something good happens in the game" if kind == "good moment" else
                                                           "Something bad happens in the game")
     if kind in ("good moment", "bad moment"):

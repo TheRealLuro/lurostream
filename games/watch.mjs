@@ -114,6 +114,8 @@ export function serve(game, { port = GAME, player = path.join(HERE, "players", `
   });
   server.pay = pay;
   /** A real comment, for the talker. */
+  /** Somebody came in. */
+  server.joined = ({ user, viewers }) => { for (const t of talkers) t.write(`data: ${JSON.stringify({ what: "join", user, viewers })}\n\n`); };
   server.comment = ({ user, text }) => { for (const t of talkers) t.write(`data: ${JSON.stringify({ what: "comment", kind: "chat", user, text })}\n\n`); };
   return new Promise((ok, bad) => server.once("error", bad).listen(port, "127.0.0.1", () => ok(server)));
 }
@@ -136,7 +138,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!ask.has("port")) await door().catch(() => {}); // the hub has it open already
   if (nameOf(ask.get("tiktok"))) {
     const note = path.join(HERE, "../data/games/tiktok.json"); fs.mkdirSync(path.dirname(note), { recursive: true });
-    follow(nameOf(ask.get("tiktok")), { gift: (g) => server.pay(g.coins, g.user, g.gift), comment: server.comment, tell: (s) => { try { fs.writeFileSync(note, JSON.stringify(s)); } catch { /* the hub is reading it */ } } });
+    follow(nameOf(ask.get("tiktok")), { gift: (g) => server.pay(g.coins, g.user, g.gift), comment: server.comment, join: server.joined, tell: (s) => { try { fs.writeFileSync(note, JSON.stringify(s)); } catch { /* the hub is reading it */ } } });
   }
   ask.delete("tiktok");
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays

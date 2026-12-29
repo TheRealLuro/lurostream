@@ -56,6 +56,9 @@ PASS = (9, 18)  # seconds after a reaction in which small gifts just happen. A s
 MANY, WITHIN = 3, 9.0  # so many bad ones in so many seconds are too much at once, and get one short outburst together
 CALMER = (14, 26)  # seconds until the next outburst
 ACCUSED = 65  # how much it matters when somebody says that this is a recording: more than a gift, less than a mess or a lost streak
+FEW = 15  # viewers. Up to here everybody who comes in is welcomed by name. In a bigger live nobody could keep up, and nobody would listen
+CROWD = 6  # and not when so many come in within a minute, for example when TikTok does not say how many are watching
+HELLO = (15, 25)  # seconds between two welcomes. Whoever comes in meanwhile is welcomed together
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
 
@@ -64,6 +67,7 @@ class Director:
 
     def __init__(self, memory, dice=None):
         self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts, self.opinions = memory, dice or random.Random(), [], None, None, 0, [], 0, ()
+        self.joins, self.greeted, self.greet_at = [], set(), 0.0
         self.lately, self.passed, self.pass_until, self.burst_at = [], [], 0.0, 0.0  # bad gifts of the last seconds, and gifts that happen without a word
 
     def hear(self, m, at):
@@ -92,6 +96,11 @@ class Director:
             if at >= self.burst_at:
                 self.mess(at, len(m["events"]), m["users"])
             return
+        if what == "join":
+            self.joins = [t for t in self.joins if at - t < 60] + [at]
+            if (m.get("viewers") or 0) > FEW or len(self.joins) > CROWD or m["user"] in self.greeted or m["user"] in self.memory.today or not allowed(m["user"]):
+                return
+            self.greeted.add(m["user"])
         if what == "survived" and at < self.pass_until:
             return
         if what == "streak over" and m.get("by"):
@@ -117,6 +126,8 @@ class Director:
     def top(self, at):
         # Nobody reacts to old news. Only somebody who sent something big always hears a thank you.
         self.waiting = [m for m in self.waiting if at - m["at"] < WEIGHT[m["what"]][1] * (2 if m.get("coins", 0) >= 99 else 1)]
+        self.waiting = [m for m in self.waiting if m["what"] != "join" or m["user"] not in self.memory.today]  # they wrote something and have their answer already
+        waiting = [m for m in self.waiting if m["what"] != "join" or at >= self.greet_at]
         # After one reaction to a gift it is the chat's turn, or a stream full of gifts would never answer anybody. Only something big still goes first,
         # and after two big ones in a row even the next one waits, unless it has waited long already.
         asked = [m for m in self.waiting if m["what"] == "chat"]
@@ -125,7 +136,7 @@ class Director:
         if self.gifts >= 2 and (late := [m for m in asked if at - m["at"] > HEARD]) and not any(m["what"] in ("crash", "streak over") or m["what"] == "gift" and at - m["at"] > PATIENT for m in self.waiting):
             return late[0]
         # Comments grow more important while they wait, so that a stream full of gifts still answers its chat.
-        return max(self.waiting, key=lambda m: m["weight"] + (min(30, 0.4 * (at - m["at"])) if m["what"] == "chat" else 0), default=None)
+        return max(waiting, key=lambda m: m["weight"] + (min(30, 0.4 * (at - m["at"])) if m["what"] == "chat" else 0), default=None)
 
     def form(self, family):
         """How the next line is built: one of the ways that were not used lately."""
@@ -154,6 +165,10 @@ class Director:
             small = [g for g in self.waiting if g["what"] == "gift" and not self.big(g)]  # they happen now, while the chat gets its answer
             self.passed += small
             self.waiting = [g for g in self.waiting if g not in small]
+        elif m["what"] == "join":
+            these = [g for g in self.waiting if g["what"] == "join"][:3]
+            s = situations.welcome(these, self.memory.people)
+            self.greet_at = at + self.dice.uniform(*HELLO)
         else:
             # A crash and the streak that ended with it are one story.
             these, s = [g for g in self.waiting if g["what"] == m["what"] or {g["what"], m["what"]} <= {"crash", "streak over", "mess", "close"}], situations.moment(m)
@@ -168,7 +183,7 @@ class Director:
 
     def back(self, topic):
         """Something bigger came first. Gifts and comments are never forgotten."""
-        self.waiting += [m for m in topic["moments"] if m["what"] in ("gift", "chat")]
+        self.waiting += [m for m in topic["moments"] if m["what"] in ("gift", "chat", "join")]
 
 
 class Mixer:
