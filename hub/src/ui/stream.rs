@@ -383,6 +383,7 @@ fn about(what: &str) -> &str {
         "close" => "Almost out of time",
         "chat" => "Comment",
         "join" => "Welcome",
+        "follow" => "Follow",
         _ => "Just talking",
     }
 }

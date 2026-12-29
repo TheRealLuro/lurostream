@@ -29,7 +29,7 @@ import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, DENIES, MACHINE, LIVE as SAYS_LIVE, PROMISES, REFUSES, TAPE, allowed, asks_for_song, asks_if_real, asks_if_recorded
 from tied import tied
-from situations import ABOUT_PLAY, WISH, WISHED, WISHES, BIG, EVENTS, RUSH, called, comments, hail, named, setting, welcome
+from situations import ABOUT_PLAY, WISH, WISHED, WISHES, BIG, EVENTS, RUSH, called, comments, follows, hail, named, setting, welcome
 from spoken import spoken
 from streamer import KNOWN, ROWS, SHARE, offer, overdone, used
 from style import Style, flat, once, punch, repeats, words
@@ -535,7 +535,7 @@ class Brain:
                  f"{WISHED} {WISHES[int(self.dice.integers(len(WISHES)))]}" if wish else "",
                  s["stands"] if s["kind"] == "chat" and s.get("stands") and not wish and ABOUT_PLAY.search(s["message"]) else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = [(welcome([{"user": who}])["message"], mood, said.format(who=who)) for (mood, said), who in zip((WELCOMES[i] for i in self.dice.permutation(len(WELCOMES))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if s["kind"] == "join" else [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
+        near = [(follows([{"user": a["user"]}])["message"], a["mood"], a["said"]) for a in self.answers if a["kind"] == "gift" and re.search(r"\bfollow", a["message"], re.I)][:4] if s["kind"] == "follow" else [(welcome([{"user": who}])["message"], mood, said.format(who=who)) for (mood, said), who in zip((WELCOMES[i] for i in self.dice.permutation(len(WELCOMES))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if s["kind"] == "join" else [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
@@ -560,7 +560,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(ended(HANGING.sub("", ended(fresh(out["text"], before)))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
-                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "join" and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
+                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "follow" and not (THANKS.search(text) and "follow" in text.lower()) or s["kind"] in ("join", "follow") and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
@@ -578,7 +578,7 @@ class Brain:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
-            hello = [("", mood, said.format(who=" and ".join(s["names"]))) for mood, said in WELCOMES] if s["kind"] == "join" else []
+            hello = [("", mood, said.format(who=" and ".join(s["names"]))) for mood, said in WELCOMES] if s["kind"] == "join" else [("", "hype", (" and ".join(s["names"]) + ", t" if s["names"] else "T") + "hank you for the follow!")] if s["kind"] == "follow" else []
             fresh_one = [c for c in hello if not any(copied(once(c[2]), [once(b)]) > 4 for b in before)] or [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)] or [(q, mood, said.format(who=s.get("user", "dude"))) for q, mood, said in sorted(TAPED, key=lambda t: TAPE.search(t[0])[0].lower() not in s["message"].lower()) if taped and not any(copied(once(said.format(who=s.get("user", "dude"))), [once(b)]) > 5 for b in before)] or [c for c in PLAIN_NO if song and not any(once(c[2]) == once(b) for b in before)]
             if not fresh_one:
                 return None

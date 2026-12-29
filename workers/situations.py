@@ -48,7 +48,7 @@ WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["ch
 # How much each moment matters, and for how many seconds it is still worth a word.
 HUGE = 1000  # coins. The streamer loses it, whatever the gift does in the game
 WEIGHT = {"streak over": (100, 14), "record": (85, 9), "mess": (72, 5), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
-          "chat": (25, 30), "level": (20, 5), "join": (22, 40), "quiet": (0, 8)}
+          "chat": (25, 30), "level": (20, 5), "join": (22, 40), "follow": (34, 60), "quiet": (0, 8)}
 
 # How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
 # answers that are all built alike are what gives a robot away.
@@ -83,12 +83,13 @@ FORMS = {
     "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 8, 28), ("Turn it around on them.", 6, 20), ("Say why it is like that for you.", 12, 34), ("Think out loud and change your mind halfway.", 12, 34),
              ("Make fun of them for asking, then answer anyway.", 8, 28), ("Answer it straight, like to a friend.", 8, 30)],
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
+    "follow": [("Thank them for the follow.", 4, 14), ("Thank them, and tell everybody else to do the same.", 7, 20), ("Thank them and be really happy about it.", 6, 18)],
     "join": [("Just say hi and welcome them.", 3, 12), ("Welcome them and say what you are doing right now.", 6, 18), ("Welcome them and ask one easy question.", 6, 18), ("Welcome them and joke that now you have to play better.", 6, 18)],
     "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence to the people who are watching.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
 }
 EVENTS = {"hurt", "help", "lost", "mess", "huge", "won", "close"}  # shouted as a reflex. Everything else is talking
 RUSH = 11  # the most words while more is waiting to be said
-LOUD = {"join": 1.0, "huge": 1.5, "lost": 1.35, "close": 1.2, "mess": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
+LOUD = {"join": 1.0, "follow": 1.12, "huge": 1.5, "lost": 1.35, "close": 1.2, "mess": 1.35, "hurt": 1.22, "help": 1.2, "won": 1.15, "chat": 0.92, "chats": 0.95, "quiet": 0.85}  # an event has to jump out of the talking
 
 
 DIGITS = "Zero One Two Three Four Five Six Seven Eight Nine".split()
@@ -289,6 +290,15 @@ def welcome(ms, known=()):
     names, back = [called(m["user"]) for m in ms], [called(m["user"]) for m in ms if m["user"] in known]
     return dict(kind="join", form="join", user="", message=f"{both(names)} just started watching your stream." + (f" You know {both(back)} from before, so it is a welcome back." if back and len(back) == len(names) else "") + " Say hi with the name.",
                 note="", names=names, moods=["hype", "chill", "laughing"], every=True)
+
+
+def follows(ms):
+    """People who just followed the streamer. Up to three are named, and whoever has no real name is thanked without one."""
+    names = list(dict.fromkeys(called(m["user"]) for m in ms if not unnamed(m["user"]) and allowed(m["user"])))[:3]
+    more = len(ms) - len(names)
+    who = names + ([] if not more else ["somebody new" if not names else "somebody else"] if more == 1 else [f"{more} {'other ' if names else ''}people"])
+    told = who[0] if len(who) == 1 else ", ".join(who[:-1]) + " and " + who[-1]
+    return dict(kind="follow", form="follow", user="", message=f"{told[:1].upper() + told[1:]} just followed you. Thank them for the follow.", note="", names=names, moods=["hype", "laughing", "chill"], every=True)
 
 
 def moment(m):

@@ -60,6 +60,7 @@ CALMER = (14, 26)  # seconds until the next outburst
 ACCUSED = 65  # how much it matters when somebody says that this is a recording: more than a gift, less than a mess or a lost streak
 FEW = 15  # viewers. Up to here everybody who comes in is welcomed by name. In a bigger live nobody could keep up, and nobody would listen
 CROWD = 6  # and not when so many come in within a minute, for example when TikTok does not say how many are watching
+THANKED = (10, 18)  # seconds between two thank yous for follows. Whoever follows meanwhile is thanked together
 HELLO = (20, 35)  # seconds between two welcomes. Whoever comes in meanwhile is welcomed together
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
@@ -69,7 +70,7 @@ class Director:
 
     def __init__(self, memory, dice=None):
         self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts, self.opinions = memory, dice or random.Random(), [], None, None, 0, [], 0, ()
-        self.joins, self.greeted, self.greet_at = [], set(), 0.0
+        self.joins, self.greeted, self.greet_at, self.fans, self.fan_at = [], set(), 0.0, set(), 0.0
         self.lately, self.passed, self.pass_until, self.burst_at = [], [], 0.0, 0.0  # bad gifts of the last seconds, and gifts that happen without a word
 
     def hear(self, m, at):
@@ -106,6 +107,11 @@ class Director:
             if (m.get("viewers") or 0) > FEW or len(self.joins) > CROWD or m["user"] in self.greeted or m["user"] in self.memory.today or situations.unnamed(m["user"]) or not allowed(m["user"]):
                 return
             self.greeted.add(m["user"])
+        if what == "follow":
+            if m["user"] in self.fans:
+                return
+            self.fans.add(m["user"])
+            self.memory.person(m["user"])  # somebody who is here. The thank you is also the welcome
         if what == "survived" and at < self.pass_until:
             return
         if what == "streak over" and m.get("by"):
@@ -132,7 +138,7 @@ class Director:
         # Nobody reacts to old news. Only somebody who sent something big always hears a thank you.
         self.waiting = [m for m in self.waiting if at - m["at"] < WEIGHT[m["what"]][1] * (2 if m.get("coins", 0) >= 99 else 1)]
         self.waiting = [m for m in self.waiting if m["what"] != "join" or m["user"] not in self.memory.today]  # they wrote something and have their answer already
-        waiting = [m for m in self.waiting if m["what"] != "join" or at >= self.greet_at]
+        waiting = [m for m in self.waiting if at >= {"join": self.greet_at, "follow": self.fan_at}.get(m["what"], 0)]
         # After one reaction to a gift it is the chat's turn, or a stream full of gifts would never answer anybody. Only something big still goes first,
         # and after two big ones in a row even the next one waits, unless it has waited long already.
         asked = [m for m in self.waiting if m["what"] == "chat"]
@@ -182,6 +188,10 @@ class Director:
             small = [g for g in self.waiting if g["what"] == "gift" and not self.big(g)]  # they happen now, while the chat gets its answer
             self.passed += small
             self.waiting = [g for g in self.waiting if g not in small]
+        elif m["what"] == "follow":
+            these = [g for g in self.waiting if g["what"] == "follow"]
+            s = situations.follows(these)
+            self.fan_at = at + self.dice.uniform(*THANKED)
         elif m["what"] == "join":
             these = [g for g in self.waiting if g["what"] == "join"][:3]
             s = situations.welcome(these, self.memory.old_friends())
@@ -200,7 +210,7 @@ class Director:
 
     def back(self, topic):
         """Something bigger came first. Gifts and comments are never forgotten."""
-        self.waiting += [m for m in topic["moments"] if m["what"] in ("gift", "chat", "join")]
+        self.waiting += [m for m in topic["moments"] if m["what"] in ("gift", "chat", "join", "follow")]
 
 
 class Mixer:
@@ -485,7 +495,7 @@ class Talker:
                     self.later = line  # a shout goes first
                 else:
                     self.next = line
-            elif left := [m for m in topic["moments"] if m["what"] in ("chat", "join") and m.get("tries", 0) < 2]:  # none of the lines was good enough. Somebody still waits for an answer
+            elif left := [m for m in topic["moments"] if m["what"] in ("chat", "join", "follow") and m.get("tries", 0) < 2]:  # none of the lines was good enough. Somebody still waits for an answer
                 d.waiting += [{**m, "tries": m.get("tries", 0) + 1} for m in left]
             if not out and topic["moments"]:
                 self.post(release=[m["id"] for m in topic["moments"] if m["what"] == "gift"])

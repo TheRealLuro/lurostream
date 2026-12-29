@@ -411,6 +411,23 @@ def test_a_welcome_says_a_name_once_and_nothing_untrue():
     assert ended("Nobody touches me, chat! Alright") == "Nobody touches me, chat!"
 
 
+def test_everybody_who_follows_is_thanked_once():
+    d = Director(Memory(), random.Random(1))
+    fan = lambda user: {"what": "follow", "user": user, "viewers": 400}  # in a big live, too
+    d.hear({"what": "join", "user": "mia.plays", "viewers": 2}, 0)
+    d.hear(fan("mia.plays"), 1)
+    s = d.choose(2, calm=False)
+    assert s["kind"] == "follow" and s["message"].startswith("Mia just followed you") and s["names"] == ["Mia"] and d.top(3) is None  # no welcome on top of it
+    for user in ("mia.plays", "zuzu", "user8371926450"):
+        d.hear(fan(user), 4)
+    assert d.choose(5, calm=False) is None  # not one right after the other
+    s = d.choose(2 + talker.THANKED[1], calm=False)
+    assert "Zuzu and somebody else just followed you" in s["message"] and s["names"] == ["Zuzu"]
+    many = situations.follows([{"user": f"{n}.x"} for n in ("lena", "kai", "noah", "zoe", "remi")])
+    assert "and 2 other people just followed you" in many["message"] and len(many["names"]) == 3
+    assert situations.follows([{"user": "user8371926450"}])["message"].startswith("Somebody new just followed you")
+
+
 def test_viewers_are_at_home_and_watch_this_stream():
     from brain import ROOM, WELCOMES
     for game in situations.GAMES:

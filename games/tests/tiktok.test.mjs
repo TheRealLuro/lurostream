@@ -57,6 +57,14 @@ test("whoever comes in is told with how many are watching, but not the owner", a
   f.stop(); await f.done;
 });
 
+test("a follow is told once", async () => {
+  const c = new EventEmitter(), fans = []; c.connect = async () => {}; c.disconnect = async () => {};
+  const f = follow("zoe", { gift() {}, comment() {}, followed: (x) => fans.push(x.user), connect: async () => c }); await soon();
+  c.emit("follow", { common: { msgId: "1" }, user: user("Mia") }); c.emit("follow", { common: { msgId: "1" }, user: user("Mia") }); c.emit("follow", { common: { msgId: "2" }, user: user("Mia") });
+  c.emit("follow", { common: { msgId: "3" }, user: user("Kai") }); c.emit("follow", {}); c.emit("follow", null);
+  assert.deepEqual(fans, ["Mia", "Kai"]); f.stop(); await f.done;
+});
+
 test("trouble is told in plain words", () => {
   assert.equal(reason(new Error("Failed to retrieve Room ID from all sources."))[0], "offline");
   assert.equal(reason(Object.assign(new Error("[Rate Limited] Too many connections started"), { name: "SignatureRateLimitError" }))[0], "busy");

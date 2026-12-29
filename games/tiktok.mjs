@@ -68,7 +68,7 @@ async function connection(name) {
 }
 
 /** Stays connected until `stop` is called, also before the owner goes live and after a break. `tell` gets {state, why, gifts, comments}. */
-export function follow(name, { gift, comment, join = () => {}, tell = () => {}, connect = connection, wait = (s) => new Promise((r) => setTimeout(r, s * 1000)) }) {
+export function follow(name, { gift, comment, join = () => {}, followed = () => {}, tell = () => {}, connect = connection, wait = (s) => new Promise((r) => setTimeout(r, s * 1000)) }) {
   const seen = new Set(), at = { state: "connecting", why: "", gifts: 0, comments: 0 }, say = (more) => { Object.assign(at, more); tell({ ...at }); };
   const combos = new Combos((g) => { say({ gifts: at.gifts + 1 }); gift(g); }), clock = setInterval(() => combos.tick(), 1000);
   let on = true, open = null, wake = () => {};
@@ -85,6 +85,7 @@ export function follow(name, { gift, comment, join = () => {}, tell = () => {}, 
         c.on("chat", safe((m) => { const t = commentOf(m, since); if (t && fresh(t.id)) { say({ comments: at.comments + 1 }); comment({ user: t.user, text: t.text }); } }));
         c.on("roomUser", safe((m) => { const n = Number(m.viewerCount ?? m.total ?? NaN); if (Number.isFinite(n)) at.viewers = n; }));
         c.on("member", safe((m) => { const j = joinOf(m, name); if (j && fresh(j.id)) join({ user: j.user, viewers: at.viewers ?? null }); }));
+        c.on("follow", safe((m) => { if (m?.user && fresh(id(m)) && fresh(`follow ${who(m)}`)) followed({ user: who(m), viewers: at.viewers ?? null }); })); // whoever follows, leaves and follows again is thanked once
         await c.connect(); if (!on) break;
         say({ state: "live", why: "" });
         next = await closed;
