@@ -42,7 +42,7 @@ GOAL = 8  # the busiest chat it trains for, unless the hub says otherwise: a gif
 CHAT = 6  # goes up when a step starts to mean something else, because scores from before cannot be compared
 ENOUGH = 0.85  # this share of how well it plays with no viewers is good enough to go up a step
 FIRST = 2  # the step a player starts at when it knows nothing yet
-STREAM, TALK = 7410, 7411  # what answers while the stream page is on (watch.mjs), and while the owner records in Just talk (workers/friend.py)
+STREAM, TALK = 7412, 7411  # what answers while the stream page is on (watch.mjs), and while the owner records in Just talk (workers/friend.py)
 NEW_PLAY = 3.0  # minutes of the owner's own play, not learned from yet, that count for more in the next round
 PATIENCE = 3  # rounds without getting better before it goes up anyway
 #         settings of a round, and how many tries a comparison takes

@@ -51,7 +51,9 @@ MORE = "There is more to it. Get the whole story out of them."
 # When there is no room for the language model, the talk goes on with these.
 PLAIN = ["wait, what happened after that", "no way, how did that even start", "okay but what did you say to that", "I don't believe you, explain that", "so what would you do if it happened again", "what was going through your head",
          "who was wrong there, be honest", "tell me that part again but slower", "I would have done the exact opposite, change my mind", "and how did everybody else react"]
-PRIVATE = re.compile(r"\b(your (?:real |full |last )?name|(?:where|what (?:city|town|street|state)) do you (?:live|stay)|your (?:address|school|job|boss|salary|password|phone|girlfriend|boyfriend|wife|husband)|how much (?:money )?do you (?:make|have|earn)|which school|where (?:exactly )?(?:do|did) you (?:live|work|go to school))\b", re.I)
+# The owner has had enough of this. The friend once went on asking about the same thing five times.
+ENOUGH = re.compile(r"\b(?:next (?:topic|question|one)|(?:ask|tell) me (?:something|anything) else|(?:something|anything) else|another (?:question|topic)|move on|new topic|change the (?:topic|subject)|not listening|already (?:told|said|answered)|i (?:have|got) no (?:clue|idea)|that'?s (?:pretty much )?(?:it|all)(?! that))\b", re.I)
+PRIVATE = re.compile(r"\b(your (?:real |full |last )?name|(?:where|what (?:city|town|street|state)) do you (?:live|stay)|your (?:address|school|job|boss|salary|password|phone|girlfriend|boyfriend|wife|husband|partner|fianc\w*)|\bfianc\w*|\byou two\b|how much (?:money )?do you (?:make|have|earn)|which school|where (?:exactly )?(?:do|did) you (?:live|work|go to school))\b", re.I)
 
 
 # About how they talk, or something that only a machine asks. It makes people careful, and careful people do not sound like themselves.
@@ -93,7 +95,7 @@ class Friend:
         """What the owner said. Gives what the friend says next."""
         self.before = dict(name=self.name, talk=list(self.talk), mood=self.mood, until=self.until, moves=self.moves)
         self.talk.append(("me", text))
-        if self.answers() >= self.until and len(text.split()) >= SHORT:
+        if ENOUGH.search(text) or self.answers() >= self.until and len(text.split()) >= SHORT:
             return self.open()
         say = self.follow(text) or self.plain()
         self.talk.append(("friend", say))

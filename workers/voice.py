@@ -23,7 +23,7 @@ from pathlib import Path
 
 from breath import CLEAR, MODEL, Ear, breathe
 from pacing import Pacer, Tempo, fault, haste, parts, shortened
-from spoken import spoken
+from spoken import in_one_breath, spoken
 
 # Whatever the engine prints goes to the log, so it cannot break the answers.
 answers = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
@@ -144,7 +144,7 @@ def main(talker, tokenizer, voice):
     while (request := waiting.get()) is not None:
         cancel.clear()
         id, start, first, made = request["id"], time.perf_counter(), None, 0.0
-        text = spoken(request["text"])
+        text = in_one_breath(spoken(request["text"]))
         try:
             say = tts, text, voice, moods[request["mood"]], request.get("speed", "normal"), cancel
             for piece, rate, *over in whole(*say, ear) if request.get("whole") else paced(*say):

@@ -86,3 +86,17 @@ def spoken(text):
     text = re.sub(r"([!?])[!?]+", r"\1", re.sub(r"\.{4,}", "...", text))
     text = re.sub(r"\s+([.,!?;:])", r"\1", re.sub(r"\s+", " ", text)).strip()
     return re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m[1] + m[2].upper(), text)
+
+
+GOES_ON = re.compile(r"(?<=[a-z'’])\. (So|But|And|Because|Cause|Then|Like|Which)\b(?=,? [A-Za-z])")
+
+
+def in_one_breath(text):
+    """"I save it. But I spend it, too." is one breath for a person. The voice stops at every full stop, and a row of stops was heard as a robot."""
+    out, at = [], 0
+    for m in GOES_ON.finditer(text):
+        if len(re.split(r"[.!?] ", text[at:m.start()])[-1].split()) > 14:  # out of air by then
+            continue
+        out += [text[at:m.start()], ", ", m[1].lower()]
+        at = m.end()
+    return "".join([*out, text[at:]])

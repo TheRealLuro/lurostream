@@ -108,3 +108,28 @@ def test_what_was_told_to_a_friend_never_reaches_the_stream():
 
     import brain
     assert 'if a["about"] != PRIVATE' in inspect.getsource(brain.Brain.__init__)
+
+
+def test_the_friend_drops_a_topic_when_the_owner_has_had_enough():
+    for enough in ("You were not listening at all, can we do another topic.", "Nothing comes to mind, ask the next question.", "It was annoying. That's it.", "I have no clue, ask me something else."):
+        f = friend.Friend(["ana", "rob"], [], lambda m, most: "wait, a taco did that? how", 1)
+        first, f.until = f.open(), 99
+        assert f.answer(enough)["say"] != "wait, a taco did that? how" and f.answers() == 0, enough
+    f = friend.Friend(["ana"], [], lambda m, most: "wait, a taco did that? how", 1)
+    f.open(); f.until = 99
+    assert f.answer("I got the taco, and that's all that matters to me, bro.")["say"] == "wait, a taco did that? how"
+    assert friend.PRIVATE.search("tell me one funny thing you two did") and friend.PRIVATE.search("how is your fiance")
+
+
+def test_calm_talk_gets_the_owners_ums_and_only_as_often_as_theirs():
+    import numpy as np
+    calm = "I mean, pizza is better than tacos, because you can share it with everybody."
+    never, often = style.Style([dict(said="I like pizza a lot, bro.", kind="chat")] * 5), style.Style([dict(said="Um, I like pizza, um, a lot, so, yeah.", kind="chat")] * 5)
+    dice = np.random.default_rng(1)
+    assert all(never.loose(calm, [], dice) == calm for _ in range(50))
+    trails = style.Style([dict(said="I like pizza a lot, so, yeah.", kind="chat")] * 5)
+    made = {of.loose(calm, [], dice) for of in (often, trails) for _ in range(40)}
+    assert any("um, " in t.lower() for t in made) and any(t.endswith("So, yeah.") for t in made)
+    for t in made:  # nothing else changes
+        assert style.UM.sub("", t).lower().replace(", ,", ",").replace("  ", " ").replace("so, yeah.", "").replace(" ", "").replace(",", "") == calm.lower().replace(" ", "").replace(",", ""), t
+    assert often.loose(calm, ["Well, um, no."], dice) == calm  # not in every line

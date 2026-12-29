@@ -125,10 +125,30 @@ pub struct Picture {
     pub elsewhere: bool,
 }
 
-/// Always leads to the stream that is running, with all its sound.
+/// Always leads to the stream that is running, with all its sound. See `Door`.
 pub const STREAM_LINK: &str = "http://127.0.0.1:7410/stream";
 /// The same page for TikTok LIVE Studio, which refuses links with numbers or localhost. This public name leads back to the PC that asks for it.
 pub const TIKTOK_LINK: &str = "http://localtest.me:7410/stream";
+
+/// Keeps `STREAM_LINK` open as long as the hub is, whether a game runs or not. A stream program opens its link once, and stays black for good if
+/// nothing answers then.
+pub struct Door(Child);
+
+impl Door {
+    pub fn open() -> Result<Self> {
+        let mut cmd = Command::new("node");
+        // It ends by itself when the pipe closes, even if the hub crashes.
+        cmd.arg(script("games", "door.mjs")?).arg("--with-parent").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+        hide_console(&mut cmd);
+        Ok(Self(cmd.spawn().context("Could not open the link for stream programs. It needs Node")?))
+    }
+}
+
+impl Drop for Door {
+    fn drop(&mut self) {
+        kill_tree(&mut self.0);
+    }
+}
 
 /// The real game in a window of its own, with the best player so far or with the owner playing. The window closes when this is dropped.
 pub struct Watching(Child);

@@ -118,3 +118,14 @@ def test_streamer_words_are_not_piled_up_or_used_wrong():
     assert w.used("They got locked in jail") == set() and w.used("Mia is the best") == set()
     assert w.overdone("bad moment", "I'm so cooked right now.", []) < 0 < w.overdone("bad moment", "I'm cooked, that's rage bait, clip that!", [])
     assert w.overdone("chat", "That's a cap.", []) > 1 and w.overdone("bad moment", "I'm cooked!", ["I'm so cooked."]) > 1
+
+
+def test_what_is_meant_is_said_twice_in_chat():
+    import random
+    from types import SimpleNamespace
+    from style import Style
+    me, always = SimpleNamespace(twice={"chat": 1.0, "bad moment": 1.0}, sayings=set()), random.Random(1)
+    assert Style.twice_over(me, "chat", "Summer or winter, Kai? I don't like winter. It's just cold.", [], always, ["Kai"]) == "Summer or winter, Kai? I don't like winter. I don't like winter. It's just cold."
+    assert Style.twice_over(me, "bad moment", "Kai took my shield. I don't like that.", [], always, ["Kai"]) == "Kai took my shield. I don't like that."
+    me.twice = {}
+    assert Style.twice_over(me, "chat", "Winter? I don't like winter.", [], always) == "Winter? I don't like winter."

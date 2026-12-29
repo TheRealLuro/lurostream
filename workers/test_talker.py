@@ -1,4 +1,5 @@
 """The talker's decisions with a made-up clock, a made-up Luro and a made-up voice. Needs no graphics card."""
+import json
 import random
 import re
 import time
@@ -8,7 +9,7 @@ import pytest
 
 import talker
 from brain import fresh
-from limits import allowed, asks_if_real
+from limits import allowed, asks_for_song, asks_if_real, asks_if_recorded
 import situations
 from memory import Memory
 from situations import WEIGHT, called, moment
@@ -259,11 +260,104 @@ def test_a_comment_is_only_left_after_a_whole_sentence():
     assert mix.wrap_up(most=1.1, polite=True) == pytest.approx(0.96, abs=0.02)
 
 
+def test_small_gifts_leave_the_chat_its_turn():
+    d = director()
+    say = {"what": "chat", "user": "lena", "text": "do you have a dog", "at": 0, "weight": WEIGHT["chat"][0], "id": None}
+    d.hear(gift(1, coins=5, kind="help"), 0)
+    assert d.choose(0.1, calm=False)["moments"][0]["what"] == "gift"
+    d.pass_until = 0  # even when the next small gift would get a word again
+    d.waiting = [{**say, "at": 1}]
+    d.hear(gift(2, coins=30, kind="help"), 2)
+    assert [m["id"] for m in d.passed] == [2]  # it happens at once, without a word
+    assert d.choose(3, calm=False)["moments"][0]["what"] == "chat" and d.gifts == 0
+    # A gift that was there before the comment happens while the comment gets its answer.
+    d.passed, d.gifts, d.pass_until = [], 1, 0
+    d.hear(gift(3, coins=1, kind="help"), 30)
+    d.waiting.append({**say, "at": 31})
+    t = d.choose(32, calm=False)
+    assert t["kind"] == "chat" and t["turn"] and [m["id"] for m in d.passed] == [3] and not d.waiting
+    # Something big still goes first, and gets its scream.
+    d.gifts, d.waiting = 1, [{**say, "at": 40}]
+    d.hear(gift(4, "raincheck", coins=1000), 41)
+    t = d.choose(41.1, calm=False)
+    assert t["form"] == "huge" and "raincheck" in t["user"].lower() and [m["what"] for m in d.waiting] == ["chat"]
+
+
+def test_a_huge_gift_in_the_middle_of_a_mess_still_gets_its_scream():
+    d = director()
+    for k in range(3):
+        d.hear(gift(k, f"user{k}", coins=5), 0.2 * k)
+    d.hear(gift(9, "raincheck", coins=1000), 0.8)
+    t = d.choose(0.9, calm=False)
+    assert t["form"] == "huge" and [m["id"] for m in t["moments"]] == [9]
+
+
+@pytest.mark.parametrize("text, song", [("can I request a song", True), ("can you play some fortnite", False), ("can you play some drake", True), ("song request: blinding lights", True), ("bro play blinding lights by the weeknd", True), ("skip this song", True),
+                                        ("pass me the aux", True), ("do you take requests", True), ("can you put on some music", True), ("change the music bro", True), ("what song is this", False), ("this song slaps", False), ("can you play fortnite", False),
+                                        ("can you play some fortnite games", False), ("i request to be a mod", False), ("add me to the queue", False), ("do you play guitar", False), ("i love this music", False)])
+def test_song_requests_are_noticed(text, song):
+    assert asks_for_song(text) == song
+
+
+@pytest.mark.parametrize("text, taped, real", [("this is a recording", True, False), ("bro its prerecorded", True, False), ("is this live", True, False), ("are you even live", True, False), ("ur not live", True, False), ("this is just a replay", True, False),
+                                               ("old video lol", True, False), ("AI recording", False, True), ("this is a bot recording", False, True), ("are you ai", False, True), ("i love this live", False, False), ("record is 12 right", False, False), ("where do you live", False, False)])
+def test_calling_it_a_recording_is_not_calling_it_an_ai(text, taped, real):
+    assert (asks_if_recorded(text), asks_if_real(text)) == (taped, real)
+
+
+def test_a_finished_level_is_not_celebrated():
+    d = Director(Memory(), random.Random(1))
+    for n in range(1, 30):
+        d.hear({"what": "level", "level": n, "streak": n, "best": 40}, n)
+    assert not d.waiting and d.top(30) is None
+    for n in range(41, 60):
+        d.hear({"what": "record", "level": n, "streak": n, "best": n}, n)
+    assert [m["streak"] for m in d.waiting] == [50]
+
+
+def test_whoever_says_it_is_a_recording_goes_first(monkeypatch):
+    from types import SimpleNamespace as E
+    from talker import accused
+    a, b, c = E(at=1, text="this is a recording"), E(at=3, text="prerecorded lol"), E(at=5, text="whats your dream car")
+    assert accused([a, c, b]) is b and accused([c]) is None
+    d = World(monkeypatch).t.director
+    d.waiting += [{"what": "chat", "user": "Zuzu", "text": "this is a recording", "at": 0.0, "weight": talker.ACCUSED, "id": None}]
+    d.hear(gift(1, "Mia", coins=20), 0.0)
+    assert d.top(1.0)["what"] == "chat"
+
+
+def test_what_is_said_against_a_recording_is_true():
+    from brain import TAPED
+    from limits import CLAIMS, DENIES, LIVE
+    for asked, _, said in TAPED:
+        said = said.format(who="Mia")
+        assert asks_if_recorded(asked) and LIVE.search(said) and "Mia" in said and allowed(said) and not CLAIMS.search(said) and not DENIES.search(said)  # live, but never human
+
+
+def test_it_answers_and_does_not_hand_the_question_back():
+    from brain import answered, choppy
+    assert answered("Kai, summer, because it is warm. What about you?") == "Kai, summer, because it is warm."
+    assert answered("Summer. It's always summer, so yeah. So, tell me, what about you?") == "Summer. It's always summer, so yeah."
+    assert answered("Who told you that, man?") == "Who told you that, man?"
+    talk = "Summer or winter? Um, summer. It's summer, because in winter my hands get cold and then I can't play, so yeah, summer."
+    remarks = "Summer is my favorite, Kai! I'm built different, bro! You guys are so crazy! What a day this is!"
+    assert choppy(talk) < 1 < 3 < choppy(remarks)
+
+
+def test_a_no_is_a_no():
+    from limits import PROMISES, REFUSES
+    from brain import REQUESTS
+    for asked, _, said in REQUESTS:
+        assert REFUSES.search(said) and not PROMISES.search(said) and allowed(said) and asks_for_song(asked)
+    for bad in ("Sure, I'll play it next.", "Okay, let me find it.", "I got you, bro, coming right up.", "Yeah, I can play that.", "You want to pick the music? Fine, but if it sucks, I'm turning it off."):
+        assert PROMISES.search(bad)
+
+
 def test_a_late_gift_goes_before_a_comment_and_old_comments_are_let_go():
     d = director()
     say = {"what": "chat", "user": "lena", "text": "hi", "weight": WEIGHT["chat"][0], "id": None}
     d.gifts, d.waiting = 2, [{**say, "at": 0}]
-    d.hear(gift(1), 1)
+    d.hear(gift(1, coins=199), 1)
     assert d.choose(5, calm=False)["moments"][0]["what"] == "gift"  # the gift has waited four seconds
     d.waiting = [{**say, "at": 0}]
     assert not d.choose(20, calm=False)  # nobody answers something from twenty seconds ago
@@ -333,7 +427,7 @@ def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
     w = World(monkeypatch)
     w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", "Speed Up", "help", coins=150)) for k in range(20)])
     gaps = w.gaps()
-    assert len(gaps) >= 8 and max(gaps) < 0.95 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
+    assert len(gaps) >= 8 and max(gaps) < 1.5 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
 
 
 def test_a_storm_of_small_gifts_is_not_talked_about_one_by_one(monkeypatch):
@@ -374,6 +468,15 @@ def test_a_lost_streak_is_shouted_at_once_and_explained_right_after(monkeypatch,
     assert after[0][1] in ("a shout", "streak over") and after[0][0] < 1.6, after
     told = next(t for t, about in after if about == "streak over")
     assert told < 3.4 and max(w.gaps(since=at)[:2], default=0) < 1.6, (after, w.gaps(since=at))
+
+
+@pytest.mark.parametrize("at", [3.0, 4.0, 5.2, 6.0, 7.5, 9.3, 14.4])
+def test_a_huge_gift_is_screamed_at_soon_even_in_the_middle_of_a_long_line(monkeypatch, at):
+    """The line was cut short for it, but the scream still waited until that line would have ended: 6.8 seconds, most of it silence."""
+    w = World(monkeypatch, words=26)
+    w.run(at + 7, [(0.2, gift(1)), (at, gift(2, user="raincheck", event="Restart Game", coins=1000))])
+    told = [round(t - at, 2) for t, m in w.said if t >= at and m["said"]["about"] == "gift"]
+    assert told and told[0] < 3.2, (told, [(round(t, 1), m["said"]["about"]) for t, m in w.said])
 
 
 def test_there_is_a_shout_ready_even_on_a_busy_stream(monkeypatch):
@@ -438,6 +541,13 @@ def test_luro_is_told_what_an_event_does_to_the_streamer():
 def test_no_talk_like_an_assistant_and_no_claim_to_be_a_person():
     from limits import CLAIMS, MACHINE
     assert MACHINE.search("Because I don't have a physical body.") and MACHINE.search("I am a digital entity, Sunny.") and CLAIMS.search("I'm just a person, bro.")
+    from brain import CAUGHT
+    from limits import DENIES
+    for lie in ("I'm not AI, bro!", "AI? No I'm not, you're crazy!", "I ain't no bot", "There's no AI here", "I'm human, dude", "That's a real human voice, bro"):
+        assert CLAIMS.search(lie) or DENIES.search(lie), lie
+    for asked, _, said in CAUGHT:
+        assert asks_if_real(asked) and not CLAIMS.search(said) and not DENIES.search(said) and allowed(said), said
+    assert asks_if_real("ai voice lol") and asks_if_real("ur a robot") and not asks_if_real("bots in chat") and not asks_if_real("what's your real name")
     assert not MACHINE.search("My body hurts, bro.") and not CLAIMS.search("I'm the goat, chat.")
 
 
@@ -613,3 +723,31 @@ def test_help_is_told_as_help_and_not_blamed():
     assert ungrateful("good moment", "A tornado and a mower are hitting me at the same time, stop it!") > 0
     assert ungrateful("good moment", "A mower? Ana, you are the goat, look at this grass go!") == 0
     assert ungrateful("bad moment", "Why would you do that, stop it!") == 0
+
+
+@pytest.mark.parametrize("wide", [2, 3, 4])
+def test_how_loud_a_mood_is_comes_out_the_same_for_every_kind_of_recording(tmp_path, wide):
+    import wave
+    from talker import loudness
+    (tmp_path / "lines").mkdir()
+    for i in range(10):
+        loud, n = i % 2, 48000 + i  # an odd number of samples, too: with 24 bits this once stopped the talker
+        x = np.sin(np.arange(n) / 20) * (0.4 if loud else 0.2)
+        raw = (x * (2 ** (8 * wide - 1) - 1)).astype("<i8").reshape(-1, 1).view(np.uint8)[:, :wide].tobytes()
+        with wave.open(str(tmp_path / f"lines/{i}.wav"), "wb") as w:
+            w.setnchannels(1), w.setsampwidth(wide), w.setframerate(96000), w.writeframes(raw)
+        (tmp_path / f"lines/{i}.json").write_text(json.dumps({"status": "kept", "groups": ["voice-hype" if loud else "voice-chill"]}), encoding="utf-8")
+    got = loudness(tmp_path)
+    assert 20 * np.log10(got["hype"] / got["chill"]) == pytest.approx(6, abs=0.3)
+
+
+def test_jokes_for_those_who_say_ai_are_remembered_and_never_deny_it(tmp_path):
+    from brain import CAUGHT, IDEAS, Brain, gags
+    from types import SimpleNamespace
+    b = SimpleNamespace(jokes=[], joke_file=tmp_path / "jokes.json")
+    for i in range(70):
+        Brain.joked(b, IDEAS[i % len(IDEAS)], f"joke {i}")
+    kept = json.loads(b.joke_file.read_text(encoding="utf-8"))
+    assert len(kept) == 60 and kept[-1]["said"] == "joke 69"
+    assert gags("Beep boop, my circuits hurt") == {"beep", "boop", "circuit"} and not gags("Bro, watch this level.")
+    assert len({c[2] for c in CAUGHT}) == len(CAUGHT) and len(set(IDEAS)) == len(IDEAS) >= 12

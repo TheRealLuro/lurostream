@@ -19,6 +19,12 @@
       page.reseed = (s) => { t = s >>> 0; };
       Math.random = () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
     }
+  } else if (ask.has("fps")) {
+    // No more pictures than a stream program can take: one that gets too many drops them in bunches, and that is seen as stutter.
+    const gap = 1000 / Number(ask.get("fps")); let due = [], next = 0;
+    window.requestAnimationFrame = (f) => due.push(run(f));
+    const tick = (t) => { if (t >= next - 1) { next = Math.max(next + gap, t - gap); const d = due; due = []; for (const f of d) f(t); } draw(tick); };
+    draw(tick);
   } else window.requestAnimationFrame = (f) => draw(run(f));
   // The games start silent until somebody moves the slider in their menu. On the stream page they always play, and the page does the mixing.
   // Nothing is stored, so the setting for your own play stays.
@@ -47,7 +53,7 @@
     if (g.type === "talk" && !page.arrive) return void (page.early = g); // the talker was there before the game was loaded
     if (g.type !== "hello") return (page.arrive ?? page.live)(g);
     // Another game was started at the same address. A stream program keeps its page open, so the page changes by itself.
-    if (page.boot && page.boot !== g.boot && ask.has("stream")) (window.parent === window ? location : window.parent.location).replace("/stream" + (ask.has("sound") ? "?sound=game" : ""));
+    if (page.boot && page.boot !== g.boot && ask.has("stream") && window.parent === window) location.replace("/stream" + (ask.has("sound") ? "?sound=game" : "")); // in the frame of door.mjs, that one sees to it
     page.boot = g.boot;
   };
   // While the player is on, your own mouse and keys must not push its hand.

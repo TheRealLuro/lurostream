@@ -27,6 +27,23 @@ const __maps = (() => {
     return { next, float, int: (a, b) => a + Math.floor(next() * (b - a + 1)), pick: (list) => list[Math.floor(next() * list.length)], sign: () => (next() < 0.5 ? -1 : 1), chance: (p) => next() < p };
   };
   const own = (n) => (n <= 100 ? base[n - 1] : { ...base[99], n, id: `level-${n}`, introduces: [], name: base[(n - 1) % 100].name, theme: base[(n - 1) % 100].theme, curve: base[(n * 37) % 100].curve });
+  /**
+   * The game's own plates put holes so close together that they cut into each other. The 3D model then gets a lid over half a hole, while
+   * the hit test says it is open. Here the holes move apart until there is a proper wall between them, and get smaller if the pipe is full.
+   */
+  const WALL = 1, OUT = 9.2;
+  function tidy(layer) {
+    if (layer.kind !== "plate" || layer.holes.length < 2) return layer;
+    let holes = layer.holes;
+    for (let t = 0; t < 40; t++) {
+      let wide = 1;
+      for (let i = 0; i < holes.length; i++) for (let j = 0; j < i; j++) wide = Math.max(wide, (holes[i].r + holes[j].r + WALL) / Math.hypot(holes[i].x - holes[j].x, holes[i].z - holes[j].z));
+      const apart = holes.map((h) => ({ ...h, x: h.x * wide, z: h.z * wide }));
+      if (apart.every((h) => Math.hypot(h.x, h.z) + h.r <= OUT)) { holes = apart; break; }
+      holes = holes.map((h) => ({ ...h, r: h.r * 0.98 }));
+    }
+    return { ...layer, holes };
+  }
   function draw(n, seed) {
     const d = dice(seed), plan = own(n), hard = Math.min(1, 0.28 + 0.0045 * n), kinds = Object.keys(born).filter((k) => born[k] <= n), rings = plan.layers.length;
     // What a level is the first to show has to be in it.
@@ -36,7 +53,7 @@ const __maps = (() => {
     for (let i = 0; i < rings; i++) {
       let kind = must.get(i);
       while (!kind) { const k = d.pick(kinds); if (k !== layers[i - 1]?.kind) kind = k; }
-      layers.push({ ...Lf[kind].random(d, hard), y: plan.layers[i].y });
+      layers.push({ ...tidy(Lf[kind].random(d, hard)), y: plan.layers[i].y });
     }
     return { ...plan, seed, layers };
   }
@@ -76,6 +93,22 @@ const __maps = (() => {
     fixed(on) { fresh = !on; if (on) for (let i = 0; i < 100; i++) em[i] = base[i]; },
   };
 })();
+/**
+ * Our own rule: what looks like a crash is one. The game forgives going up to 30% into an obstacle, which on a big one is a metre and
+ * looks like falling right through it. A shield helps as before, and Extra Leeway forgives a light touch.
+ */
+let __edge = 0;
+const __touch = (v) => { __edge = $u = Tg.baseLeeway = v; fp = Math.max(v, 0.15); td(v); };
+__touch(0);
+/** The thin white line round each hole of a plate stays inside the wall, so that the lines of two holes do not cross. */
+if (!(typeof __quiet < "u" && __quiet)) {
+  const build = Lm.build;
+  Lm.build = (layer, look) => {
+    const made = build(layer, look);
+    layer.holes.forEach((h, i) => { const line = made.group.children[2 + 2 * i], k = (h.r + 0.42) / (h.r + 0.85); line.scale.set(k, k, 1); });
+    return made;
+  };
+}
 /** Our own rule: the longer the streak, the faster everything goes. 1 is the game's own speed. */
 let __pace = 1;
 { const speed = Zf; Zf = (plan, t) => speed(plan, t) * __pace; }
@@ -107,6 +140,8 @@ let __trouble = null;
   /** How far the view is swaying: 0 is still. */
   get sway() { return kg; },
   passes: zf,
+  /** What is drawn, to check that it looks the way the hit test sees it. */
+  get scene() { return bg().scene; },
   openings: Bf,
   bend: $f,
   /** Game seconds until the body has fallen to height `y`. */
@@ -116,6 +151,9 @@ let __trouble = null;
   /** Uses the same forgiveness for edges as the game's own hit test. */
   forgive: (layer) => td(Tg.leewayFor(layer)),
   strict: () => td($u),
+  /** How much of an obstacle's edge is forgiven, from 0 to 1. */
+  get edge() { return __edge; },
+  set edge(v) { __touch(v); },
   gift: (e) => Ep(e, "app"),
   go: Lg,
   /**

@@ -21,6 +21,7 @@ fn main() {
         Ok(lib) => lib,
         Err(e) => return fail(&format!("The data folder could not be opened.\n\n{e:#}")),
     };
+    let _door = hub::games::Door::open().ok(); // without Node there are no games either, and the Games tab says so
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: egui::ViewportBuilder::default().with_inner_size([1320.0, 860.0]).with_min_inner_size([1000.0, 640.0]),

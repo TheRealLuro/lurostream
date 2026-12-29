@@ -17,9 +17,11 @@ export const LEVELS = 160;
 /** How each level has been going, shared by the games in this process. Levels it fails come up more often. */
 const going = new Float32Array(LEVELS).fill(0.5);
 /** What came out of a try, beside the reward. */
-export const EXTRA = ["ended", "won", "passed", "clean", "level", "seconds", "jolt"];
+export const EXTRA = ["ended", "won", "passed", "clean", "level", "seconds", "jolt", "proper"];
 /** The one that says how good a try was. Training keeps the player that does best on it. */
-export const SCORE = "won";
+export const SCORE = "proper";
+/** Eight points round the player. With all of them inside the hole there is this much air on every side, as somebody watching expects. */
+const AIR = 0.55, ROUND = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * AIR, Math.sin(i * Math.PI / 4) * AIR]);
 
 function pickLevel(random) {
   for (;;) { const l = Math.floor(random() * going.length); if (random() < 1.05 - going[l]) return l; }
@@ -76,8 +78,8 @@ export class Practice {
       this.frame();
       if (tap.me === body && body.next > was) {
         passed += body.next - was;
-        // A clean pass keeps the whole body inside the gap. Clipping the edge is allowed, but looks like luck.
-        if (body.next === was + 1 && tap.passes(tap.plan.layers[was], body.x, body.z, body.ot)) { reward += 0.25; extra[3]++; }
+        // Through the hole and not along its edge: the more air all round, the better.
+        if (body.next === was + 1) { let air = 0; tap.strict(); for (const [x, z] of ROUND) if (tap.passes(tap.plan.layers[was], body.x + x, body.z + z, body.ot)) air++; reward += 0.6 * air / 8; extra[3] += air / 8; }
       }
       if (tap.mode !== "falling" || tap.me !== body) break;
     }
@@ -86,7 +88,7 @@ export class Practice {
     extra[2] += passed; extra[4] = level + 1; extra[5] += EVERY; extra[6] += jolt;
     let ended = 0;
     if (tap.mode === "dead") { reward -= 4; ended = 1; }
-    else if (tap.mode === "won") { reward += 3; ended = 1; extra[1] = 1; }
+    else if (tap.mode === "won") { reward += 3; ended = 1; extra[1] = 1; extra[7] = 0.7 + 0.3 * extra[3] / Math.max(1, extra[2]); } // finishing counts most, and neatly is better
     else if (tap.mode !== "falling" || tap.me !== body) this.settle(); // a viewer moved it to another level
     extra[0] = ended;
     if (ended && tap.level < LEVELS) going[tap.level] += 0.03 * (extra[1] - going[tap.level]);

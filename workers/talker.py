@@ -12,7 +12,7 @@ What keeps it from sounding cut up:
 - A gift waits in the game until its reaction is ready. Then the event and the voice come together.
 - Things that happen together get one reaction. Without anything to react to it keeps chatting, teases chat and answers comments.
 
-Usage: uv run --script workers/talker.py <data folder> <voice .gguf> [--port 7410] [--out "CABLE Input"] [--hear] [--wav file] [--chat chat.txt]
+Usage: uv run --script workers/talker.py <data folder> <voice .gguf> [--port 7412] [--out "CABLE Input"] [--hear] [--wav file] [--chat chat.txt]
 Reads {"chat": {"user", "text"}} and {"hush": true} on its input. Writes {"ready"}, {"said": {...}}, {"doing": "..."} and {"error"}.
 """
 import argparse
@@ -30,21 +30,23 @@ from pathlib import Path
 import numpy as np
 
 import situations
-from limits import allowed
+from limits import allowed, asks_for_song, asks_if_real, asks_if_recorded
 from memory import Memory
 from situations import WEIGHT, called
+from tied import tied
 
 ROOT = Path(__file__).resolve().parent.parent
 RATE = 24000
 AHEAD = 2.2  # seconds before a line ends, the next one is chosen. Late enough to know the latest, early enough to be ready
 EARLY = 4.5  # the same when a gift is waiting, so that its reaction is ready the moment the line ends
 REACT = 0.3  # seconds between seeing something and the first sound, as with a person
-BREATH = (0.45, 0.8)  # seconds between two lines that belong together. With half of that it was heard as rushed
+BREATH = (0.8, 1.4)  # seconds between two lines. With half of that one ran into the next, and nothing had time to land
 REST = (3.5, 9.0)  # seconds of silence before it starts talking by itself. Nobody talks all the time
 READING = (0.8, 1.8)  # seconds it takes to look at chat before answering
-GLANCE = (0.5, 0.9)  # the same while something else is waiting
+GLANCE = (0.8, 1.4)  # the same while something else is waiting
 TALKING = 0.1  # how loud normal talk is, before the page makes it louder
 IN_HAND = 1.0  # seconds of a line that must be there before it starts
+CAUGHT_AGAIN = 60  # seconds until somebody who calls this an AI gets an answer again
 TOGETHER = 1  # one comment at a time. The others were not worth an answer, or somebody asked the same
 GAP = (7, 16)  # seconds between two comments that it picks, in a quiet and in a busy chat. In between it plays, talks about the game or says nothing
 HEARD = 4.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
@@ -53,6 +55,7 @@ BIG = 99  # coins. Whoever sends that much always gets an answer
 PASS = (9, 18)  # seconds after a reaction in which small gifts just happen. A streamer who comments on every single one never plays
 MANY, WITHIN = 3, 9.0  # so many bad ones in so many seconds are too much at once, and get one short outburst together
 CALMER = (14, 26)  # seconds until the next outburst
+ACCUSED = 65  # how much it matters when somebody says that this is a recording: more than a gift, less than a mess or a lost streak
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
 
@@ -82,7 +85,7 @@ class Director:
                     if small:
                         self.passed.append(m)
                         return
-            if small and at < self.pass_until:
+            if small and (at < self.pass_until or self.gifts >= 1 and any(x["what"] == "chat" for x in self.waiting)):
                 self.passed.append(m)
                 return
         if what == "pile":  # the game counts what is still running
@@ -93,10 +96,8 @@ class Director:
             return
         if what == "streak over" and m.get("by"):
             self.memory.ended(m["by"]["user"], m["levels"])
-        if what == "level":  # not every level is news, or it would say the same thing all day
-            self.levels += 1
-            if not (m.get("close") or m.get("despite") or self.levels % 4 == 1):
-                return
+        if what == "level" or what == "record" and m.get("streak", 0) % 10:  # nobody celebrates every level. Every tenth of a record run is news
+            return
         weight = WEIGHT[what][0] + (12 * min(3, np.log10(max(1, m["coins"] * m["count"]))) if what == "gift" else 0) + (60 if what == "gift" and situations.worth(m) >= situations.HUGE else 0) + (min(20, m["levels"]) if what == "streak over" else 0)
         self.waiting.append({**m, "at": at, "weight": weight})
 
@@ -108,12 +109,21 @@ class Director:
         self.burst_at = at + self.dice.uniform(*CALMER)
         self.pass_until = max(self.pass_until, at + self.dice.uniform(*PASS))
 
+    @staticmethod
+    def big(m):
+        """What may push a comment aside. A small gift may not: it happens in the game, and the chat keeps its turn."""
+        return m["what"] in ("crash", "streak over", "record", "mess") or m["what"] == "gift" and situations.worth(m) >= BIG
+
     def top(self, at):
         # Nobody reacts to old news. Only somebody who sent something big always hears a thank you.
         self.waiting = [m for m in self.waiting if at - m["at"] < WEIGHT[m["what"]][1] * (2 if m.get("coins", 0) >= 99 else 1)]
-        # After two reactions to gifts it is the chat's turn, or a stream full of gifts would never answer anybody. Only a crash or a lost streak still goes first.
-        if self.gifts >= 2 and (asked := [m for m in self.waiting if m["what"] == "chat" and at - m["at"] > HEARD]) and not any(m["what"] in ("crash", "streak over") or m["what"] == "gift" and at - m["at"] > PATIENT for m in self.waiting):
+        # After one reaction to a gift it is the chat's turn, or a stream full of gifts would never answer anybody. Only something big still goes first,
+        # and after two big ones in a row even the next one waits, unless it has waited long already.
+        asked = [m for m in self.waiting if m["what"] == "chat"]
+        if self.gifts >= 1 and asked and not any(self.big(m) for m in self.waiting):
             return asked[0]
+        if self.gifts >= 2 and (late := [m for m in asked if at - m["at"] > HEARD]) and not any(m["what"] in ("crash", "streak over") or m["what"] == "gift" and at - m["at"] > PATIENT for m in self.waiting):
+            return late[0]
         # Comments grow more important while they wait, so that a stream full of gifts still answers its chat.
         return max(self.waiting, key=lambda m: m["weight"] + (min(30, 0.4 * (at - m["at"])) if m["what"] == "chat" else 0), default=None)
 
@@ -141,11 +151,14 @@ class Director:
         elif m["what"] == "chat":
             these = [m, *(g for g in self.waiting if g["what"] == "chat" and g is not m)][:TOGETHER]
             s = situations.comments(these)
+            small = [g for g in self.waiting if g["what"] == "gift" and not self.big(g)]  # they happen now, while the chat gets its answer
+            self.passed += small
+            self.waiting = [g for g in self.waiting if g not in small]
         else:
             # A crash and the streak that ended with it are one story.
             these, s = [g for g in self.waiting if g["what"] == m["what"] or {g["what"], m["what"]} <= {"crash", "streak over", "mess", "close"}], situations.moment(m)
         self.waiting = [g for g in self.waiting if g not in these]
-        turn = m["what"] == "chat" and self.gifts >= 2  # its turn after two gifts, and nobody takes that away
+        turn = m["what"] == "chat" and self.gifts >= 1  # its turn after a gift, and only something big takes that away
         self.gifts = self.gifts + 1 if m["what"] == "gift" else 0 if m["what"] == "chat" else self.gifts
         extra = {"way": self.form(s["form"]), "loud": situations.LOUD[s["form"]]} if s.get("form") else {}
         if extra and len(these) == 1 and any(g["what"] in ("gift", "chat") for g in self.waiting):  # somebody else is waiting: a few words are enough
@@ -306,8 +319,8 @@ class Speech:
 
     def __init__(self, voice, log):
         folder = ROOT / "models/qwen3-tts-gguf"
-        self.child = subprocess.Popen(["uv", "run", "--no-project", "--quiet", "--script", str(ROOT / "workers/voice.py"), str(voice), str(folder / "qwen-tokenizer-12hz-Q8_0.gguf"), "me"],
-                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8")
+        self.child = tied(subprocess.Popen(["uv", "run", "--no-project", "--quiet", "--script", str(ROOT / "workers/voice.py"), str(voice), str(folder / "qwen-tokenizer-12hz-Q8_0.gguf"), "me"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8"))
         self.lines, self.ready = {}, threading.Event()
         threading.Thread(target=self.listen, daemon=True).start()
 
@@ -376,10 +389,13 @@ def loudness(data):
         if item["status"] != "kept" or not mood or not sound.exists():
             continue
         with wave.open(str(sound), "rb") as w:
-            wide, x = w.getsampwidth(), w.readframes(w.getnframes())
-        x = np.frombuffer(x, {2: "<i2", 4: "<i4"}.get(wide, "<i2")).astype(np.float32) / 2 ** (8 * wide - 1)
-        k = len(x) // 1200
-        level = np.sqrt((x[:k * 1200].reshape(k, 1200) ** 2).mean(1))
+            wide, step, x = w.getsampwidth(), w.getframerate() * w.getnchannels() // 40, w.readframes(w.getnframes())
+        # The two highest bytes of every sample say enough, whether it has 16, 24 or 32 bits. The hub records 24, and read as 16 that was only noise.
+        x = np.frombuffer(x[:len(x) // wide * wide], np.uint8).reshape(-1, wide)[:, -2:].copy().view("<i2")[:, 0].astype(np.float32) / 32768
+        k = len(x) // step
+        if not k:
+            continue
+        level = np.sqrt((x[:k * step].reshape(k, step) ** 2).mean(1))
         found.setdefault(mood, []).append(20 * np.log10(level[level > level.max() * 0.1].mean() + 1e-6))
     if not found:
         return {}
@@ -451,21 +467,20 @@ class Talker:
         if top and top["what"] in ("crash", "streak over") and top["weight"] >= 55 and not top.get("shouted"):
             top["shouted"] = True
             if speaking and self.current and self.current.topic["weight"] < top["weight"] - SWITCH / 2:
-                left, self.current = mixer.wrap_up(), None
-                self.calm_at = now
+                left = self.cut(mixer.wrap_up(), now)
             self.drop()
             if self.spare and self.spare.whole and left < 1.3:
                 self.next, self.spare = self.spare, None
         # Somebody sent something while it was chatting. Once the reaction is ready, the chat ends at its next pause, as if it had just seen it.
-        fresh = self.next and self.next.whole and any(m["what"] in ("gift", "survived", "level", "record", "close", "mess") for m in self.next.topic["moments"])
+        fresh = self.next and self.next.whole and any(d.big(m) or m["what"] in ("gift", "survived", "level", "close") and not (self.current and self.current.topic.get("kind") == "chat") for m in self.next.topic["moments"])
         if fresh and speaking and self.current and left > 1.4 and self.current.topic["weight"] < self.next.topic["weight"]:
             if (ends := mixer.wrap_up(most=1.1, polite=True)) is not None:
-                left, self.current, self.calm_at = ends, None, now
+                left = self.cut(ends, now)
         # A huge gift: whatever is being said ends at its next pause, and the scream is written meanwhile.
         if top and top["what"] == "gift" and situations.worth(top) >= situations.HUGE and not top.get("shouted"):
             top["shouted"] = True
             if speaking and self.current and left > 1.4:
-                left, self.current, self.calm_at = mixer.wrap_up(), None, now
+                left = self.cut(mixer.wrap_up(), now)
             self.drop()
         ahead = max(AHEAD, 1.3 * self.takes + 0.6)
         shout = self.next is not None and self.next.topic.get("short")
@@ -473,8 +488,9 @@ class Talker:
         if waiting is not None:
             topic = waiting.topic if isinstance(waiting, Line) else waiting
             # A gift goes before anything smaller that has not been said yet, like a comment or a level that is done.
-            first = top and top["what"] == "gift" and topic["weight"] < top["weight"] and not topic.get("turn") and not any(m["what"] == "gift" for m in topic["moments"])
-            if top and not topic.get("short") and (first or top["weight"] > topic["weight"] + SWITCH) and not self.start_at:
+            first = top and top["what"] == "gift" and d.big(top) and topic["weight"] < top["weight"] and not topic.get("turn") and not any(m["what"] == "gift" for m in topic["moments"])
+            chatting = topic.get("kind") == "chat" and top and not d.big(top)  # an answer that is being written gets said
+            if top and not topic.get("short") and not chatting and (first or top["weight"] > topic["weight"] + SWITCH) and not self.start_at:
                 self.drop()
         if not self.spare and not self.thinking and not self.next and d.game and d.now and left > ahead + 0.9 and not top:
             self.ask(situations.spare(d.now, d.game) | {"weight": 0, "moments": []})  # Luro has nothing else to do now
@@ -485,6 +501,13 @@ class Talker:
                 self.ask(situations.spare(d.now, d.game) | {"weight": 0, "moments": []})
         if self.next and not speaking:
             self.begin(now)
+
+    def cut(self, left, now):
+        """The line that is playing ends early, `left` seconds from now. Without noting that, the next one waited until the whole line would have been over."""
+        self.current, self.calm_at = None, now
+        if self.stats:
+            self.stats[-1]["end"] = now + left
+        return left
 
     def drop(self):
         """Puts aside what was going to be said next."""
@@ -542,6 +565,11 @@ def listen(port, moments, stop):
         time.sleep(0.7)
 
 
+def accused(waiting):
+    """The latest comment that says this is a recording."""
+    return max((e for e in waiting if asks_if_recorded(e.text)), key=lambda e: e.at, default=None)
+
+
 def comments(file, moments, dice, stop, every=(5, 16)):
     """The fake chat: somebody writes something every now and then."""
     lines, names, now = [], [], ""
@@ -563,7 +591,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     p.add_argument("data", type=Path), p.add_argument("voice", type=Path)
-    p.add_argument("--port", type=int, default=7410), p.add_argument("--out", action="append", default=[]), p.add_argument("--hear", action="store_true"), p.add_argument("--page", action="store_true")
+    p.add_argument("--port", type=int, default=7412), p.add_argument("--out", action="append", default=[]), p.add_argument("--hear", action="store_true"), p.add_argument("--page", action="store_true")
     p.add_argument("--wav"), p.add_argument("--chat"), p.add_argument("--luro"), p.add_argument("--seed", type=int), p.add_argument("--seconds", type=float)
     a = p.parse_args()
     lock = threading.Lock()
@@ -628,7 +656,7 @@ def main():
 
     threading.Thread(target=commands, daemon=True).start()
     tell(ready=True, answers=len(brain.answers), louder={k: round(v, 2) for k, v in talker.gains.items()})
-    began, look, saved, number = time.perf_counter(), 0.0, time.time(), 0
+    began, look, saved, number, caught, refused = time.perf_counter(), 0.0, time.time(), 0, float("-inf"), float("-inf")
     try:
         while not stop.is_set() and speech.child.poll() is None:
             now = time.perf_counter()
@@ -653,11 +681,16 @@ def main():
             if now > look and not any(m["what"] == "chat" for m in director.waiting):
                 look, busy = now + 0.3, picker.a_minute(time.time())
                 choice = picker.pick(time.time(), least=bar(busy))
-                if choice["id"]:
+                e = accused(picker.waiting.values()) if now >= refused + CAUGHT_AGAIN / 3 else None  # nobody gets to call this a recording and hear nothing
+                e = e or next((e for e in picker.events if e.id == choice["id"]), None)
+                if e and (asks_if_real(e.text) and now < caught + CAUGHT_AGAIN or (asks_for_song(e.text) or asks_if_recorded(e.text)) and now < refused + CAUGHT_AGAIN / 3):  # everybody writes it at once, and one answer is enough
+                    picker.events.remove(e)
+                elif e:
                     look = now + float(np.interp(busy, (3, 20), GAP))
-                    e = next(e for e in picker.events if e.id == choice["id"])
-                    picker.answered(choice["id"], time.time())
-                    director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": WEIGHT["chat"][0], "id": None})
+                    caught = now if asks_if_real(e.text) else caught
+                    refused = now if asks_for_song(e.text) or asks_if_recorded(e.text) else refused
+                    picker.answered(e.id, time.time())
+                    director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": ACCUSED if asks_if_recorded(e.text) else WEIGHT["chat"][0], "id": None})  # that goes before a normal gift, too
             talker.finished(now)
             talker.step(now)
             if time.time() - saved > 20:

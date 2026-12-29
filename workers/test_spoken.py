@@ -36,3 +36,11 @@ def test_doing_it_twice_changes_nothing():
 def test_a_number_with_a_point_is_never_taken_for_a_year():
     assert spoken("1.25 times") == "One point two five times" and spoken("it took 12.5 seconds") == "It took twelve point five seconds"
     assert spoken("in 2026") == "In twenty twenty six"
+
+
+def test_a_sentence_that_goes_on_is_said_in_one_breath():
+    from spoken import in_one_breath
+    assert in_one_breath("I save it. But I spend it, too. So yeah, both.") == "I save it, but I spend it, too, so yeah, both."
+    assert in_one_breath("No way! So what? But why... So be it.") == "No way! So what? But why... So be it."  # a shout and a real pause stay
+    long = "I have been doing this for a very long time and nobody ever told me that. So thanks."
+    assert in_one_breath(long) == long

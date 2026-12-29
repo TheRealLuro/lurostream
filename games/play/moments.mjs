@@ -44,7 +44,7 @@ export class Moments {
     const ended = w.streak > 0 && s.streak === 0;
     if (ended) out.push(this.make("streak over", { ...where, levels: w.streak, by: s.over?.by ?? null, record: w.streak >= w.best }));
     else if (s.down && !w.down) out.push(this.make("crash", { ...where, by: recent }));
-    if (s.streak > w.streak) out.push(this.make(s.best > w.best && w.best > 0 && s.streak > 2 ? "record" : "level", { ...where, close: w.goal.left !== null && w.goal.left < 5, despite: w.on.filter((e) => e.kind === "hinder").map((e) => e.event) }));
+    if (s.streak > w.streak) out.push(this.make(s.best > w.best && w.best > 0 && s.streak > 2 && (!this.told || s.streak % 5 === 0) ? "record" : "level", { ...where, close: w.goal.left !== null && w.goal.left < 5, despite: w.on.filter((e) => e.kind === "hinder").map((e) => e.event) }));
     // Something bad has worn off and the run goes on: the best moment to tease whoever sent it.
     if (!ended && !s.down) for (const e of w.on) if (e.kind === "hinder" && e.left < 1 && !s.on.some((o) => o.id === e.id)) { const by = this.sent.get(e.event); if (by) out.push(this.make("survived", { ...where, user: by.user, event: e.event })); }
     const bad = s.on.filter((e) => e.kind === "hinder");
@@ -52,6 +52,8 @@ export class Moments {
     else if (bad.length <= 2) this.piled = false;
     const { left, done, all } = s.goal;
     if (left !== null && s.level === w.level && left < 12 && !this.warned && done < all) { this.warned = true; if (done / all > 0.6) out.push(this.make("close", { ...where, left: Math.round(left), missing: all - done, share: done / all })); }
+    if (out.some((m) => m.what === "record")) this.told = true; // every level after that is one, too, and nobody shouts "new record" ten times in a row
+    if (ended) this.told = false;
     if (s.level !== w.level || ended) this.warned = false;
     if (out.length) this.quiet = 0;
     return out;
