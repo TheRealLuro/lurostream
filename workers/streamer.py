@@ -42,7 +42,7 @@ ROWS = [
     ("valid", r"\bvalid\b", "c", "", "fair, a good point", "Okay, that's valid."),
     ("hater", r"\bhaters?\b", "-c", "", "somebody who wants you to fail", "I love my haters, keep watching."),
     ("lurkers", r"\blurk(ers?|ing)\b", "q", "", "people who watch and never write", "I see all you lurkers in here."),
-    ("dead chat", r"\bdead chat\b|\bchat('s| is) dead\b", "q", "", "nobody is writing", "Don't let this be a dead chat."),
+    ("dead chat", r"\bdead chat\b|\bchat('s| is) dead\b", "", "", "nobody is writing", "Don't let this be a dead chat."),
     ("grinding", r"\bgrinding\b", "+q", "", "playing for hours to get better", "We're grinding tonight."),
 ]
 WORDS = {word: dict(find=re.compile(find, 0 if word in ("an L", "a W") else re.I), when=when, needs=re.compile(needs, re.I) if needs else None, means=means, example=example)

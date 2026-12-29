@@ -82,6 +82,16 @@ ROOM = re.compile(r"\bwhat (?:are you|you|y'all|are y'all) (?:watching|playing)\
 NOBODY = re.compile(r"\b(?:you|y'all|you guys|chat|everybody|everyone|somebody|someone|people)(?:'re| are| is| keep| keeps| just)? (?:all )?(?:ask(?:s|ed|ing|in'?)?|wonder(?:s|ed|ing|in'?)?|want(?:s|ed)? to know|said|told me)\b", re.I)
 
 
+# He read out how much of a level was done, and begged a chat of two people to write.
+READS = re.compile(r"\bpercent\b|\d ?%|\bhalf ?way\b", re.I)
+BEGS = re.compile(r"\bdead chat\b|\bchat(?:'s| is|'s so| is so) (?:dead|quiet|asleep|sleeping)\b|\b(?:talk|say something|write something|type something) to me\b|\bsay something\b|\b(?:is )?any(?:body|one) (?:even )?(?:there|here|alive|watching)\b|\bso quiet\b|\bwhy (?:is (?:nobody|no one)|are you all so quiet)\b", re.I)
+
+
+def begging(scene, text):
+    """Whether a line begs for chat or reads the progress out loud, and nobody has brought that up."""
+    return any(r.search(text.replace("\u2019", "'")) and not r.search(scene) for r in (READS, BEGS))
+
+
 def to_himself(text):
     """Whether a line that nobody caused answers a question: one that nobody asked, or its own."""
     return bool(NOBODY.search(text.replace("\u2019", "'")) or re.search(r"\?\s+\S", text))
@@ -533,7 +543,7 @@ class Brain:
             said = [self.style.flavour(s["kind"], before, self.dice, len(set(s.get("names") or ())) == 1) for _ in (0, 1)]  # each of the two gets other words of the owner to talk with
             if s["kind"] == "chat":
                 said = [said[0] if self.dice.random() < 0.25 else "", ""]  # the owner's own answers already show how they talk, and a saying that is asked for sounds forced
-            if not politics and not song and not taped and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
+            if not politics and not song and not taped and not s.get("small") and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
                 said[1] = hint  # what streamers say, in place of the owner's saying
             if alone and not hurry:
                 left = [m for m in MOVES[s["kind"] == "bad moment"] if m not in self.moved[-4:]]
@@ -546,7 +556,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
-                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
+                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)

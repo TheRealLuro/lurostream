@@ -38,7 +38,7 @@ def standing(facts):
     if run:
         return {"level": run["level"], "streak": run["streak"], "best": run["best"], "goal": {"done": run["done"], "all": run["goal"], "left": run["seconds_left"]}}
     if "level" in facts and "streak" in facts and "obstacles_total" in way:
-        return {"level": facts["level"], "streak": facts["streak"]["now"], "best": facts["streak"]["best"], "goal": {"done": way["obstacles_passed"], "all": way["obstacles_total"], "left": None}}
+        return {"level": facts["level"], "streak": facts["streak"]["now"], "best": facts["streak"]["best"], "name": facts.get("level_name"), "goal": {"done": way["obstacles_passed"], "all": way["obstacles_total"], "left": None}}
     return None
 
 
@@ -317,17 +317,18 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up.
     In a `small` live there is no crowd that such a topic could be for: there it was heard as somebody who talks to himself. So he talks about his run, or to somebody who is there."""
     run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
-    share = round(100 * goal["done"] / max(1, goal["all"]))
-    ideas = [("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
+    ideas = [*([("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE)] if any(t["gifts"] for t in memory.today.values()) else []), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
              ("goal", f"Your best ever is {best} levels in a row, and right now you have {run or 'none'}. Say that you will beat it." if run < best else f"You have {run} levels in a row, your best run ever. Say how far you want to go.", ["hype", "chill"]),
-             ("play", f"Show off how good you are at this game. Level {level}, {share} percent done.", ["sarcastic", "laughing", "chill"]),
-             ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work. {share} percent is done.", ["chill", "sarcastic"]),
+             ("play", "Show off how good you are at this game.", ["sarcastic", "laughing", "chill"]),
+             ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work.", ["chill", "sarcastic"]),
              ("ask", "Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", ["chill", "laughing"])]
     ideas += [("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
     names, there = [], memory.here()
     if small:
         opinions = ()
-        ideas = [i for i in ideas if i[0] in ("goal", "play", "why", "dare")]
+        ideas = [i for i in ideas if i[0] != "ask"] + ([("fast", "The game gets faster with every level. Say how that feels for you right now.", ["hype", "shocked", "chill"])] if game == "dropper" else [])
+        if now.get("name"):
+            ideas += [("look", f"The level that you are in is called {now['name']}. Say what you think of how it looks.", ["chill", "laughing", "sarcastic"])]
         if there:
             names = [called(dice.choice(there))]
             ideas += [("ask", f"{names[0]} is watching. Ask {names[0]} one easy question about them or about your game, and stop there.", ["chill", "laughing"])] * 3
@@ -337,12 +338,12 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     if left := [o for o in opinions if o[0] not in memory.topics[-30:]]:
         asked, said = dice.choice(left)
         ideas += [(asked, f"You bring up something to talk about: {asked}. What you think: {said}.", ["chill", "laughing", "sarcastic"])] * (len(ideas) // 2)
-    fresh = [i for i in ideas if i[0] not in memory.topics[-3:]] or ideas
+    fresh = [i for i in ideas if i[0] not in memory.topics[-max(3, len({i[0] for i in ideas}) - 2):]] or ideas
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
     life = any(what == o[0] for o in opinions) or what in ("ask", "how", "goal", "person")  # only the rest is about what happens in the game right now
-    return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet", names=names if what == "ask" else [],
+    return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, small=small, form="quiet", names=names if what == "ask" else [],
                 topic=[w[:5] for w in re.findall(r"[a-z]+", what.lower()) if len(w) > 3] if any(what == o[0] for o in opinions) else [],  # it has to say what it is talking about
                 check=f"Nothing much happens, so the streamer chats about something: {note if what in ('how', 'goal', 'person') else what}." if life else f"The streamer is {GAMES[game]} and talks to chat. {note}")
 

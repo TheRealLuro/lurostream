@@ -21,7 +21,7 @@ KINDS = {"just-talking": "chat", "normal-chat": "chat", "game-suggestions": "cha
 def situation(kind, user, message):
     """What happened, as Luro reads it."""
     if kind == "quiet":
-        return f"Nothing is going on, so you keep the stream alive: {message}"
+        return f"You talk while you play. {message}"
     if kind == "join":
         return message
     who = {"chat": "{user} says", "gift": "{user}"}.get(kind, "Something good happens in the game" if kind == "good moment" else

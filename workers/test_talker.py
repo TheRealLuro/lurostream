@@ -387,6 +387,18 @@ def test_hoping_that_he_loses_is_not_a_gift():
         assert not situations.WISH.search(text), text
 
 
+def test_he_does_not_read_out_percentages_or_beg_for_chat():
+    from brain import begging
+    m, r = Memory(), random.Random(4)
+    now = {"level": 5, "streak": 4, "best": 41, "name": "Neon Lime", "goal": {"done": 7, "all": 21, "left": None}}
+    said = [situations.quiet(now, "dropper", m, r, small=True) for _ in range(60)]
+    assert not any("percent" in s["message"] for s in said) and len({s["message"] for s in said}) >= 6
+    assert all(len({s["message"] for s in said[i:i + 4]}) == 4 for i in range(50))  # nothing comes back right away
+    for text in ("We are sixty-eight percent done. Look at these gaps, they look easy.", "They look easy, dead chat, talk to me.", "Halfway there!", "Is anybody here?"):
+        assert begging("You are falling down a pipe.", text), text
+    assert not begging("Mia says: dead chat", "Dead chat? You're here, aren't you?") and not begging("", "Level thirty-seven, bro. Nobody is touching me.")
+
+
 def test_viewers_are_at_home_and_watch_this_stream():
     from brain import ROOM, WELCOMES
     for game in situations.GAMES:
