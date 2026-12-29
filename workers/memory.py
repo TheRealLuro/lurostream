@@ -18,6 +18,7 @@ class Memory:
         self.file, self.topics, self.today, self.lines = Path(file) if file else None, [], {}, []
         self.people = json.loads(self.file.read_text(encoding="utf-8")) if self.file and self.file.exists() else {}
         self.used, self.talk = {}, None  # ideas for small talk and when they came up, and the last thing that somebody wrote with the answer to it
+        self.lately = self.file and self.file.with_name(self.file.name.replace("viewers", "lately"))
         self.began, self.told = time.time(), {}  # `told`: what was brought up about whom, and when
 
     def person(self, name):
@@ -95,6 +96,26 @@ class Memory:
         self.told[person] = time.time()
         if "ended a streak" in person[1]:
             self.told[(person[0], "once ended")] = time.time()
+
+    def keep(self, recent, greeted, fans):
+        """What he said and whom he greeted lately. When the voice was started again in the middle of a stream, he went through the same ideas once more and said hello to the same people."""
+        if self.file:
+            lately = {"at": time.time(), "recent": [{k: r[k] for k in ("now", "mood", "speed", "text", "at")} for r in recent if "at" in r][-40:], "greeted": sorted(greeted), "fans": sorted(fans),
+                      "used": [[*k, t] for k, t in self.used.items()], "told": [[*k, t] for k, t in self.told.items()], "topics": self.topics[-30:]}
+            part = self.lately.with_suffix(".part")
+            part.write_text(json.dumps(lately, ensure_ascii=False), encoding="utf-8")
+            part.replace(self.lately)
+
+    def back(self, within=1200):
+        """That again, if it is from this stream, or nothing."""
+        try:
+            d = json.loads(self.lately.read_text(encoding="utf-8")) if self.file else {}
+        except (OSError, ValueError):
+            d = {}
+        if not 0 <= time.time() - d.get("at", 0) < within:
+            return {}
+        self.used, self.told, self.topics = {tuple(k): t for *k, t in d["used"]}, {tuple(k): t for *k, t in d["told"]}, d["topics"]
+        return d
 
     def save(self):
         if self.file:

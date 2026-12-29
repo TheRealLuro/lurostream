@@ -21,7 +21,7 @@ PLAYS = {"dropper": "Dropper. You fall down an endless pipe and steer through th
 def setting(game):
     """Where the streamer is and who is listening. The same for every line of a stream."""
     return (f"\nYou are live on TikTok right now and play {PLAYS[game]}. Your viewers are at home on their phones and watch you play. They see your game and hear your voice. There is no camera, and you cannot see or hear them: "
-            "all you get from them are their comments and their gifts, and every gift does something to your game. They do not play, you do. Some cheer for you, and some only wait for you to mess up and lose. So what they write is about you, your game or your stream, unless it clearly is about something else.") if game in PLAYS else ""
+            "all you get from them are their comments and their gifts, and every gift does something to your game. They do not play, you do. Some cheer for you, and some only wait for you to mess up and lose. So what they write is about you, your game or your stream, unless it clearly is about something else. Your viewers also write about each other: a name in a comment is another viewer, never you.") if game in PLAYS else ""
 
 
 ABOUT_PLAY = re.compile(r"\b(?:levels?|streak|records?|best|high ?score|score|how far|how long|how many|percent)\b", re.I)  # who asks for a number gets it. With the numbers in every answer he recited them like a scoreboard
@@ -358,7 +358,7 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
         memory.talk = None
         who = called(talk["user"])
         return dict(kind="quiet", message=f'{who} wrote "{talk["them"]}" a moment ago, and you said: "{talk["you"]}" Go on with that: one more thought about it, or one easy question to {who} about it.', note="",
-                    moods=["chill", "laughing"], quiet=True, small=small, form="quiet", names=[who], topic=[], check=f'The streamer goes on talking with {who}, who wrote "{talk["them"]}".')
+                    moods=["chill", "laughing"], quiet=True, small=small, form="quiet", names=[who], topic=[], you=talk["you"], check=f'The streamer goes on talking with {who}, who wrote "{talk["them"]}".')
     if small:
         opinions = ()
         ideas = [i for i in ideas if i[0] != "ask"] + ([("fast", "The game gets faster with every level. Say how that feels for you right now.", ["hype", "shocked", "chill"])] if game == "dropper" else [])

@@ -804,6 +804,43 @@ def test_a_conversation_goes_on_and_ideas_do_not_come_round(monkeypatch):
     assert all("right now" in t for t in said if "60" in t), said  # with only the record in front of him, he said that this run is the record
 
 
+def test_a_laugh_is_never_read_out():
+    from brain import without_laughs
+    assert without_laughs("BWHAHAHAHA! You're trolling me so hard! Posty, you cracked the code!") == "You're trolling me so hard! Posty, you cracked the code!"
+    assert without_laughs("Haha, no way, bro.") == "No way, bro." and without_laughs("Ha-ha-ha! ha ha, muahahaha!") == "" == without_laughs("Hehehe.")
+    assert without_laughs("You lost, hahaha, and I did not.") == "You lost, and I did not." and without_laughs("I got you! Ahahaha! Try again.") == "I got you! Try again."
+    for t in ("Oh my gosh, he has a hat.", "Aha, so that is it!", "Hey, hello, Hannah!", "Lol why? Because I win.", "Who, how, he?", "Alright, uh huh, sure."):
+        assert without_laughs(t) == t
+
+
+def test_a_name_in_a_comment_is_somebody_else():
+    from brain import somebody_else
+    known = {"nothing", "pizza"}
+    assert somebody_else("andres doesnt speak english", known) == "Andres" and somebody_else("Rico is so bad", known) == "Rico"
+    assert not any(somebody_else(t, known) for t in ("bro is cooked", "game is frozen", "nothing is real", "you cant win", "music is too loud", "this isnt fun", "what is this"))
+
+
+def test_nobody_comes_at_the_start_of_a_long_run():
+    from brain import untimely
+    far, early = "Right now you are on level 91 with 90 levels in a row. Your best is 106.", "Right now you are on level 1 with no levels in a row. Your best is 106."
+    assert untimely("You found me right at the start, so you see how I climb back up from nothing.", far) and not untimely("Welcome in! Ninety levels, bro.", far)
+    assert not untimely("You came right at the start!", early) and not untimely("right at the start", None)
+
+
+def test_a_restart_in_the_middle_of_a_stream_forgets_nothing(tmp_path, monkeypatch):
+    import random
+    m, now = Memory(tmp_path / "viewers.json"), dict(streak=4, best=60, level=5, goal=10)
+    first = [situations.quiet(now, "dropper", m, random.Random(i), small=True)["message"] for i in range(6)]
+    m.keep([{"now": "a", "mood": "hype", "speed": "fast", "text": "Yo.", "at": 5.0, "sense": np.float32(3)}], {"Lena"}, {"Kai"})
+    again = Memory(tmp_path / "viewers.json")
+    d = again.back()
+    assert d["recent"] == [{"now": "a", "mood": "hype", "speed": "fast", "text": "Yo.", "at": 5.0}] and d["greeted"] == ["Lena"] and d["fans"] == ["Kai"]
+    assert not {situations.quiet(now, "dropper", again, random.Random(i), small=True)["message"] for i in range(6)} & set(first)
+    later = talker.time.time() + 3600
+    monkeypatch.setattr(talker.time, "time", lambda: later)
+    assert Memory(tmp_path / "viewers.json").back() == {} == Memory().back()  # another stream starts fresh
+
+
 def test_a_saying_that_belongs_to_nothing_is_cut_from_the_end():
     from brain import TAIL
     assert TAIL.sub("", "Nobody else touches me. Whatever, whatever, whatever, guys.") == "Nobody else touches me."

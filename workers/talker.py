@@ -680,6 +680,8 @@ def main():
     director, mixer = Director(memory, dice), Mixer()
     director.opinions = situations.topics(a.data / "topics.txt")
     talker = Talker(brain, speech, mixer, director, a.port, tell, loudness(a.data))
+    if lately := memory.back():  # the voice was started again during a stream
+        talker.recent, director.greeted, director.fans = lately["recent"], set(lately["greeted"]), set(lately["fans"])
     picker = Picker(brain.embed, Settings(max_age=20, same_person=(5, 8), risky=(5, 10), patient=True), log=a.data / "picked.jsonl")
     brain.line(dict(kind="chat", message="are we live", user="chat"))  # the first answer is slow, so nobody has to wait for it
     brain.matters("hello")
@@ -765,6 +767,7 @@ def main():
             if time.time() - saved > 20:
                 saved = time.time()
                 memory.save()
+                memory.keep(talker.recent, director.greeted, director.fans)
             time.sleep(0.01)
     finally:
         stop.set()
