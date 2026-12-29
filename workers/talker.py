@@ -60,7 +60,7 @@ CALMER = (14, 26)  # seconds until the next outburst
 ACCUSED = 65  # how much it matters when somebody says that this is a recording: more than a gift, less than a mess or a lost streak
 FEW = 15  # viewers. Up to here everybody who comes in is welcomed by name. In a bigger live nobody could keep up, and nobody would listen
 CROWD = 6  # and not when so many come in within a minute, for example when TikTok does not say how many are watching
-HELLO = (15, 25)  # seconds between two welcomes. Whoever comes in meanwhile is welcomed together
+HELLO = (20, 35)  # seconds between two welcomes. Whoever comes in meanwhile is welcomed together
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
 
@@ -103,7 +103,7 @@ class Director:
             return
         if what == "join":
             self.joins = [t for t in self.joins if at - t < 60] + [at]
-            if (m.get("viewers") or 0) > FEW or len(self.joins) > CROWD or m["user"] in self.greeted or m["user"] in self.memory.today or not allowed(m["user"]):
+            if (m.get("viewers") or 0) > FEW or len(self.joins) > CROWD or m["user"] in self.greeted or m["user"] in self.memory.today or situations.unnamed(m["user"]) or not allowed(m["user"]):
                 return
             self.greeted.add(m["user"])
         if what == "survived" and at < self.pass_until:

@@ -399,6 +399,18 @@ def test_he_does_not_read_out_percentages_or_beg_for_chat():
     assert not begging("Mia says: dead chat", "Dead chat? You're here, aren't you?") and not begging("", "Level thirty-seven, bro. Nobody is touching me.")
 
 
+def test_a_welcome_says_a_name_once_and_nothing_untrue():
+    from brain import AWKWARD, WELCOMES, ended
+    assert called("\U0001d43d\U0001d462\U0001d45b\U0001d45b\U0001d456\U0001d452") == "Junnie" and situations.named("Yo, \U0001d43d\U0001d462\U0001d45b\U0001d45b\U0001d456\U0001d452!", "Junnie")
+    d = Director(Memory(), random.Random(1))
+    d.hear({"what": "join", "user": "user8371926450", "viewers": 2}, 0)
+    assert not d.waiting and situations.unnamed("user8371926450") and not situations.unnamed("mia.plays")
+    for text in ("Don't just lurk in the backseating, tell me where the gaps are.", "You're looking good, right?", "You guys are the first ones to show up today.", "You guys are late, I'm already winning."):
+        assert AWKWARD.search(text), text
+    assert not any(AWKWARD.search(t) for _, t in WELCOMES)
+    assert ended("Nobody touches me, chat! Alright") == "Nobody touches me, chat!"
+
+
 def test_viewers_are_at_home_and_watch_this_stream():
     from brain import ROOM, WELCOMES
     for game in situations.GAMES:

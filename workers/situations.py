@@ -3,6 +3,7 @@
 None of this is ever said out loud. Luro reads it, looks at how the owner talks, and makes up a new line every time.
 """
 import re
+import unicodedata
 from pathlib import Path
 
 from limits import allowed
@@ -108,7 +109,8 @@ def clean(name):
 
 def called(name):
     """A viewer's name the way a person says it: "jayden_07" is Jayden, "xoxo_ren" is Ren, and "user8273649261" is User Eight Two."""
-    if m := re.fullmatch(r"\W*user\W*(\d{3,})\W*", name or "", re.I):  # what TikTok calls people who never picked a name
+    name = unicodedata.normalize("NFKC", name or "")  # letters from a font generator are read as nothing, or the name was said twice
+    if m := re.fullmatch(r"\W*user\W*(\d{3,})\W*", name, re.I):  # what TikTok calls people who never picked a name
         return "User " + " ".join(DIGITS[int(d)] for d in m[1][:2])
     if not clean(name):
         return "Mystery Guest"
@@ -120,8 +122,14 @@ def called(name):
     return " ".join(w.capitalize() for w in words[:2]) or re.sub(r"[\W_]+", " ", name or "").strip() or "somebody"
 
 
+def unnamed(name):
+    """Somebody who never picked a name. "Welcome, User Eight Three" sounds like a machine."""
+    return bool(re.fullmatch(r"\W*user\W*\d{3,}\W*", unicodedata.normalize("NFKC", name or ""), re.I)) or not clean(name)
+
+
 def named(text, name):
     """Whether a line says this name. For Big Tony, Tony is enough."""
+    text = unicodedata.normalize("NFKC", text)
     said, words = re.findall(r"[^\W\d_]+", text.lower()), name.lower().split()
     return any(w in said for w in words if len(w) > 2 or len(words) == 1) or bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.I))
 
