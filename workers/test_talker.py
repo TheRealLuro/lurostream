@@ -9,7 +9,7 @@ import pytest
 
 import talker
 from brain import fresh
-from limits import allowed, asks_for_song, asks_if_real
+from limits import allowed, asks_for_song, asks_if_real, asks_if_recorded
 import situations
 from memory import Memory
 from situations import WEIGHT, called, moment
@@ -299,6 +299,30 @@ def test_song_requests_are_noticed(text, song):
     assert asks_for_song(text) == song
 
 
+@pytest.mark.parametrize("text, taped, real", [("this is a recording", True, False), ("bro its prerecorded", True, False), ("is this live", True, False), ("are you even live", True, False), ("ur not live", True, False), ("this is just a replay", True, False),
+                                               ("old video lol", True, False), ("AI recording", False, True), ("this is a bot recording", False, True), ("are you ai", False, True), ("i love this live", False, False), ("record is 12 right", False, False), ("where do you live", False, False)])
+def test_calling_it_a_recording_is_not_calling_it_an_ai(text, taped, real):
+    assert (asks_if_recorded(text), asks_if_real(text)) == (taped, real)
+
+
+def test_what_is_said_against_a_recording_is_true():
+    from brain import TAPED
+    from limits import CLAIMS, DENIES, LIVE
+    for asked, _, said in TAPED:
+        said = said.format(who="Mia")
+        assert asks_if_recorded(asked) and LIVE.search(said) and "Mia" in said and allowed(said) and not CLAIMS.search(said) and not DENIES.search(said)  # live, but never human
+
+
+def test_it_answers_and_does_not_hand_the_question_back():
+    from brain import answered, choppy
+    assert answered("Kai, summer, because it is warm. What about you?") == "Kai, summer, because it is warm."
+    assert answered("Summer. It's always summer, so yeah. So, tell me, what about you?") == "Summer. It's always summer, so yeah."
+    assert answered("Why would you say that, bro?") == "Why would you say that, bro?"
+    talk = "Summer or winter? Um, summer. It's summer, because in winter my hands get cold and then I can't play, so yeah, summer."
+    remarks = "Summer is my favorite, Kai! I'm built different, bro! You guys are so crazy! What a day this is!"
+    assert choppy(talk) < 1 < 3 < choppy(remarks)
+
+
 def test_a_no_is_a_no():
     from limits import PROMISES, REFUSES
     from brain import REQUESTS
@@ -382,7 +406,7 @@ def test_busy_talk_has_only_breaths_between_the_lines(monkeypatch):
     w = World(monkeypatch)
     w.run(60, [(k * 3 + 0.5, gift(k, f"viewer{k}", "Speed Up", "help", coins=150)) for k in range(20)])
     gaps = w.gaps()
-    assert len(gaps) >= 8 and max(gaps) < 0.95 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
+    assert len(gaps) >= 8 and max(gaps) < 1.5 and min(gaps) > 0.4, gaps  # shorter ones were heard as rushed
 
 
 def test_a_storm_of_small_gifts_is_not_talked_about_one_by_one(monkeypatch):

@@ -47,8 +47,8 @@ FORMS = {
              ("You dare chat to try harder next time.", 7, 14),
              ("You laugh at everybody who thought this would stop you.", 7, 14)],
     "close": [("Shout at yourself to hurry.", 3, 10), ("Swear that you will still make it.", 3, 11), ("Beg the clock to slow down.", 3, 11)],
-    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 5, 16), ("Turn it around on them.", 3, 12), ("Tell the tiny story behind your answer.", 12, 20), ("Think out loud and change your mind halfway.", 7, 14),
-             ("Make fun of them for asking, then answer anyway.", 5, 16), ("Brag about it like it is a world record.", 5, 15), ("Answer it, then find something in the game that is just like it you are playing.", 6, 18), ("Answer it straight, like to a friend.", 4, 16)],
+    "chat": [("One short answer, six words at most, and stop.", 1, 9), ("Disagree or say no, and give your reason.", 8, 28), ("Turn it around on them.", 6, 20), ("Say why it is like that for you.", 12, 34), ("Think out loud and change your mind halfway.", 12, 34),
+             ("Make fun of them for asking, then answer anyway.", 8, 28), ("Answer it straight, like to a friend.", 8, 30)],
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
     "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
 }

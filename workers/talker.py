@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 import situations
-from limits import allowed, asks_for_song, asks_if_real
+from limits import allowed, asks_for_song, asks_if_real, asks_if_recorded
 from memory import Memory
 from situations import WEIGHT, called
 from tied import tied
@@ -40,10 +40,10 @@ RATE = 24000
 AHEAD = 2.2  # seconds before a line ends, the next one is chosen. Late enough to know the latest, early enough to be ready
 EARLY = 4.5  # the same when a gift is waiting, so that its reaction is ready the moment the line ends
 REACT = 0.3  # seconds between seeing something and the first sound, as with a person
-BREATH = (0.45, 0.8)  # seconds between two lines that belong together. With half of that it was heard as rushed
+BREATH = (0.8, 1.4)  # seconds between two lines. With half of that one ran into the next, and nothing had time to land
 REST = (3.5, 9.0)  # seconds of silence before it starts talking by itself. Nobody talks all the time
 READING = (0.8, 1.8)  # seconds it takes to look at chat before answering
-GLANCE = (0.5, 0.9)  # the same while something else is waiting
+GLANCE = (0.8, 1.4)  # the same while something else is waiting
 TALKING = 0.1  # how loud normal talk is, before the page makes it louder
 IN_HAND = 1.0  # seconds of a line that must be there before it starts
 CAUGHT_AGAIN = 60  # seconds until somebody who calls this an AI gets an answer again
@@ -678,12 +678,12 @@ def main():
                 look, busy = now + 0.3, picker.a_minute(time.time())
                 choice = picker.pick(time.time(), least=bar(busy))
                 e = next((e for e in picker.events if e.id == choice["id"]), None)
-                if e and (asks_if_real(e.text) and now < caught + CAUGHT_AGAIN or asks_for_song(e.text) and now < refused + CAUGHT_AGAIN / 2):  # everybody writes it at once, and one answer is enough
+                if e and (asks_if_real(e.text) and now < caught + CAUGHT_AGAIN or (asks_for_song(e.text) or asks_if_recorded(e.text)) and now < refused + CAUGHT_AGAIN / 3):  # everybody writes it at once, and one answer is enough
                     picker.events.remove(e)
                 elif e:
                     look = now + float(np.interp(busy, (3, 20), GAP))
                     caught = now if asks_if_real(e.text) else caught
-                    refused = now if asks_for_song(e.text) else refused
+                    refused = now if asks_for_song(e.text) or asks_if_recorded(e.text) else refused
                     picker.answered(e.id, time.time())
                     director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": WEIGHT["chat"][0], "id": None})
             talker.finished(now)

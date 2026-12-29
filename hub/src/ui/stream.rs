@@ -187,7 +187,7 @@ impl HubApp {
         let size = if self.stream.picture.tall { "720 wide, 1280 high" } else { "1920 wide, 1080 high" };
         ui.add_space(6.0);
         ui.label(theme::bold("In TikTok LIVE Studio"));
-        ui.label(theme::small("Start the stream here first, then open LIVE Studio. Steps 1 to 4 are only needed once: the link stays the same, also for another game."));
+        ui.label(theme::small("Steps 1 to 4 are only needed once. The link works as long as this hub is open, and shows whichever game you start here."));
         ui.label("1. Click Add source, then Link.");
         ui.horizontal_wrapped(|ui| {
             ui.label("2. Paste this link:");
@@ -196,7 +196,7 @@ impl HubApp {
         ui.label(format!("3. Turn on Custom resolution: {size}. Then pull its edges until it covers the whole picture."));
         ui.label("4. Mute the microphone there, or viewers hear your room too. For music, pick CABLE Output as the microphone instead.");
         ui.label("5. Turn on the AI-generated label, because the voice is a clone. Then press Go LIVE when you are ready.");
-        ui.label(theme::small("Picture empty? LIVE Studio was open before the stream. Remove the link there and add it again."));
+        ui.label(theme::small("Picture black? Nothing is running yet: press Quick start, and it appears by itself. If it stays black, remove the link there and add it once more."));
         ui.horizontal_wrapped(|ui| {
             ui.label("For your viewer wishes:");
             ui.hyperlink_to("What each gift does", STREAM_LINK.replace("/stream", "/gifts"));

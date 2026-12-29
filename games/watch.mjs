@@ -67,6 +67,8 @@ export function serve(game, { port = GAME, player = path.join(HERE, "players", `
       if (name === GAMES[game].script) return give(tapped(game, false), "js");
       // The same link for every game, so a stream program has to be set up only once.
       if (name === "stream") return give(FRAME, "html");
+      // Another stream wants to start here. Only one can run, and the newest one counts.
+      if (name === "_leave" && q.method === "POST") { give("ok"); return void server.emit("leave"); }
       if (name === "_up") return give(JSON.stringify({ boot, src: `/?${page}`, wide: /(^|&)stream=wide/.test(page) }), "json");
       if (name === "gifts") return give(giftPage(chosen(settings).coins ?? {}, wished(settings && path.join(path.dirname(settings), "gifts.json"))), "html");
       if (name === "voice") return give(VOICE, "html");
@@ -123,7 +125,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
   if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
   const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen", "phone", "tiktok"]) shown.delete(k); // the stand-ins for TikTok are only for the window here
-  const server = await serve(game, { port: Number(ask.get("port") ?? GAME), ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
+  const port = Number(ask.get("port") ?? GAME);
+  const start = () => serve(game, { port, ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
+  const server = await start().catch(async (e) => {
+    if (e.code !== "EADDRINUSE") throw e;
+    await fetch(`http://127.0.0.1:${port}/_leave`, { method: "POST" }).catch(() => {}); // one that was left running must not stop the owner from going live
+    for (let i = 0; ; i++) { await new Promise((r) => setTimeout(r, 250)); try { return await start(); } catch (again) { if (again.code !== "EADDRINUSE" || i > 20) throw again; } }
+  });
+  server.on("leave", () => setTimeout(() => process.exit(0), 100));
   if (!ask.has("port")) await door().catch(() => {}); // the hub has it open already
   if (nameOf(ask.get("tiktok"))) {
     const note = path.join(HERE, "../data/games/tiktok.json"); fs.mkdirSync(path.dirname(note), { recursive: true });

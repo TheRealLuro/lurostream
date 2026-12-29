@@ -14,6 +14,13 @@ LINES = [
     (SAYS.format("Dre", "you suck at this"), "You're right, Dre, I'm not bad, but you must have pushed me off earlier.", "odd"),
     (BAD.format("Hannah", "threw leaves everywhere"), "Hannah, I just cleaned that! Do you know how long that took me?", "ok"),
     (BAD.format("Hannah", "threw leaves everywhere"), "Hannah, thanks for cleaning up, that's the third one, I'm running out of window seats.", "odd"),
+    # Thinking out loud is fine, with the same words twice. Talking around the question is not.
+    (SAYS.format("Kai", "summer or winter"), "Summer or winter? Um, summer. It's summer, because in winter my hands get cold and then I can't play, so yeah, summer.", "ok"),
+    (SAYS.format("Kai", "summer or winter"), "Kai, summer or winter? Come on, how can you even ask me that? You tell me.", "odd"),
+    (SAYS.format("Lena", "how was your weekend"), "My weekend was good, it was good. I slept, I ate, and then I came right back here, so I can't complain.", "ok"),
+    (SAYS.format("Lena", "how was your weekend"), "Alright, Lena, my weekend? You guys are the ones who are nervous, not me.", "odd"),
+    (SAYS.format("Theo", "do you like school"), "Do I like school? No. No, not really, but you should go, because somebody here has to be smart.", "ok"),
+    (SAYS.format("Theo", "do you like school"), "School, Theo? It's all about balance. That's crazy, bro, just sit back and relax.", "odd"),
 ]
 COMMENTS = [
     ("you have the worst aim i have ever seen", "yes"),

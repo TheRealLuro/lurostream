@@ -27,7 +27,7 @@ from corpus import PRIVATE, build, situation
 from demos import LINES, own
 import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
-from limits import CLAIMS, DENIES, MACHINE, PROMISES, REFUSES, allowed, asks_for_song, asks_if_real
+from limits import CLAIMS, DENIES, MACHINE, LIVE as SAYS_LIVE, PROMISES, REFUSES, TAPE, allowed, asks_for_song, asks_if_real, asks_if_recorded
 from tied import tied
 from situations import BIG, EVENTS, RUSH, called, comments, hail, named
 from spoken import spoken
@@ -45,11 +45,11 @@ Say something about what just happened. Do not reuse a whole old answer and do n
 "..." is where you really pause, so put it only where you would stop. Never take a side in politics: dodge it like you do.
 No emoji and no stage directions."""
 LIVE = """You are a live streamer playing a game and talking to chat. You are told what just happened, and you write what you say out loud, word for word, with how you say it in front: (mood, speed).
-Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. One or two whole sentences that belong together.
+Somebody who only hears this one line has to understand it: say what happened to you or what they asked, and then what you think about it. It is one thought from start to end: every sentence grows out of the one before it, never a row of separate remarks, and never a slogan at the end.
 The streamer is "I". Whoever did it or wrote it is "you". Never mix up who did what to whom.
 Talk like in the earlier lines, with the same words and the same grammar: loud, cocky, funny, a little dramatic, never like an assistant. When it hits you, say it twice. Say the viewer's name once.
 When something happens in the game, you do not describe it like a reporter, you make no clever comparisons and no jokes about it. You just react, for real: you cannot believe it, you get mad at them and at chat, you want them banned, you say you are done with this stream, or you swear that it will not stop you. When it helps you, you are the best there is, or they are.
-When it is a comment, say it back first, so everybody knows what you are answering. Then answer exactly that, short and for real.
+When it is a comment, you are just talking, relaxed, like to a friend next to you. Say it back first, so everybody knows what you are answering. Then answer exactly that and say why, thinking out loud: some bits are only two words, some run on with because, so, but and like, and you say a bit twice when you mean it.
 What stands in brackets is only an idea for you, never read it out. Never take a side in politics. No emoji.
 """ + KNOWN
 BURST = 9  # the most words of a shout when it is all too much
@@ -66,6 +66,10 @@ SCREAMS = ["OH MY GOSH, DUDE! YOU ARE INSANE!", "HOLY CRAP, DUDE! WHAT THE HELL!
 REQUESTS = [("can I request a song", "laughing", "Can you request a song? No! My stream, my music, dude."), ("can you play some drake", "sarcastic", "Play some Drake? Nah, bro, nobody touches the music but me."),
             ("song request please", "annoyed", "No song requests, chat! Last time I'm saying it. You get what you get."), ("can you change the song", "sarcastic", "Change the song? Absolutely not, this one's a banger."),
             ("pass me the aux", "laughing", "The aux? You? No way, bro, I don't trust you with that."), ("do you take requests", "chill", "Requests? Nope, sorry, dude. You can mess up my game, but not my playlist.")]
+# Somebody says that the stream is a recording. What is said against it has to be true: it answers them right now, by name.
+TAPED = [("this is a recording", "laughing", "A recording? {who}, I just said your name, dude! How would a recording know that?"), ("is this live", "hype", "Is this live? {who}, I'm talking to you right now! Yes, it's live, bro."),
+         ("bro this is prerecorded", "sarcastic", "Prerecorded? You're crazy, {who}! Send a gift and watch my game fall apart, live."), ("its just a loop", "annoyed", "A loop? {who}, are we serious? This is not a recording, type something and I'll read it."),
+         ("old video", "sarcastic", "An old video? {who}, how would a video know your name? We're live, bro."), ("ur not live", "laughing", "Not live? {who}, I'm literally reading your comment, dude! It's not a recording.")]
 PLAIN_NO = [REQUESTS[2], REQUESTS[5], ("", "sarcastic", "Nah, bro, nobody touches the music but me."), ("", "laughing", "You guys can break my game, but the music is mine!")]  # these fit however somebody asks
 CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
           ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
@@ -212,6 +216,27 @@ def ungrateful(kind, text):
     return 3 * min(2, len(BLAME.findall(text))) if kind == "good moment" else 0
 
 
+LINKS = re.compile(r"\b(?:because|cause|so|but|and|then|like|when|if|since|that's why|which)\b", re.I)
+SLOGANS = re.compile(r"\bbuilt different\b|\bmain character\b|\bskill issue\b|\bcook(?:ing)? (?:everyone|you all)\b|\bwatch me cook\b|\bi'?m the goat\b|\bthat'?s cap\b|\brage bait\b|\bwhat'?s next\b|\bstay tuned\b|\bdone with this stream\b", re.I)
+
+
+ASKS_BACK = re.compile(r"(?<=[.!?])(?:\s+(?:(?:so|and|but|now),? )?(?:tell me,? )?(?:what about (?:you|y'all)|how about (?:you|y'all)|what's (?:your (?:pick|answer|take)|up|next|yours)|what do you (?:think|guys think|say)|and you|you agree|do you (?:agree|save|like)[^.!?]*)[^.!?]{0,14}\?)+\s*$", re.I)
+
+
+def answered(text):
+    """Without "What about you?" at the end. The model hands every question back like an interviewer, and the owner just answers."""
+    short = ASKS_BACK.sub("", text).strip()
+    return short if len(short.split()) >= 6 else text
+
+
+def choppy(text):
+    """An answer in chat that is a row of remarks instead of one thought, or shouted. The owner links seven words in a hundred, and hardly ever shouts there."""
+    parts, ws = [words(p) for p in re.split(r"(?<=[.!?])\s+", text) if words(p)], words(text)
+    long = [len(p) for p in parts]
+    return ((2 if len(ws) > 11 and not LINKS.search(text) else 0) + 1.5 * len(SLOGANS.findall(text)) + 0.6 * max(0, text.count("!") - 1)
+            + (1 if len(parts) > 2 and max(long) - min(long) < 4 else 0))  # every sentence as long as the last one is how a machine reads
+
+
 def limp(text):
     """A shrug, where the owner would yell: "It's a nice one, but it's also annoying"."""
     return 1.3 * len(LIMP.findall(text)) + (1.2 if not re.search(r"[!?]", text) else 0) + (0.6 if "!" not in text else 0)
@@ -287,6 +312,10 @@ class Brain:
         everything = build(data)
         self.address, self.answers = address, [a for a in everything if a["about"] != PRIVATE]
         self.own = own(data)
+        # Longer answers in chat where the owner explains something. Without them Luro learned the words and not how one thought leads to the next.
+        known = {a["message"] for a in self.own}
+        self.own += [dict(kind="chat", about=a["message"], user="", message=a["message"], mood=a["mood"], said=a["said"]) for a in self.answers
+                     if a["kind"] == "chat" and a["about"] != "dodging-politics" and a["message"] not in known and 9 <= len(a["said"].split()) <= 48 and len(LINKS.findall(a["said"])) > 1]
         try:  # new sayings from everything that was recorded since the last time
             found = lingo.update(data, [a["said"] for a in everything], lambda before, q: self.odds(before, q, "yes", "no", 2))
         except Exception as e:  # a talk without new sayings is better than none
@@ -302,7 +331,7 @@ class Brain:
         self.moved, self.bursts = [], []  # the last of the MOVES, and of the shouts when it is all too much
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])} | set(words(KNOWN))
-        self.alone = {k for k in ("bad moment", "good moment", "gift") if sum(a["kind"] == k for a in self.own) >= OWN}
+        self.alone = {k for k in ("bad moment", "good moment", "gift", "chat") if sum(a["kind"] == k for a in self.own) >= OWN}
         self.lines_near = [*LINES, *self.own]
         self.shown = [once(d["said"]) for d in self.lines_near] + [once(r[-1]) for r in ROWS]
         self.streaming = [(d["message"].split("\n")[0], d["said"]) for d in LINES if used(d["said"])]  # lines that have a streamer word in them
@@ -394,7 +423,7 @@ class Brain:
     def matters(self, text):
         """How much everybody watching would react if this comment was answered: above 1 is worth it even in a busy chat, below 0 hardly anybody cares.
         On 30 comments that matter and 41 that do not, 99 of 100 pairs were in the right order."""
-        return 2.0 if asks_for_song(text) else self.odds(COMMENT_CHECK, text, "yes", "no", 3)  # a request always hears its no
+        return 2.0 if asks_for_song(text) or asks_if_recorded(text) else self.odds(COMMENT_CHECK, text, "yes", "no", 3)  # a request always hears its no, and nobody gets away with calling this a recording
 
     def examples(self):
         """What is in front of every line, always the same, so Luro reads it only once: some of each kind, and the owner's own answers that somebody else can follow."""
@@ -450,18 +479,19 @@ class Brain:
         what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
         if s.get("form") in ("mess", "huge"):
             return self.outburst(s, recent)
-        politics, real, song = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real, asks_for_song))
+        politics, real, song, taped = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real, asks_for_song, asks_if_recorded))
         song = song and not real
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
-        size = (4, 16) if real else (5, 18) if song else way[1:] if way else (3, 16) if s.get("short") else (5, 26)
+        size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 34) if s["kind"] == "chat" else (5, 26)
         hurry = size[1] <= RUSH
         notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "",
-                 "They want to pick the music. Say no and tease them a little." if song else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 "They want to pick the music. Say no and tease them a little." if song else "",
+                 f"They say this is a recording. It is not, it is live. Say so with their name, {s.get('user', '')}, and tease them: you are reading their comment right now." if taped else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else self.closest(s)
+        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
@@ -472,8 +502,8 @@ class Brain:
                 break
             said = [self.style.flavour(s["kind"], before, self.dice, len(set(s.get("names") or ())) == 1) for _ in (0, 1)]  # each of the two gets other words of the owner to talk with
             if s["kind"] == "chat":
-                said[1] = ""  # not every answer has a saying in it, and a forced one is worse than none
-            if not politics and not song and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
+                said = [said[0] if self.dice.random() < 0.25 else "", ""]  # the owner's own answers already show how they talk, and a saying that is asked for sounds forced
+            if not politics and not song and not taped and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
                 said[1] = hint  # what streamers say, in place of the owner's saying
             if alone and not hurry:
                 left = [m for m in MOVES[s["kind"] == "bad moment"] if m not in self.moved[-4:]]
@@ -485,15 +515,16 @@ class Brain:
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
-                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)):
+                text = answered(text) if s["kind"] == "chat" else text
+                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
                 demo = copied(once(text), self.shown)
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
-                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
-                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
+                         + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else choppy(text) if s["kind"] == "chat" and not (real or song or taped) else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
+                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if s["kind"] != "chat" and not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
                          + (1.5 * max(0, copied(once(text), [once(scene)]) - 2) + (1.5 if len(text.split()) < 12 and not hurry else 0) if alone else 0))  # read out like a report, or over after the first shout
                 if real:
                     wrong += 2.5 * len(gags(text) & {g for j in self.jokes[-12:] for g in gags(j["said"])}) + 2 * max(0, copied(once(text), [once(j["said"]) for j in self.jokes] + [once(c[2]) for c in CAUGHT]) - 3)
@@ -503,10 +534,10 @@ class Brain:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
-            fresh_one = [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)] or [c for c in PLAIN_NO if song and not any(once(c[2]) == once(b) for b in before)]
+            fresh_one = [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)] or [(q, mood, said.format(who=s.get("user", "dude"))) for q, mood, said in sorted(TAPED, key=lambda t: TAPE.search(t[0])[0].lower() not in s["message"].lower()) if taped and not any(copied(once(said.format(who=s.get("user", "dude"))), [once(b)]) > 5 for b in before)] or [c for c in PLAIN_NO if song and not any(once(c[2]) == once(b) for b in before)]
             if not fresh_one:
                 return None
-            _, mood, text = fresh_one[int(self.dice.integers(len(fresh_one)))]
+            _, mood, text = fresh_one[0 if taped else int(self.dice.integers(len(fresh_one)))]  # "a loop?" is no answer to "this is an old video"
             if real:
                 self.joked("", text)  # an answer they can laugh about, instead of silence
             return {"mood": mood, "speed": "normal", "text": text, "cut": False, "copied": 0, "again": 0, "now": scene, "sense": CLEAR}
@@ -514,7 +545,7 @@ class Brain:
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
         if not hurry and not (alone and len(best[1]["text"].split()) > SHOUT - 3):
             best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
-        if s["kind"] in ("chat", "quiet") and not hurry:
+        if s["kind"] == "quiet" and not hurry:  # in chat it writes its own by now, where somebody would really think
             best[1]["text"] = self.style.loose(best[1]["text"], before, self.dice)
         if real:
             self.joked(best[1]["idea"], best[1]["text"])
