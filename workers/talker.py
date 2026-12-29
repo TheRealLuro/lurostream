@@ -590,7 +590,7 @@ class Talker:
         self.current, self.next, self.later, self.start_at = line, self.later, None, 0.0
         first = min((m["at"] for m in line.topic["moments"]), default=None)
         self.stats.append({"start": now, "end": now + line.seconds(), "after": None if first is None else round(now - first, 2), "about": line.topic["moments"][0]["what"] if line.topic["moments"] else "quiet", "text": line.text, "mood": line.mood})
-        self.recent.append(line.out)
+        self.recent.append({**line.out, "at": time.time()})
         who = next((m for m in line.topic["moments"] if m["what"] == "chat"), None)
         for who in (m for m in line.topic["moments"] if m["what"] == "chat"):
             self.director.memory.chat(who["user"], who["text"], line.text)

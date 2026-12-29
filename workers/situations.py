@@ -3,6 +3,7 @@
 None of this is ever said out loud. Luro reads it, looks at how the owner talks, and makes up a new line every time.
 """
 import re
+import time
 import unicodedata
 from pathlib import Path
 
@@ -335,7 +336,7 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up.
     In a `small` live there is no crowd that such a topic could be for: there it was heard as somebody who talks to himself. So he talks about his run, or to somebody who is there."""
     run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
-    ideas = [*([("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE)] if any(t["gifts"] for t in memory.today.values()) else []), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
+    ideas = [*([("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE)] if any(t["gifts"] and time.time() - t["at"] < 180 for t in memory.today.values()) else []), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
              ("goal", f"Your best ever is {best} levels in a row, and right now you have {run or 'none'}. Say that you will beat it." if run < best else f"You have {run} levels in a row, your best run ever. Say how far you want to go.", ["hype", "chill"]),
              ("play", "Show off how good you are at this game.", ["sarcastic", "laughing", "chill"]),
              ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work.", ["chill", "sarcastic"]),
@@ -359,6 +360,8 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     fresh = [i for i in ideas if i[0] not in memory.topics[-max(3, len({i[0] for i in ideas}) - 2):]] or ideas
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
+    if what == "person":
+        memory.brought_up(person)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
     life = any(what == o[0] for o in opinions) or what in ("ask", "how", "goal", "person")  # only the rest is about what happens in the game right now
     return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, small=small, form="quiet", names=names if what == "ask" else [],

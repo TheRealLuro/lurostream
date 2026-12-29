@@ -1,11 +1,15 @@
 """What the twin remembers about viewers and about this stream. Kept in <data>/viewers.json on this PC."""
 import json
+import re
 import time
 from pathlib import Path
 
-from situations import called
+from situations import WISH, called
 
+DARES = re.compile(r"\b(?:lose|losing|lost|fail\w*|die|dying|dead|crash\w*|mess(?:ing)? (?:up|you)|end (?:you|your|this|it)|your streak|cooked|trash|garbage|suck\w*|too easy)\b", re.I)
+ABOUT_ME = re.compile(r"\b(?:i|i'm|im|i've|ive|my|mine)\b", re.I)
 KEEP = 5  # messages from each viewer
+AGAIN = 20 * 60  # seconds until the same thing about the same person may come up again
 AWAY = 3 * 3600  # seconds. Whoever was here less than that ago was here on this stream, even when the voice was started again in between
 
 
@@ -13,7 +17,7 @@ class Memory:
     def __init__(self, file=None):
         self.file, self.topics, self.today, self.lines = Path(file) if file else None, [], {}, []
         self.people = json.loads(self.file.read_text(encoding="utf-8")) if self.file and self.file.exists() else {}
-        self.began = time.time()
+        self.began, self.told = time.time(), {}  # `told`: what was brought up about whom, and when
 
     def person(self, name):
         new = name not in self.people
@@ -43,20 +47,27 @@ class Memory:
         p = self.person(name)
         p["said"] = (p["said"] + [{"them": text, "you": answer}])[-KEEP:]
 
-    def about(self, name, gift=False):
+    def about(self, name, gift=False, text=""):
         """What is worth knowing before talking to somebody, or nothing. A reaction to a gift is about what just happened, so only an old score counts there.
-        How often somebody was here stays out: it was read out like a file ("You have been here six times")."""
+        How often somebody was here stays out: it was read out like a file ("You have been here six times"). So were three things at once and their old
+        comments ("you always try to make me lose and you said this and that"), so it is one thing, once in a while. Of the comments only what they told about themselves counts.
+        And only when the comment calls for it: asked where he is from, he talked about the streak that they once ended, because that stood there."""
         p, t = self.people.get(name), self.today.get(name)
         if not p or not t:
             return ""
-        out = []
-        if p["ended"]:
+        out = [f'told you: "{s["them"]}"' for s in p["said"][::-1] if ABOUT_ME.search(s["them"]) and len(s["them"].split()) > 3][:1] if not gift and len(text.split()) < 4 and not (DARES.search(text) or WISH.search(text)) else []
+        game = gift or bool(DARES.search(text) or WISH.search(text))  # they want him to lose, so what they did to him belongs here
+        if p["ended"] and game:
             out.append(f"once ended a streak of {p['ended']}")
-        if p["hurt"] + p["helped"] > 1 and not gift:
+        if p["hurt"] + p["helped"] > 1 and game and not gift:
             out.append("mostly tries to make you lose" if p["hurt"] > p["helped"] * 1.5 else "mostly helps you" if p["helped"] > p["hurt"] * 1.5 else "sometimes helps and sometimes hurts you")
-        if p["said"] and not gift:
-            out.append("said earlier: " + "; ".join(f'"{s["them"]}"' for s in p["said"][-2:]))
-        return f"What you remember about {called(name)}: {', '.join(out)}." if out else ""
+        now = time.time()
+        for fact in out:
+            key = (name, fact.split(" a streak")[0])
+            if now - self.told.get(key, -AGAIN) >= AGAIN:
+                self.told[key] = now
+                return f"What you remember about {called(name)}: {fact}."
+        return ""
 
     def here(self, within=300):
         """Who wrote or sent something in the last minutes, so they are most likely still watching."""
@@ -67,13 +78,21 @@ class Memory:
         found = []
         for name, t in self.today.items():
             p, ago = self.people[name], time.time() - t["at"]
-            if p["ended"] and t["gifts"]:
+            if p["ended"] and t["gifts"] and time.time() - self.told.get((name, "once ended"), -AGAIN) >= AGAIN:
                 found.append((name, f"they ended a streak of {p['ended']} and you did not forget."))
             elif t["gifts"] >= 2:
                 found.append((name, f"they sent {t['gifts']} gifts today and {'you are still alive' if p['hurt'] >= p['helped'] else 'you owe them one'}."))
             elif t["gifts"] and ago > 60:
                 found.append((name, "they went quiet after one gift. Maybe they gave up."))
-        return dice.choice(found) if found else None
+        found = [f for f in found if time.time() - self.told.get(f, -AGAIN) >= AGAIN]
+        one = dice.choice(found) if found else None
+        return one
+
+    def brought_up(self, person):
+        """`somebody` was only an idea among others. This one is really said."""
+        self.told[person] = time.time()
+        if "ended a streak" in person[1]:
+            self.told[(person[0], "once ended")] = time.time()
 
     def save(self):
         if self.file:

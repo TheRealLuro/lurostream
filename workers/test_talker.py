@@ -166,10 +166,10 @@ def test_memory_of_a_viewer(tmp_path):
     later = Memory(file)
     assert later.about("mia.plays") == ""  # not here yet today
     later.person("mia.plays")
-    told = later.about("mia.plays")
-    assert "streams" not in told and "streak of 12" in told and "puppy" in told and "make you lose" in told
     told = later.about("mia.plays", gift=True)  # a gift is answered with what it did, not with a file about the viewer
-    assert "streak of 12" in told and "puppy" not in told and "make you lose" not in told
+    assert "streams" not in told and "streak of 12" in told and "puppy" not in told and "make you lose" not in told
+    told = [later.about("mia.plays", text=t) for t in ("where are you from in real life", "hi", "hi", "you are going to lose")]  # one thing at a time, and only where it belongs
+    assert told[0] == told[2] == "" and "puppy" in told[1] and "streak" not in told[1] and "make you lose" in told[3], told
 
 
 def test_names_and_limits():
@@ -742,7 +742,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(game=None, prepare=lambda game: None, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+    made = lambda sense: SimpleNamespace(game=None, prepare=lambda game: None, same_talk=Brain.same_talk, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot, warmth: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
@@ -760,6 +760,30 @@ def test_a_small_gift_or_a_comment_does_not_wait_behind_a_hello_or_talk_about_no
     w = World(monkeypatch)
     w.run(30, [(0.1, now), (6.0, {"what": "join", "user": "Lena", "viewers": 2}), (6.4, gift(1, coins=1))])
     assert said(w, "gift")[0] < said(w, "join")[0] < 25  # and the hello still comes
+
+
+def test_only_what_belongs_to_the_same_talk_is_in_front_of_a_line():
+    from brain import Brain
+    at = talker.time.time()
+    r = [{"now": "Posty says: watch out", "text": "Out of what?", "at": at - 400}, {"now": "Posty says: games frozen", "text": "It is moving here.", "at": at - 60},
+         {"now": "You talk while you play. Dare chat.", "text": "Come on, chat!", "at": at - 5}]
+    assert Brain.same_talk({"kind": "chat", "user": "Posty", "message": "ayo?"}, r) == r[1:2]
+    assert Brain.same_talk({"kind": "chat", "user": "Lena", "message": "hi"}, r) == []
+    assert Brain.same_talk({"kind": "quiet", "message": "Dare chat."}, r) == [] and Brain.same_talk({"kind": "join", "message": "Kai just started watching."}, r) == []
+    assert Brain.same_talk({"kind": "bad moment", "message": "fell"}, r) == r[2:] and Brain.same_talk({"kind": "bad moment", "message": "fell"}, r[:2]) == []
+
+
+def test_a_memory_is_one_thing_and_comes_up_once():
+    import random
+    m = Memory()
+    m.gift(gift(1, "Posty")), m.gift(gift(2, "Posty")), m.ended("Posty", 106)
+    for text in ("watch out", "games frozen"):
+        m.chat("Posty", text, "ok")
+    assert m.about("Posty", text="ayo?") == m.about("Posty", text="what level is this") == ""
+    told = [m.about("Posty", text="we want you to lose") for _ in range(4)]
+    assert told[0].count("106") == 1 and "make you lose" in told[1] and told[2:] == ["", ""], told
+    assert not any("watch out" in t or "frozen" in t for t in told)  # nobody reads old comments back to somebody
+    assert not any(m.somebody(random.Random(i)) and "106" in m.somebody(random.Random(i))[1] for i in range(9))  # and small talk does not start with it again
 
 
 def test_what_is_in_front_of_every_line_is_read_once_per_game():
@@ -806,7 +830,7 @@ def test_comments_that_wait_together_are_answered_one_by_one():
     def line(s, recent, about, tries):
         asked.append((s["user"], s["message"], len(recent), about)); return {"text": f"To {s['user']}.", "mood": "chill", "speed": "fast"}
     two = [dict(what="chat", user="Lena", text="w stream"), dict(what="chat", user="Marcus", text="skill issue")]
-    out = Brain.lines(SimpleNamespace(line=line), {**situations.comments(two), "moments": two}, [], lambda u, gift=False: f"knows {u}")
+    out = Brain.lines(SimpleNamespace(line=line), {**situations.comments(two), "moments": two}, [], lambda u, gift=False, text="": f"knows {u}")
     assert out["text"] == "To Lena. To Marcus." and [a[0] for a in asked] == ["Lena", "Marcus"]
     assert [a[2] for a in asked] == [0, 1] and asked[1][3] == "knows Marcus"  # the second answer knows the first
 

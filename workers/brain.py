@@ -504,16 +504,26 @@ class Brain:
                 break
         return out[::-1]
 
-    def lines(self, s, recent=(), about=lambda user, gift=False: ""):
+    def lines(self, s, recent=(), about=lambda user, gift=False, text="": ""):
         """Like line(), but comments that wait together get one answer each, said one after the other. In one line for two people, Luro mixed them up or forgot one."""
         ms = s.get("moments") or ()
         if s.get("form") != "chats" or len(ms) < 2:
-            return self.line(s, recent, " ".join(filter(None, (about(u, s["kind"] != "chat") for u in dict.fromkeys(m.get("user") for m in ms) if u))))
+            return self.line(s, recent, " ".join(filter(None, (about(u, s["kind"] != "chat", s["message"] if s["kind"] == "chat" else "") for u in dict.fromkeys(m.get("user") for m in ms) if u))))
         said = []
         for m in ms:
-            if one := self.line({**comments([m]), "way": ("", 5, 18)}, [*recent, *said], about(m["user"]), tries=2):
+            if one := self.line({**comments([m]), "way": ("", 5, 18)}, [*recent, *said], about(m["user"], text=m["text"]), tries=2):
                 said.append(one)
         return {**said[0], "text": " ".join(x["text"] for x in said), "now": situation(s["kind"], "", s["message"])} if said else None
+
+    @staticmethod
+    def same_talk(s, recent):
+        """What he said before that belongs to this line, for the language model to go on from. With his last two lines in front of everything, he kept
+        coming back to them, however little they had to do with it. What he should not repeat is checked with all of them, see `before`."""
+        now = time.time()
+        if s["kind"] == "chat":  # what was said to the same person
+            who = f"{called(s['user'])} says:" if s.get("user") else None
+            return [r for r in recent if who and r["now"].startswith(who) and now - r.get("at", now) < 300][-1:]
+        return [] if s["kind"] in ("quiet", "join", "follow") else [r for r in recent if now - r.get("at", now) < 12][-1:]  # the same moment goes on
 
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
@@ -526,7 +536,8 @@ class Brain:
         wish = s["kind"] == "chat" and not (real or taped) and bool(WISH.search(s["message"]))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
-        size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 34) if s["kind"] == "chat" else (5, 26)
+        size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 16 if len(s["message"].split()) < 3 else 34) if s["kind"] == "chat" else (5, 26)  # nobody holds a speech about "ayo?"
+        talk = self.same_talk(s, recent)
         hurry = size[1] <= RUSH
         notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
@@ -558,7 +569,7 @@ class Brain:
                 new = [i for i in IDEAS if i not in [j["idea"] for j in self.jokes[-len(IDEAS) + 4:]]]
                 said = ideas = [new[int(i)] for i in self.dice.permutation(len(new))[:2]]
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
-            for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
+            for slot, out in enumerate(self.both.map(lambda slot: self.go_on(talk, told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(ended(HANGING.sub("", ended(fresh(out["text"], before)))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
                 if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "follow" and not (THANKS.search(text) and "follow" in text.lower()) or s["kind"] in ("join", "follow") and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
