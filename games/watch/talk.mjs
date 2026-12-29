@@ -1,7 +1,7 @@
-// The game's side of the talking. When a talker (workers/talker.py) listens, a gift waits until its reaction is ready, so the event and
-// the voice come together. Viewers see a stream seconds late anyway, so they cannot notice the wait. Without a talker nothing waits.
+// The game's side of the talking. When a talker (workers/talker.py) listens, it is told about a gift first and lets it happen at once, or a little
+// later when too much is going on. It must not wait for the reaction: a viewer who sees nothing for eight seconds thinks that the gift did nothing.
 import { Moments, standing } from "/_play/moments.mjs";
-const HOLD = 8; // seconds a gift waits at most, so a talker that hangs can never stop the game
+const HOLD = 1; // seconds a gift waits at most, so a talker that hangs can never stop the game
 
 export function talk(page, game, me, levels, happened = () => {}, caption = () => {}, moment = () => {}) {
   const moments = new Moments(game), held = new Map();

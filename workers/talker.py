@@ -39,7 +39,6 @@ ROOT = Path(__file__).resolve().parent.parent
 RATE = 24000
 AHEAD = 2.2  # seconds before a line ends, the next one is chosen. Late enough to know the latest, early enough to be ready
 EARLY = 4.5  # the same when a gift is waiting, so that its reaction is ready the moment the line ends
-REACT = 0.3  # seconds between seeing something and the first sound, as with a person
 BREATH = (0.8, 1.4)  # seconds between two lines. With half of that one ran into the next, and nothing had time to land
 REST = (3.5, 9.0)  # seconds of silence before it starts talking by itself. Nobody talks all the time
 ALONE = (22, 40)  # the same in a small live where nobody writes. With one viewer, talking all the time was heard as talking to himself
@@ -50,7 +49,7 @@ TALKING = 0.1  # how loud normal talk is, before the page makes it louder
 IN_HAND = 1.0  # seconds of a line that must be there before it starts
 CAUGHT_AGAIN = 60  # seconds until somebody who calls this an AI gets an answer again
 TOGETHER = 1  # one comment at a time. The others were not worth an answer, or somebody asked the same
-GAP = (7, 16)  # seconds between two comments that it picks, in a quiet and in a busy chat. In between it plays, talks about the game or says nothing
+GAP = (4, 16)  # seconds between two comments that it picks, in a quiet and in a busy chat. In between it plays, talks about the game or says nothing
 HEARD = 4.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
 PATIENT = 2.5  # unless a gift has waited longer than this: a late reaction to an event is worse than a comment without an answer
 BIG = 99  # coins. Whoever sends that much always gets an answer
@@ -449,6 +448,7 @@ class Talker:
     def __init__(self, brain, speech, mixer, director, port, tell, gains=None):
         self.brain, self.speech, self.mixer, self.director, self.port, self.tell, self.gains = brain, speech, mixer, director, port, tell, gains or {}
         self.jobs, self.recent, self.next, self.later, self.current, self.spare = queue.Queue(), [], None, None, None, None
+        self.freed = set()  # gifts whose event has happened
         self.thinking, self.start_at, self.calm_at, self.released, self.stats = None, 0.0, time.perf_counter() + 1.5, 0.0, []
         self.results, self.takes = queue.Queue(), 1.2  # seconds that Luro needs for a line, lately
         threading.Thread(target=self.think, daemon=True).start()
@@ -478,6 +478,10 @@ class Talker:
     def step(self, now):
         """Called a hundred times a second. Everything that is said is decided here."""
         d, mixer = self.director, self.mixer
+        # The event of a gift happens at once. It used to wait for the reaction, up to eight seconds on top of the delay of the stream, and nobody saw any more that it came from their gift.
+        if fresh := [m["id"] for m in d.waiting if m["what"] == "gift" and m["id"] not in self.freed]:
+            self.freed.update(fresh)
+            self.post(release=fresh)
         if d.passed:
             self.post(release=[m["id"] for m in d.passed])
             d.passed = []
@@ -565,16 +569,13 @@ class Talker:
     def begin(self, now):
         line = self.next
         if not self.start_at:
-            gifts = [m["id"] for m in line.topic["moments"] if m["what"] == "gift"]
             line.take()
             if len(line.sound) < RATE * IN_HAND and not line.whole:
                 return  # enough in hand, so it does not run dry when the graphics card is busy
             line.level()
-            if gifts:
-                self.post(release=gifts)  # the event happens now, and the reaction follows it
             ended = self.stats[-1]["end"] if self.stats else 0
             calm, chatting = line.topic.get("quiet"), line.topic["kind"] == "chat"
-            self.start_at = max(now + (REACT if gifts else 0), self.calm_at if calm else 0, 0 if line.topic.get("short") else ended + self.director.dice.uniform(*(BREATH if not chatting else GLANCE if self.director.waiting else READING)))
+            self.start_at = max(now, self.calm_at if calm else 0, 0 if line.topic.get("short") else ended + self.director.dice.uniform(*(BREATH if not chatting else GLANCE if self.director.waiting else READING)))
         if now < self.start_at:
             return
         new, done = line.take()

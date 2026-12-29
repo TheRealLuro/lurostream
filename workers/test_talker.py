@@ -585,12 +585,13 @@ def test_an_event_is_louder_than_a_comment_however_softly_the_voice_said_it():
     assert spoken("hurt", 0.05) > 1.25 * spoken("chat", 0.2)
 
 
-def test_the_event_and_the_voice_come_together(monkeypatch):
+def test_the_event_happens_at_once_and_the_voice_follows(monkeypatch):
     w = World(monkeypatch)
     w.run(12, [(6, gift(7, coins=30))])
     freed = next(t for t, m in w.posts if 7 in m.get("release", ()))
     heard = next(t for t, m in w.said if m["said"]["about"] == "gift")
-    assert 0.2 <= heard - freed <= 0.6 and freed - 6 < 5.5
+    assert freed - 6 < 0.1 and heard - freed < 5.5
+    assert sum(7 in m.get("release", ()) for _, m in w.posts) == 1
 
 
 @pytest.mark.parametrize("at", [9.0, 11.0, 13.0, 14.0, 15.5, 17.0, 18.3, 20.0])

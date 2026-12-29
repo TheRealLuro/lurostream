@@ -109,6 +109,15 @@ if (!(typeof __quiet < "u" && __quiet)) {
     return made;
   };
 }
+/** Camera wobble only tilts the view, and in a round pipe a tilt looks nearly the same as none. So the view also swings from side to side. */
+if (!(typeof __quiet < "u" && __quiet)) {
+  const look = Lh.lookAt;
+  Lh.lookAt = function (x, y, z) {
+    if (typeof x !== "number" || kg < 0.01) return look.call(this, x, y, z);
+    const t = performance.now() / 1000;
+    return look.call(this, x + Math.sin(t * 2.1) * 9 * kg, y, z + Math.sin(t * 1.3 + 1) * 6 * kg);
+  };
+}
 /** Our own rule: the longer the streak, the faster everything goes. 1 is the game's own speed. */
 let __pace = 1;
 { const speed = Zf; Zf = (plan, t) => speed(plan, t) * __pace; }

@@ -542,7 +542,7 @@ class Brain:
         if alone:  # the next gift waits until this is said, and longer lines made it wait for up to 16 seconds
             size, tries = (size[0], min(size[1], SHOUT)), min(tries, 2)
         for _ in range(tries):
-            if best and time.time() - began > 3:  # nobody waits longer for a slightly better line
+            if best and time.time() - began > (1.2 if best[0] < 8 else 3):  # nobody waits longer for a slightly better line. With every new rule more lines were written twice, and he took three seconds in place of one and a half
                 break
             said = [self.style.flavour(s["kind"], before, self.dice, len(set(s.get("names") or ())) == 1) for _ in (0, 1)]  # each of the two gets other words of the owner to talk with
             if s["kind"] == "chat":
@@ -574,7 +574,7 @@ class Brain:
                     wrong += 2.5 * len(gags(text) & {g for j in self.jokes[-12:] for g in gags(j["said"])}) + 2 * max(0, copied(once(text), [once(j["said"]) for j in self.jokes] + [once(c[2]) for c in CAUGHT]) - 3)
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1), **({"idea": ideas[slot]} if real else {})}
-            if best and best[0] < 2:
+            if best and best[0] < 3.5:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
