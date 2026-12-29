@@ -1,5 +1,5 @@
 // What viewers see on top of the game: the keyboard and mouse as they are really used, the goal, what is going on and who did it,
-// and what gifts do. Everything is drawn from the player's own hands and numbers.
+// and what gifts just did. Everything is drawn from the player's own hands and numbers.
 import { timersOf } from "/_play/moments.mjs";
 import { sound } from "/_watch/sound.mjs";
 const make = (tag, name, text) => { const e = document.createElement(tag); if (name) e.className = name; if (text !== undefined) e.textContent = text; return e; };
@@ -23,8 +23,6 @@ const STYLE = `#stream{--u:min(1vw,1.7778vh);--bad:#ff5a6e;--good:#35e0a1;--sun:
 #stream .now{right:calc(1.5*var(--u));top:calc(1.5*var(--u));width:calc(21*var(--u));display:grid;gap:calc(.5*var(--u))}#stream .now .card{position:relative;padding:calc(.5*var(--u)) calc(.9*var(--u))}
 #stream .now .row{display:flex;justify-content:space-between;gap:1em}#stream .now .row>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#stream .now .bar{height:calc(.42*var(--u));margin:calc(.25*var(--u)) 0 0}
 #stream .hurts .bar i{background:var(--bad)}#stream .helps .bar i{background:var(--good)}#stream .hurts .row>span:first-child::before{content:"\\25BC  ";color:var(--bad)}#stream .helps .row>span:first-child::before{content:"\\25B2  ";color:var(--good)}
-#stream .menu{right:calc(1.5*var(--u));bottom:calc(1.5*var(--u));display:flex;align-items:center;gap:.4em;font-size:1.15em}#stream .menu b{color:var(--sun);font-variant-numeric:tabular-nums}#stream .menu .helps{color:#7df0c2}#stream .menu .hurts{color:#ff9aa6}
-#stream .coin{width:1.05em;height:1.05em;border-radius:50%;background:radial-gradient(circle at 50% 50%,#ffd54a 0 38%,#e8a800 42% 58%,#ffe58a 62%);box-shadow:inset 0 0 0 .07em #b97f00}
 #stream .sent{left:50%;top:26%;transform:translate(-50%,-.6em) scale(.96);opacity:0;transition:opacity .18s,transform .18s;text-align:center;font-size:1.5em;white-space:nowrap;max-width:80%;overflow:hidden;text-overflow:ellipsis}
 #stream .sent.on{opacity:1;transform:translate(-50%,0)}#stream .sent.hurts{box-shadow:inset 0 0 0 calc(.2*var(--u)) var(--bad)}#stream .sent.helps{box-shadow:inset 0 0 0 calc(.2*var(--u)) var(--good)}
 #stream .clock{display:none}
@@ -34,10 +32,11 @@ const STYLE = `#stream{--u:min(1vw,1.7778vh);--bad:#ff5a6e;--good:#35e0a1;--sun:
 /* One slim line for the streak. */
 #stream.tall .goal{left:5vw;right:5vw;width:auto;top:12.8vh;padding:calc(.42*var(--u)) calc(1.1*var(--u));display:flex;align-items:center;gap:calc(.55*var(--u));line-height:1.2;white-space:nowrap}#stream.tall .goal small{display:none}
 #stream.tall .goal b{font-size:1.45em}#stream.tall .goal .bar{flex:1;height:calc(.5*var(--u));margin:0 calc(.4*var(--u))}#stream.tall .goal .clock{display:block;font-size:1.15em;font-variant-numeric:tabular-nums}
-/* One line for what is going on: a gift that just came in, or else what is active, or else what a gift would do. */
+/* One line for what is going on: a gift that just came in, or else what is active. What gifts would do is not shown: a list that changed every
+   few seconds looked like gifts that nobody had sent. */
 #stream.tall .now{left:3vw;right:3vw;width:auto;top:17.4vh;display:flex;justify-content:center;gap:calc(.4*var(--u));transition:opacity .15s}#stream.tall .now .card{padding:calc(.22*var(--u)) calc(.75*var(--u));font-size:.95em;white-space:nowrap}#stream.tall .now .bar,#stream.tall .now em{display:none}#stream.tall .now .row{gap:.5em}#stream.tall .now .row>span:last-child{opacity:.75;font-variant-numeric:tabular-nums}
-#stream.tall .sent,#stream.tall .menu{left:50%;right:auto;bottom:auto;top:17.4vh;width:max-content;max-width:90vw;padding:calc(.3*var(--u)) calc(1.1*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateX(-50%)}
-#stream.tall .menu{font-size:1.05em;transition:opacity .25s}#stream.tall.busy .menu,#stream.tall.fresh .now{opacity:0}
+#stream.tall .sent{left:50%;right:auto;bottom:auto;top:17.4vh;width:max-content;max-width:90vw;padding:calc(.3*var(--u)) calc(1.1*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transform:translateX(-50%)}
+#stream.tall.fresh .now{opacity:0}
 #stream.tall .sent{z-index:2;font-size:1.12em;background:#0b1020e0}#stream.tall .sent br{display:none}#stream.tall .sent b{margin-left:.45em}#stream.tall .sent.hurts b{color:#ff8d9b}#stream.tall .sent.helps b{color:var(--good)}#stream.tall .sent.hurts,#stream.tall .sent.helps{box-shadow:none}
 /* The hands, small and without a box. */
 #stream.tall .hands{left:5vw;bottom:37vh;background:none;padding:0;gap:calc(1*var(--u));opacity:.92}#stream.tall .keys,#stream.tall.pipe .keys{grid-template-columns:repeat(4,calc(2.05*var(--u)));gap:calc(.28*var(--u))}#stream.tall.pipe .keys{grid-template-columns:repeat(2,calc(2.05*var(--u)))}
@@ -64,12 +63,11 @@ export function stream(page, game, me, levels, tall = false) {
   // A rounded line circles the mouse and sits where the mouse is really going. The faster, the longer and brighter.
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), arc = document.createElementNS("http://www.w3.org/2000/svg", "circle"), go = [0, 0];
   svg.setAttribute("viewBox", "0 0 100 100"); for (const [k, v] of [["cx", 50], ["cy", 50], ["r", 44], ["pathLength", 360]]) arc.setAttribute(k, v); svg.append(arc); mouse.append(svg); card("hands", keys, mouse);
-  // What is going on, what gifts do, and who just sent something.
-  const now = make("div", "now"), menu = card("menu"), sent = card("sent"); now.style.position = "absolute"; box.append(now);
+  // What is going on, and who just sent something.
+  const now = make("div", "now"), sent = card("sent"); now.style.position = "absolute"; box.append(now);
   document.body.append(box);
   const timers = timersOf(game), rows = new Map(), by = new Map();
-  let clock = 0, slow = 1, sentUntil = 0, menuAt = -99, prices = [], page_ = 0;
-  fetch("/_menu").then((r) => r.json()).then((p) => { prices = p.map((r) => ({ ...r, events: r.events.filter((e) => e !== "Remove Jail Time") })).filter((r) => r.events.length); }).catch(() => {});
+  let clock = 0, slow = 1, sentUntil = 0;
 
   const put = (e, text) => { if (e.textContent !== text) e.textContent = text; }, n = (v) => Math.floor(v).toLocaleString("en");
   function goals() {
@@ -97,7 +95,7 @@ export function stream(page, game, me, levels, tall = false) {
     if (f.shields > 0) list.push(["shield", `Shield x${f.shields}`, "help", null]);
     // On a phone there is room for three, so what hurts comes first.
     if (tall) list.sort((a, b) => (a[2] === "help") - (b[2] === "help"));
-    box.classList.toggle("busy", list.length > 0 || clock < sentUntil + 0.2); list.length = Math.min(list.length, tall ? 3 : 7);
+    list.length = Math.min(list.length, tall ? 3 : 7);
     for (const [id, r] of rows) if (!list.some((l) => l[0] === id)) { r.box.remove(); rows.delete(id); }
     for (const [id, event, kind, t] of list) {
       let r = rows.get(id);
@@ -105,12 +103,6 @@ export function stream(page, game, me, levels, tall = false) {
       r.most = Math.max(r.most, t ?? 0);
       put(r.what, event); put(r.who, by.get(event) ?? ""); put(r.time, t === null ? "" : `${Math.ceil(t)}s`); r.fill.style.width = `${(100 * (t ?? 0)) / (r.most || 1)}%`;
     }
-  }
-  function gifts() {
-    if (clock - menuAt < (tall ? 4 : 6) || !prices.length) return;
-    menuAt = clock;
-    const p = prices[page_++ % prices.length], what = p.events[page_ % Math.min(p.events.length, 3)], coin = make("i", "coin"), does = make("span", p.kinds?.[what] === "help" ? "helps" : "hurts", what);
-    menu.replaceChildren(coin, make("b", "", n(p.coins)), does);
   }
   return {
     /** Something a viewer sent has just happened. Names come from viewers, so they are only ever put in as text. */
@@ -132,7 +124,7 @@ export function stream(page, game, me, levels, tall = false) {
       left.classList.toggle("on", garden ? !!me.keys.Space?.down : me.alive);
       if (clock > sentUntil) { sent.classList.remove("on"); box.classList.remove("fresh"); }
       if ((slow += dt) < 0.1) return;
-      slow = 0; goals(); going(); gifts();
+      slow = 0; goals(); going();
     },
   };
 }
