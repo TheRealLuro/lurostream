@@ -742,11 +742,22 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(game=None, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+    made = lambda sense: SimpleNamespace(game=None, prepare=lambda game: None, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot, warmth: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
     assert Brain.line(made([-4.0, -2.0]), told) is None  # a short silence is better than nonsense
+
+
+def test_what_is_in_front_of_every_line_is_read_once_per_game():
+    from types import SimpleNamespace
+    from brain import Brain
+    from concurrent.futures import ThreadPoolExecutor
+    asked = []
+    b = SimpleNamespace(game=None, ready_for=False, both=ThreadPoolExecutor(2), go_on=lambda recent, now, near, moods, speeds, most, slot: asked.append((b.game, slot, len(near) + len(recent), most)))
+    for game in (None, None, "dropper", None, "dropper", "strimmer"):
+        Brain.prepare(b, game)
+    assert sorted(asked, key=str) == sorted([(g, slot, 0, 1) for g in (None, "dropper", "strimmer") for slot in (0, 1)], key=str)  # at both desks, with nothing that changes behind it
 
 
 def test_a_disaster_is_yelled_and_not_shrugged_off():

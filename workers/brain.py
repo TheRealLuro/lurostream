@@ -350,6 +350,7 @@ class Brain:
 
         everything = build(data)
         self.game = None  # what is being played on this stream
+        self.ready_for = False  # the game for which the language model knows by heart what is in front of every line
         self.address, self.answers = address, [a for a in everything if a["about"] != PRIVATE]
         self.own = own(data)
         # Longer answers in chat where the owner explains something. Without them Luro learned the words and not how one thought leads to the next.
@@ -517,7 +518,7 @@ class Brain:
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
         what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
-        self.game = s.get("game") or self.game
+        self.prepare(s.get("game"))
         if s.get("form") in ("mess", "huge"):
             return self.outburst(s, recent)
         politics, real, song, taped = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real, asks_for_song, asks_if_recorded))
@@ -651,6 +652,14 @@ class Brain:
         if s.get("form") in ("hurt", "help", "crowd") and re.search(r"\banother\b|\bagain\b", text, re.I) and not re.search(r"\bagain\b|\btime already\b|\ball the time\b|\bone more\b|\banother\b", s["message"]):
             off += 2.5  # "another tornado", and it was the first one
         return off + (3 if bad and SHRUG.search(text) and "nothing" not in (s.get("way") or [""])[0] else 0)
+
+    def prepare(self, game):
+        """Lets the language model read once what is in front of every line. It keeps its place only 256 tokens before the end of a request, and
+        the end is different for every line. So without this it read all 3000 tokens again each time, which took longer than the writing."""
+        self.game = game or self.game
+        if self.ready_for != self.game:
+            self.ready_for = self.game
+            list(self.both.map(lambda slot: self.go_on((), "Mia says: hi", (), ("chill",), ("fast",), 1, slot), (0, 1)))
 
     def go_on(self, recent, now, near, moods, speeds, most, slot=0, warmth=WARMTH):
         """One line from Luro as {mood, speed, text, cut}, or None."""
