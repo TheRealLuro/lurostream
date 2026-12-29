@@ -338,7 +338,7 @@ def test_it_answers_and_does_not_hand_the_question_back():
     from brain import answered, choppy
     assert answered("Kai, summer, because it is warm. What about you?") == "Kai, summer, because it is warm."
     assert answered("Summer. It's always summer, so yeah. So, tell me, what about you?") == "Summer. It's always summer, so yeah."
-    assert answered("Why would you say that, bro?") == "Why would you say that, bro?"
+    assert answered("Who told you that, man?") == "Who told you that, man?"
     talk = "Summer or winter? Um, summer. It's summer, because in winter my hands get cold and then I can't play, so yeah, summer."
     remarks = "Summer is my favorite, Kai! I'm built different, bro! You guys are so crazy! What a day this is!"
     assert choppy(talk) < 1 < 3 < choppy(remarks)
