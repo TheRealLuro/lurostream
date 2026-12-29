@@ -749,6 +749,19 @@ def test_a_line_that_makes_no_sense_is_not_said():
     assert Brain.line(made([-4.0, -2.0]), told) is None  # a short silence is better than nonsense
 
 
+def test_a_small_gift_or_a_comment_does_not_wait_behind_a_hello_or_talk_about_nothing(monkeypatch):
+    now = {"what": "now", "game": "dropper", "level": 5, "streak": 4, "best": 60, "goal": 10, "viewers": 2}
+    said = lambda w, about: [t for t, m in w.said if m.get("said", {}).get("about") == about]
+    for at in np.arange(14, 34, 1.7):  # at any moment of a silence, with something in hand that waits for its end
+        for what, about in ((gift(1, coins=1), "gift"), ({"what": "chat", "user": "kai", "text": "nice run"}, "chat")):
+            w = World(monkeypatch)
+            w.run(at + 12, [(0.1, now), (at, what)])
+            assert said(w, about) and said(w, about)[0] - at < 7.5, (at, about, w.said)
+    w = World(monkeypatch)
+    w.run(30, [(0.1, now), (6.0, {"what": "join", "user": "Lena", "viewers": 2}), (6.4, gift(1, coins=1))])
+    assert said(w, "gift")[0] < said(w, "join")[0] < 25  # and the hello still comes
+
+
 def test_what_is_in_front_of_every_line_is_read_once_per_game():
     from types import SimpleNamespace
     from brain import Brain

@@ -210,6 +210,10 @@ class Director:
     def back(self, topic):
         """Something bigger came first. Gifts and comments are never forgotten."""
         self.waiting += [m for m in topic["moments"] if m["what"] in ("gift", "chat", "join", "follow")]
+        if any(m["what"] == "join" for m in topic["moments"]):
+            self.greet_at = 0.0  # nobody was greeted
+        if any(m["what"] == "follow" for m in topic["moments"]):
+            self.fan_at = 0.0
 
 
 class Mixer:
@@ -538,7 +542,10 @@ class Talker:
             # A gift goes before anything smaller that has not been said yet, like a comment or a level that is done.
             first = top and top["what"] == "gift" and d.big(top) and topic["weight"] < top["weight"] and not topic.get("turn") and not any(m["what"] == "gift" for m in topic["moments"])
             chatting = topic.get("kind") == "chat" and top and not d.big(top)  # an answer that is being written gets said
-            if top and not topic.get("short") and not chatting and (first or top["weight"] > topic["weight"] + SWITCH) and not self.start_at:
+            # Even a small gift or a comment goes before a hello, and everything goes before talk about nothing. That is written early and then waits for
+            # a silence, and a gift had to wait for the silence, then for the talk, and got its reaction ten seconds later.
+            idle = topic.get("quiet") or topic["moments"] and all(m["what"] == "join" for m in topic["moments"]) and top and top["what"] in ("gift", "chat")
+            if top and idle or top and not topic.get("short") and not chatting and (first or top["weight"] > topic["weight"] + SWITCH) and not self.start_at:
                 self.drop()
         if not self.spare and not self.thinking and not self.next and d.game and d.now and left > ahead + 0.9 and not top:
             self.ask(situations.spare(d.now, d.game) | {"weight": 0, "moments": []})  # Luro has nothing else to do now
