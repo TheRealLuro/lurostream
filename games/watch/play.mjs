@@ -78,6 +78,6 @@ page.before = (t) => {
   app?.frame(dt);
   show();
   streak();
-  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify({ ...me.facts(), ...(levels ? { levels: levels.facts() } : {}), picture: smooth.facts() }) }).catch(() => {}); }
+  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify({ ...me.facts(), ...(levels ? { levels: levels.facts() } : {}), picture: smooth.facts() }) }).then((r) => r.text()).catch(() => {}); } // an answer that nobody reads stays open. Five a second, and after an hour the page died in the middle of a stream
 };
 page.ready = true;

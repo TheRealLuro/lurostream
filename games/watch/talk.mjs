@@ -7,7 +7,7 @@ export function talk(page, game, me, levels, happened = () => {}, caption = () =
   const moments = new Moments(game), held = new Map();
   let clock = 0, since = 0, listening = false, line = Promise.resolve();
   // One after another, so they arrive in the order in which they happened.
-  const tell = (m) => { if (listening) line = line.then(() => fetch("/_moments", { method: "POST", body: JSON.stringify(m) })).catch(() => {}); };
+  const tell = (m) => { if (listening) line = line.then(() => fetch("/_moments", { method: "POST", body: JSON.stringify(m) })).then((r) => r.text()).catch(() => {}); };
   const now = () => standing(game, me.facts(), levels?.facts());
   const happen = ({ g, m }) => { held.delete(m.id); moments.began(m); page.live(g); happened(m); };
   return {
