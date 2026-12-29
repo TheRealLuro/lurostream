@@ -637,3 +637,15 @@ def test_how_loud_a_mood_is_comes_out_the_same_for_every_kind_of_recording(tmp_p
         (tmp_path / f"lines/{i}.json").write_text(json.dumps({"status": "kept", "groups": ["voice-hype" if loud else "voice-chill"]}), encoding="utf-8")
     got = loudness(tmp_path)
     assert 20 * np.log10(got["hype"] / got["chill"]) == pytest.approx(6, abs=0.3)
+
+
+def test_jokes_for_those_who_say_ai_are_remembered_and_never_deny_it(tmp_path):
+    from brain import CAUGHT, IDEAS, Brain, gags
+    from types import SimpleNamespace
+    b = SimpleNamespace(jokes=[], joke_file=tmp_path / "jokes.json")
+    for i in range(70):
+        Brain.joked(b, IDEAS[i % len(IDEAS)], f"joke {i}")
+    kept = json.loads(b.joke_file.read_text(encoding="utf-8"))
+    assert len(kept) == 60 and kept[-1]["said"] == "joke 69"
+    assert gags("Beep boop, my circuits hurt") == {"beep", "boop", "circuit"} and not gags("Bro, watch this level.")
+    assert len({c[2] for c in CAUGHT}) == len(CAUGHT) and len(set(IDEAS)) == len(IDEAS) >= 12

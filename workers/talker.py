@@ -30,9 +30,10 @@ from pathlib import Path
 import numpy as np
 
 import situations
-from limits import allowed
+from limits import allowed, asks_if_real
 from memory import Memory
 from situations import WEIGHT, called
+from tied import tied
 
 ROOT = Path(__file__).resolve().parent.parent
 RATE = 24000
@@ -45,6 +46,7 @@ READING = (0.8, 1.8)  # seconds it takes to look at chat before answering
 GLANCE = (0.5, 0.9)  # the same while something else is waiting
 TALKING = 0.1  # how loud normal talk is, before the page makes it louder
 IN_HAND = 1.0  # seconds of a line that must be there before it starts
+CAUGHT_AGAIN = 60  # seconds until somebody who calls this an AI gets an answer again
 TOGETHER = 1  # one comment at a time. The others were not worth an answer, or somebody asked the same
 GAP = (7, 16)  # seconds between two comments that it picks, in a quiet and in a busy chat. In between it plays, talks about the game or says nothing
 HEARD = 4.0  # seconds after which a comment gets the next turn, once two gifts in a row had theirs
@@ -306,8 +308,8 @@ class Speech:
 
     def __init__(self, voice, log):
         folder = ROOT / "models/qwen3-tts-gguf"
-        self.child = subprocess.Popen(["uv", "run", "--no-project", "--quiet", "--script", str(ROOT / "workers/voice.py"), str(voice), str(folder / "qwen-tokenizer-12hz-Q8_0.gguf"), "me"],
-                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8")
+        self.child = tied(subprocess.Popen(["uv", "run", "--no-project", "--quiet", "--script", str(ROOT / "workers/voice.py"), str(voice), str(folder / "qwen-tokenizer-12hz-Q8_0.gguf"), "me"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8"))
         self.lines, self.ready = {}, threading.Event()
         threading.Thread(target=self.listen, daemon=True).start()
 
@@ -631,7 +633,7 @@ def main():
 
     threading.Thread(target=commands, daemon=True).start()
     tell(ready=True, answers=len(brain.answers), louder={k: round(v, 2) for k, v in talker.gains.items()})
-    began, look, saved, number = time.perf_counter(), 0.0, time.time(), 0
+    began, look, saved, number, caught = time.perf_counter(), 0.0, time.time(), 0, float("-inf")
     try:
         while not stop.is_set() and speech.child.poll() is None:
             now = time.perf_counter()
@@ -656,10 +658,13 @@ def main():
             if now > look and not any(m["what"] == "chat" for m in director.waiting):
                 look, busy = now + 0.3, picker.a_minute(time.time())
                 choice = picker.pick(time.time(), least=bar(busy))
-                if choice["id"]:
+                e = next((e for e in picker.events if e.id == choice["id"]), None)
+                if e and asks_if_real(e.text) and now < caught + CAUGHT_AGAIN:  # everybody writes it at once, and one joke is enough
+                    picker.events.remove(e)
+                elif e:
                     look = now + float(np.interp(busy, (3, 20), GAP))
-                    e = next(e for e in picker.events if e.id == choice["id"])
-                    picker.answered(choice["id"], time.time())
+                    caught = now if asks_if_real(e.text) else caught
+                    picker.answered(e.id, time.time())
                     director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": WEIGHT["chat"][0], "id": None})
             talker.finished(now)
             talker.step(now)

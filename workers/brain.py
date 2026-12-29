@@ -28,6 +28,7 @@ from demos import LINES, own
 import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, DENIES, MACHINE, allowed, asks_if_real
+from tied import tied
 from situations import BIG, EVENTS, RUSH, called, comments, hail, named
 from spoken import spoken
 from streamer import KNOWN, ROWS, SHARE, offer, overdone, used
@@ -65,6 +66,17 @@ CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, ac
           ("is this real", "laughing", "You're crazy, dude, you come in here and that's your first question? Beep boop, sit down and watch."),
           ("stop lying we know its ai", "annoyed", "You're crazy, bro, you're actually crazy. My circuits are hurting right now!"), ("are you even real", "sarcastic", "Ask my cousin, he's a toaster. Okay, chat, next level."),
           ("this guy is a bot lol", "shocked", "What? You are insane, dude! Mods, unplug him, not me!")]
+# Another idea every time, because the same joke twice sounds more like a machine than anything else.
+IDEAS = ["Call them crazy for it", "Act like you just got caught", "Tell the mods to do something about it", "Say that an update is coming, or that your battery is low", "Brag that a machine is beating them at everything",
+         "Talk about your family of kitchen machines", "Ask them to solve a captcha first", "Offer to do their homework", "Say that this answer costs extra", "Thank the great detective", "Pretend to glitch in the middle of the sentence",
+         "Ask who told them, because that was a secret", "Say they are the first one you will not let use your charger", "Make fun of how long it took them to notice"]
+GAGS = "beep boop circuit toaster silicon battery update charger captcha homework detective medal unplug sarcasm module glitch oil bolts wires software factory microwave blender fridge vacuum mods extra secret".split()
+
+
+def gags(text):
+    return {g for g in GAGS if re.search(rf"\b{g}", text, re.I)}
+
+
 CLEAR = 3  # from here on a line makes sense, see sense()
 NONSENSE = 0.5  # below this nothing is said at all
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
@@ -88,11 +100,11 @@ def start_luro():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(LURO if luro else QWEN),
+    server = tied(subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(LURO if luro else QWEN),
                                "-ngl", "99", "-c", "24576", "-np", "4", "--jinja", "--cache-ram", "0",  # it kept 5 GB of old prompts in memory, and the desks have theirs anyway. Four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
                                *(["--swa-full"] if luro else []), *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if luro and LIKE and LIKE_ME.exists() else []),
                                 "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
-                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr)
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr))
     address = f"http://127.0.0.1:{port}"
     for _ in range(240):
         if server.poll() is not None:
@@ -276,6 +288,11 @@ class Brain:
             found = lingo.load(data)["sayings"]
         lingo.learn(found)
         self.style = Style(everything, self.own)
+        self.joke_file = Path(data) / "jokes.json"  # what was said to those who called this an AI
+        try:
+            self.jokes = json.loads(self.joke_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.jokes = []
         self.moved, self.bursts = [], []  # the last of the MOVES, and of the shouts when it is all too much
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])} | set(words(KNOWN))
@@ -454,10 +471,11 @@ class Brain:
                 left = [m for m in MOVES[s["kind"] == "bad moment"] if m not in self.moved[-4:]]
                 said[1] = left[int(self.dice.integers(len(left)))]
                 self.moved.append(said[1])
-            if real:  # the joke is enough
-                said = ["", ""]
+            if real:  # the joke is enough. Both desks get an idea that was not used lately
+                new = [i for i in IDEAS if i not in [j["idea"] for j in self.jokes[-len(IDEAS) + 4:]]]
+                said = ideas = [new[int(i)] for i in self.dice.permutation(len(new))[:2]]
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
-            for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
+            for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text):
                     continue
@@ -469,18 +487,19 @@ class Brain:
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
                          + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
                          + (1.5 * max(0, copied(once(text), [once(scene)]) - 2) + (1.5 if len(text.split()) < 12 and not hurry else 0) if alone else 0))  # read out like a report, or over after the first shout
-                if real and re.search(r"\bbeep\b", text, re.I) and any(re.search(r"\bbeep\b", b, re.I) for b in before):
-                    wrong += 3  # funny once
+                if real:
+                    wrong += 2.5 * len(gags(text) & {g for j in self.jokes[-12:] for g in gags(j["said"])}) + 2 * max(0, copied(once(text), [once(j["said"]) for j in self.jokes] + [once(c[2]) for c in CAUGHT]) - 3)
                 if best is None or wrong < best[0]:
-                    best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
+                    best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1), **({"idea": ideas[slot]} if real else {})}
             if best and best[0] < 2:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
-            fresh_one = [c for c in CAUGHT if real and not any(c[2] in b for b in before)]
+            fresh_one = [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)]
             if not fresh_one:
                 return None
-            _, mood, text = fresh_one[int(self.dice.integers(len(fresh_one)))]  # an answer they can laugh about, instead of silence
+            _, mood, text = fresh_one[int(self.dice.integers(len(fresh_one)))]
+            self.joked("", text)  # an answer they can laugh about, instead of silence
             return {"mood": mood, "speed": "normal", "text": text, "cut": False, "copied": 0, "again": 0, "now": scene, "sense": CLEAR}
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
@@ -488,7 +507,17 @@ class Brain:
             best[1]["text"] = self.style.twice_over(s["kind"], best[1]["text"], before, self.dice, s.get("names") or ())
         if s["kind"] in ("chat", "quiet") and not hurry:
             best[1]["text"] = self.style.loose(best[1]["text"], before, self.dice)
+        if real:
+            self.joked(best[1]["idea"], best[1]["text"])
         return best[1]
+
+    def joked(self, idea, said):
+        """Kept for the next streams, too."""
+        self.jokes = [*self.jokes, {"idea": idea, "said": said}][-60:]
+        try:
+            self.joke_file.write_text(json.dumps(self.jokes, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
 
     def outburst(self, s, recent=()):
         """Shouts that need no thought: a short one at everybody when so much happens that nobody could say what, and a scream for whoever sent a huge gift."""
