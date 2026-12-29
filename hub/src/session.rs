@@ -361,6 +361,7 @@ impl Session {
             passed_over: self.turn.passed_over(),
             session: self.id.clone(),
             warnings: report.warnings.clone(),
+            ..Default::default()
         })?;
         self.planner.set_answered(&event, true);
         self.last = Some(Saved { filmed: !filmed.is_empty(), item_id, turn: self.turn.clone(), reaction: event.reaction, mood, report });

@@ -231,12 +231,20 @@ class Picker:
         self.answers: list[Answer] = []
         self.said: deque = deque(maxlen=40)
         self.X, self.y = [], []
-        if self.log and self.log.exists():
-            for line in self.log.read_text(encoding="utf-8").splitlines():
-                row = json.loads(line)
-                if len(row["x"]) == len(FEATURES) + 2:  # answers judged by an older set of clues do not fit
-                    self.X.append(row["x"])
-                    self.y.append(row["reward"])
+        if self.log:
+            logs = [self.log]
+            live_log = self.log.with_name("live_picks.jsonl")
+            if live_log != self.log and live_log.exists():
+                logs.append(live_log)
+            for log_path in logs:
+                if log_path.exists():
+                    for line in log_path.read_text(encoding="utf-8").splitlines():
+                        if not line.strip():
+                            continue
+                        row = json.loads(line)
+                        if len(row["x"]) == len(FEATURES) + 2:  # answers judged by an older set of clues do not fit
+                            self.X.append(row["x"])
+                            self.y.append(row["reward"])
 
     def event(self, e: Event) -> None:
         e.new = e.user not in self.people

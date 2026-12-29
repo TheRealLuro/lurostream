@@ -13,9 +13,9 @@ use std::time::Duration;
 
 #[derive(Default)]
 pub struct CollectState {
-    mics: Option<Vec<Mic>>,
+    pub(super) mics: Option<Vec<Mic>>,
     /// Open only while "Test mic" is on. Never written to disk.
-    test: Option<Box<dyn Input>>,
+    pub(super) test: Option<Box<dyn Input>>,
     /// Slowly falling peak, so the meter is readable.
     held_level: f32,
     cameras: Option<Vec<Webcam>>,
@@ -333,7 +333,7 @@ impl HubApp {
                     ui.label(theme::small(amount).color(if done { theme::ACCENT } else { theme::MUTED }));
                 });
             });
-            theme::progress(ui, goal.have / goal.want.max(1.0), ui.available_width());
+            theme::progress_colored(ui, goal.have / goal.want.max(1.0), ui.available_width(), 7.0, theme::CHART_PALETTE[n % theme::CHART_PALETTE.len()]);
         }
         if let Some(s) = &mut self.session {
             if let Some(mood) = pick {
@@ -409,27 +409,33 @@ impl HubApp {
             ui.add_space(4.0);
             theme::card(ui).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(theme::bold("Before you start"));
+                let how = if self.settings.fake_chat {
+                    "React naturally, 2-10s replies with occasional longer stories."
+                } else {
+                    "Talk like you do with a friend — exaggerate, argue, tell stories."
+                };
+                ui.horizontal(|ui| {
+                    ui.label(theme::bold("Before you start"));
+                    theme::pill(ui, "Headphones on · No noise filter", theme::MUTED);
+                    theme::help_tip(ui, how);
+                });
                 let on_camera: &[&str] = if self.settings.no_camera { &[] } else { &[
                     "Chest up, headset on, with plenty of light on your face. A dim room makes the camera slow.",
                     "Hands away from your face while you talk, and nobody else in the picture.",
                     "Turn off tracking and beauty effects in EMEET Studio, then close it. The picture has to hold still.",
                 ] };
-                let how = if self.settings.fake_chat {
-                    "React, don't read. 2 to 10 seconds is best, with a longer story now and then."
-                } else {
-                    "Talk like you do with a friend: tell the whole story, exaggerate, argue. Luro learns how you talk, never what you told."
-                };
-                for tip in [
-                    "Headphones on, and the same distance from the mic every time.",
-                    "No music, game sound, NVIDIA Broadcast or noise removal.",
-                    how,
-                ].iter().chain(on_camera) {
-                    ui.horizontal_top(|ui| {
-                        ui.label(RichText::new("•").color(theme::ACCENT));
-                        ui.add(egui::Label::new(*tip).wrap());
-                    });
-                }
+                egui::CollapsingHeader::new("Recording tips").default_open(false).show(ui, |ui| {
+                    for tip in [
+                        "Headphones on, and the same distance from the mic every time.",
+                        "No music, game sound, NVIDIA Broadcast or noise removal.",
+                        how,
+                    ].iter().chain(on_camera) {
+                        ui.horizontal_top(|ui| {
+                            ui.label(RichText::new("•").color(theme::ACCENT));
+                            ui.add(egui::Label::new(*tip).wrap());
+                        });
+                    }
+                });
             });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -796,12 +802,9 @@ fn level_meter(ui: &mut Ui, level: f32) {
         l if l > -45.0 => ("Quiet", theme::WARN),
         _ => ("Silence", theme::MUTED),
     };
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 4.0, theme::LINE);
-    let mut bar = rect;
-    bar.set_width(rect.width() * ((loud + 60.0) / 60.0).clamp(0.0, 1.0));
-    ui.painter().rect_filled(bar, 4.0, color);
-    ui.label(RichText::new(word).size(12.5).color(color));
+    theme::progress_colored(ui, ((loud + 60.0) / 60.0).clamp(0.0, 1.0), ui.available_width(), 8.0, color);
+    ui.add_space(2.0);
+    theme::pill(ui, word, color);
 }
 
 /// Each chatter keeps the same colour.

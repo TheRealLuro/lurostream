@@ -25,11 +25,14 @@ impl HubApp {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(20)).show(ui, |ui| {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 theme::page(ui, PAGE, |ui| {
-                    self.next_card(ui, step.as_ref(), &mut act);
+                    let overall = overall_share(&list);
+                    self.next_card(ui, step.as_ref(), overall, &mut act);
                     ui.add_space(8.0);
                     for section in &list {
                         self.section_card(ui, section, step.as_ref().is_some_and(|s| s.section == section.title), &mut act);
                     }
+                    ui.add_space(10.0);
+                    overview_charts(ui, &list, overall);
                 });
             });
         });
@@ -37,11 +40,15 @@ impl HubApp {
         self.perform(act);
     }
 
-    fn next_card(&mut self, ui: &mut Ui, step: Option<&Step>, act: &mut Action) {
+    fn next_card(&mut self, ui: &mut Ui, step: Option<&Step>, overall: f32, act: &mut Action) {
         theme::card(ui).stroke(Stroke::new(1.5, theme::ACCENT)).inner_margin(18).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let Some(s) = step else {
-                ui.label(theme::bold("Everything is collected").size(20.0));
+                ui.horizontal(|ui| {
+                    theme::mini_ring(ui, 64.0, 1.0, "100%", theme::ACCENT);
+                    ui.add_space(10.0);
+                    ui.label(theme::bold("Everything is collected").size(20.0));
+                });
                 return;
             };
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 96.0), Layout::right_to_left(Align::Center), |ui| {
@@ -58,20 +65,24 @@ impl HubApp {
                     *act = s.action.clone();
                 }
                 ui.add_space(12.0);
-                ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                    ui.label(theme::small("Next"));
-                    ui.label(theme::bold(&s.title).size(20.0));
-                    let about = match &self.transcriber {
-                        Some(t) if s.action == Action::WriteOut && !t.ready => "Getting ready. The first time downloads what it needs.",
-                        _ => s.about,
-                    };
-                    ui.add(egui::Label::new(theme::muted(about)).wrap());
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        if let Some(share) = share(&s.need) {
-                            theme::progress(ui, share, 240.0);
-                        }
-                        ui.label(amount(&s.need));
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    theme::mini_ring(ui, 72.0, overall, &format!("{:.0}%", overall * 100.0), theme::ACCENT);
+                    ui.add_space(10.0);
+                    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                        ui.label(theme::small("Next"));
+                        ui.label(theme::bold(&s.title).size(20.0));
+                        let about = match &self.transcriber {
+                            Some(t) if s.action == Action::WriteOut && !t.ready => "Getting ready. The first time downloads what it needs.",
+                            _ => s.about,
+                        };
+                        ui.add(egui::Label::new(theme::muted(about)).wrap());
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if let Some(share) = share(&s.need) {
+                                theme::progress(ui, share, 240.0);
+                            }
+                            ui.label(amount(&s.need));
+                        });
                     });
                 });
             });
@@ -240,4 +251,78 @@ fn tick(ui: &mut Ui, done: bool) {
     } else {
         p.circle_stroke(c, 7.5, Stroke::new(1.5, theme::MUTED));
     }
+}
+
+fn overall_share(list: &[Section]) -> f32 {
+    if list.is_empty() {
+        return 0.0;
+    }
+    let sum: f32 = list.iter().map(|s| share(&s.total).unwrap_or_else(|| if s.done() { 1.0 } else { 0.0 })).sum();
+    (sum / list.len() as f32).clamp(0.0, 1.0)
+}
+
+fn overview_charts(ui: &mut Ui, list: &[Section], overall: f32) {
+    if list.is_empty() {
+        return;
+    }
+    theme::card(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(theme::bold("Collection Analytics & Progress Graph").size(16.0));
+            theme::help_tip(ui, "Visual breakdown of completed vs remaining targets across each checklist section.");
+        });
+        ui.add_space(6.0);
+        let slices: Vec<_> = list
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let sh = share(&s.total).unwrap_or_else(|| if s.done() { 1.0 } else { 0.0 }).clamp(0.0, 1.0);
+                theme::ChartSlice {
+                    label: s.title.to_owned(),
+                    value: sh.max(0.02),
+                    color: theme::CHART_PALETTE[i % theme::CHART_PALETTE.len()],
+                    detail: format!("{:.0}% · {}", sh * 100.0, amount(&s.total)),
+                }
+            })
+            .collect();
+        let bars: Vec<_> = list
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let sh = share(&s.total).unwrap_or_else(|| if s.done() { 1.0 } else { 0.0 }).clamp(0.0, 1.0);
+                let short = match s.title {
+                    "Voice and personality" => "Voice",
+                    "What you answer" => "Answers",
+                    "Picking comments" => "Picker",
+                    "Before you start" => "Setup",
+                    other => other,
+                };
+                theme::BarEntry {
+                    label: short.into(),
+                    share: sh,
+                    value_label: format!("{:.0}% ({})", sh * 100.0, amount(&s.total)),
+                    color: if s.done() { theme::ACCENT } else { theme::CHART_PALETTE[i % theme::CHART_PALETTE.len()] },
+                    tooltip: s.about.into(),
+                }
+            })
+            .collect();
+        ui.columns(2, |cols| {
+            theme::subtle_card(&cols[0]).show(&mut cols[0], |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(theme::bold("Overall Mix"));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    theme::sector_chart(ui, 126.0, 0.58, &format!("{:.0}%", overall * 100.0), "COMPLETE", &slices);
+                    ui.add_space(8.0);
+                    theme::chart_legend(ui, &slices);
+                });
+            });
+            theme::subtle_card(&cols[1]).show(&mut cols[1], |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(theme::bold("Section Goals"));
+                ui.add_space(4.0);
+                theme::vertical_bar_chart(ui, 126.0, &bars);
+            });
+        });
+    });
 }

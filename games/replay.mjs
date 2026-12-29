@@ -6,8 +6,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Practice, SENSES } from "./lib/strimmer.mjs";
 import { ROUTE, EDGES } from "./play/route.mjs";
+import { MAP_SENSES } from "./play/map_features.mjs";
 
-const NEW = [...ROUTE, ...EDGES], WIDE = 1 / 180 * Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const NEW = [...ROUTE, ...EDGES, ...MAP_SENSES], WIDE = 1 / 180 * Math.PI, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The line through the later part of a stretch, and where the walker got onto it. The start still belongs to the turn. */
 function straight(P, from, to) {

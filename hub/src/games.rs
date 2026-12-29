@@ -150,6 +150,123 @@ impl Drop for Door {
     }
 }
 
+pub const WATCH_PORT: u16 = 7412;
+
+/// Summary of collected human game data and tabular exports on disk.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CollectedGameStats {
+    pub strimmer_sessions: u32,
+    pub strimmer_minutes: f32,
+    pub leaf_blower_sessions: u32,
+    pub leaf_blower_minutes: f32,
+    pub tabular_files: u32,
+}
+
+impl CollectedGameStats {
+    pub fn read(data: &Path) -> Self {
+        let mut out = Self::default();
+        let mine = data.join("games/mine");
+        if let Ok(entries) = std::fs::read_dir(&mine) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if let Some(game) = name.strip_suffix(".json").and_then(|s| {
+                    if s.starts_with("strimmer-") {
+                        Some("strimmer")
+                    } else if s.starts_with("leaf-blower-") {
+                        Some("leaf-blower")
+                    } else {
+                        None
+                    }
+                }) {
+                    let secs = std::fs::metadata(mine.join(format!("{}.bin", name.trim_end_matches(".json"))))
+                        .ok()
+                        .and_then(|_| {
+                            let val: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(entry.path()).ok()?).ok()?;
+                            let wide = val.get("senses")?.as_array()?.len() + val.get("hands")?.as_array()?.len();
+                            let bytes = std::fs::metadata(mine.join(format!("{}.bin", name.trim_end_matches(".json")))).ok()?.len() as usize;
+                            let steps = bytes / (4 * wide.max(1));
+                            Some(steps as f32 * 0.1)
+                        })
+                        .unwrap_or(0.0);
+                    if game == "strimmer" {
+                        out.strimmer_sessions += 1;
+                        out.strimmer_minutes += secs / 60.0;
+                    } else {
+                        out.leaf_blower_sessions += 1;
+                        out.leaf_blower_minutes += secs / 60.0;
+                    }
+                }
+            }
+        }
+        let tab = data.join("games/tabular");
+        if let Ok(dirs) = std::fs::read_dir(&tab) {
+            for d in dirs.flatten() {
+                if let Ok(files) = std::fs::read_dir(d.path()) {
+                    out.tabular_files += files.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "parquet")).count() as u32;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Runs `workers/train_all_games.py` in the background so one click trains bots using all collected human + tabular data.
+pub struct GameTrainJob {
+    child: Child,
+    pub log_path: PathBuf,
+    pub status_path: PathBuf,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct GameTrainStatus {
+    pub state: String,
+    pub game: String,
+    pub message: String,
+    pub percent: f32,
+}
+
+impl GameTrainJob {
+    pub fn start(data: &Path, target: &str, seconds: u32) -> Result<Self> {
+        let log_path = data.join("games/train_all.log");
+        let status_path = data.join("games/train_all.status.json");
+        std::fs::create_dir_all(data.join("games"))?;
+        let log = std::fs::File::create(&log_path)?;
+        let err = log.try_clone()?;
+        let mut cmd = Command::new("uv");
+        cmd.args(["run", "--no-project", "--quiet", "--script"])
+            .arg(crate::worker::worker("train_all_games.py")?)
+            .arg(std::path::absolute(data)?)
+            .args(["--game", target, "--seconds", &seconds.to_string(), "--status"])
+            .arg(std::path::absolute(&status_path)?)
+            .stdout(Stdio::from(log))
+            .stderr(Stdio::from(err));
+        hide_console(&mut cmd);
+        let child = cmd.spawn().context("Could not start game training from collected data")?;
+        Ok(Self { child, log_path, status_path })
+    }
+
+    pub fn try_wait(&mut self) -> Option<bool> {
+        match self.child.try_wait() {
+            Ok(Some(s)) => Some(s.success()),
+            _ => None,
+        }
+    }
+
+    pub fn status(&self) -> GameTrainStatus {
+        std::fs::read_to_string(&self.status_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for GameTrainJob {
+    fn drop(&mut self) {
+        kill_tree(&mut self.child);
+    }
+}
+
 /// The real game in a window of its own, with the best player so far or with the owner playing. The window closes when this is dropped.
 pub struct Watching(Child);
 
@@ -158,10 +275,18 @@ impl Watching {
     /// With `stream` the picture is made for viewers.
     /// With `tiktok` the gifts and comments of that LIVE come in.
     pub fn start(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<Picture>, tiktok: Option<&str>) -> Result<Self> {
+        Self::start_with_session(game, crowd, folder, stream, tiktok, None)
+    }
+
+    /// Launches the game configured for live human stream collection with synced session metadata.
+    pub fn start_with_session(game: &str, crowd: &str, folder: Option<&Path>, stream: Option<Picture>, tiktok: Option<&str>, session_id: Option<&str>) -> Result<Self> {
         let mut cmd = Command::new("node");
         cmd.arg(script("games", "watch.mjs")?).args([game, "--crowd", crowd]);
         if let Some(folder) = folder {
             cmd.arg("--mine").arg(folder);
+        }
+        if let Some(sid) = session_id {
+            cmd.args(["--live", "1", "--session", sid]);
         }
         if let Some(p) = stream {
             cmd.args(["--stream", if p.tall { "tall" } else { "wide" }]);

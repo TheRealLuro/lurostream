@@ -10,6 +10,7 @@ pub mod brain;
 pub mod camera;
 pub mod chat;
 pub mod checklist;
+pub mod live_collect;
 pub mod music;
 pub mod obs;
 pub mod quality;

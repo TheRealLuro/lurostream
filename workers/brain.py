@@ -85,7 +85,7 @@ NOBODY = re.compile(r"\b(?:you|y'all|you guys|chat|everybody|everyone|somebody|s
 
 # He read out how much of a level was done, and begged a chat of two people to write.
 READS = re.compile(r"\bpercent\b|\d ?%|\bhalf ?way\b", re.I)
-BEGS = re.compile(r"\bdead chat\b|\bchat(?:'s| is|'s so| is so) (?:dead|quiet|asleep|sleeping)\b|\b(?:talk|say something|write something|type something) to me\b|\bsay something\b|\b(?:is )?any(?:body|one) (?:even )?(?:there|here|alive|watching)\b|\bso quiet\b|\bwhy (?:is (?:nobody|no one)|are you all so quiet)\b", re.I)
+BEGS = re.compile(r"\bdead chat\b|\bchat(?:'s| is|'s so| is so) (?:dead|quiet|asleep|sleeping)\b|\b(?:talk|say something|write something|type something) to me\b|\bsay something\b|\b(?:is )?any(?:body|one) (?:even )?(?:there|here|alive|watching)\b|\bso quiet\b|\b(?:start|keep) (?:donating|gifting)\b|\bwhy (?:is (?:nobody|no one)|are you all so quiet)\b", re.I)
 
 
 def begging(scene, text):
@@ -107,9 +107,8 @@ def stranger(scene, text):
     return bool(BACK.search(text.replace("\u2019", "'"))) and not re.search(r"\b(?:back|miss\w*)\b", scene, re.I)
 
 
-WELCOMES = [("hype", "Yo, {who}! Welcome in, welcome in. You came just in time to watch chat ruin my run."), ("chill", "{who}, what's up, welcome to the stream. Get comfortable, because I'm about to beat this level."),
-            ("laughing", "Oh, {who} just joined! Welcome, welcome. Okay, now I have to play good, because somebody is watching."), ("chill", "Hey, {who}, good to see you. So, how's your day going?"),
-            ("hype", "{who} just pulled up! Welcome, welcome. Stay a while, this run is going places."), ("chill", "Welcome in, {who}. I'm just trying to stay alive over here, so wish me luck.")]
+WELCOMES = [("hype", "Yo, {who}! What's up, bro?"), ("chill", "Hey, {who}, welcome in."), ("chill", "What's up, {who}? How you doing?"),
+            ("laughing", "Oh, {who} is here! Yo, yo, welcome."), ("hype", "{who}! Welcome, welcome."), ("chill", "Yo, {who}, good to see you, dude.")]  # short, like somebody who is busy playing. Longer ones made every hello a little speech
 PLAIN_NO = [REQUESTS[2], REQUESTS[5], ("", "sarcastic", "Nah, bro, nobody touches the music but me."), ("", "laughing", "You guys can break my game, but the music is mine!")]  # these fit however somebody asks
 CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
           ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
@@ -211,7 +210,7 @@ def hollow(text):
 FILLERS = re.compile(r"\b(honestly|seriously|basically|literally|totally|absolutely|you know|i guess|period|i swear|trust me|clutch|chaos|just)\b", re.I)
 
 
-LIMP = re.compile(r"\b(nice one|i appreciate|appreciate (?:the|it|that)|i guess|kind of|sort of|a classic|it's (?:also|just|still)|that's just|not (?:even )?sure|pretty much|at least|i suppose|a bit|quite|simple as that|i need a (?:minute|moment)|whatever|annoying|ridiculous)\b", re.I)
+LIMP = re.compile(r"\b(nice one|you did it|i appreciate|appreciate (?:the|it|that)|i guess|kind of|sort of|a classic|it's (?:also|just|still)|that's just|not (?:even )?sure|pretty much|at least|i suppose|a bit|quite|simple as that|i need a (?:minute|moment)|whatever|annoying|ridiculous)\b", re.I)
 
 
 def piled(text, names):
@@ -349,7 +348,26 @@ def whole_numbers(text, told):
         n, a = int(n), "A" if m[0][0].isupper() else "a"
         return spoken(str(n)) if not 100 < n < 200 else f"{a} hundred and {spoken(str(n - 100)).lower()}"
     text = BY_DIGIT.sub(one, text)
-    return re.sub(r"(?<![\d,.$])1(0[1-9]|[1-9]\d)(?![\d%]|[,.]\d)", lambda m: "a hundred and " + spoken(str(int(m[1]))).lower() if "1" + m[1] in known else m[0], text)
+    text = re.sub(r"(?<![\d,.$])1(0[1-9]|[1-9]\d)(?![\d%]|[,.]\d)", lambda m: "a hundred and " + spoken(str(int(m[1]))).lower() if "1" + m[1] in known else m[0], text)
+    return re.sub(r"\b(that|this|the|my|your|a) a (?=hundred\b)", r"\1 ", text, flags=re.I)  # "until I hit that a hundred and six mark"
+
+
+# What a language model thinks a streamer sounds like. In one night "endless pipe" came 66 times, "listen up" 51 times and "like a boss" 30 times, and the owner says none of it.
+STOCK = re.compile(r"\b(?:chaos|wild (?:ride|stream)|train ?wreck|welcome aboard|buckle up|strap in|grab (?:a|some) (?:snack|seat|popcorn)\w*|stick around|like a (?:boss|pro|champ|king|ninja|leaf)|listen up|in for a|let's find out|don't (?:worry|blink)|"
+                   r"endless\w*|steer\w* through|weav\w+|nobody's business|g-?force|fresh meat|perfect time|get comfortable|piece of cake|child's play|show you how|in my sleep|like butter|bring it on|you picked a|name matches|a boss)\b", re.I)
+
+
+ABOUT_NAMES = re.compile(r"\b(?:names?|tags?|usernames?|handle|called)\b", re.I)  # "you got the name of a monkey or something?" to somebody who has just come in
+
+
+def stock(scene, text):
+    """How many of those are in a line, apart from what somebody else brought up."""
+    return len({m.lower() for m in STOCK.findall(text.replace("\u2019", "'"))} - {m.lower() for m in STOCK.findall(scene.split(" says: ", 1)[1])} if " says: " in scene else {m.lower() for m in STOCK.findall(text.replace("\u2019", "'"))})
+
+
+def not_forever(text):
+    """The owner does say "bro, bro, bro". "Ooh, ooh, ooh, ooh, ooh" in place of an answer is something else."""
+    return re.sub(r"\b(\w+)((?:[ ,.!?]+\1\b){3,})", lambda m: ", ".join([m[1]] + [m[1].lower()] * 2), text, flags=re.I)
 
 
 OTHER = re.compile(r"^@?([^\W\d_][\w.]{2,}) (?:is|isn'?t|does|doesn'?t|can'?t|won'?t|didn'?t|said|says|has|was|wants|thinks|likes|hates|left|speaks|plays)\b", re.I)
@@ -613,7 +631,7 @@ class Brain:
         wish = s["kind"] == "chat" and not (real or taped) and bool(WISH.search(s["message"]))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
-        size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 16 if len(s["message"].split()) < 3 else 34) if s["kind"] == "chat" else (5, 26)  # nobody holds a speech about "ayo?"
+        size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 16 if len(s["message"].split()) < 3 else 34) if s["kind"] == "chat" else (3, 10) if s["kind"] == "join" else (4, 15) if s["kind"] == "quiet" and s.get("small") else (5, 26)  # nobody holds a speech about "ayo?"
         talk, asked = self.same_talk(s, recent), self.asked(s, recent)
         other = somebody_else(s["message"], self.vocabulary) if s["kind"] == "chat" and s.get("user") else ""
         if not other and s["kind"] == "chat" and re.match(r"(?:he|she|they)(?:'?s|'?re)?\b", s["message"], re.I):  # still the one from their last comment
@@ -655,7 +673,7 @@ class Brain:
                 text = steady(ended(HANGING.sub("", ended(fresh(out["text"], before)))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
                 text = whole_numbers(TAIL.sub("", text) or text, f"{now} {s.get('stands', '')}")
-                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "follow" and not (THANKS.search(text) and "follow" in text.lower()) or s["kind"] in ("join", "follow") and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
+                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join") and (stock(scene, text) or CLEVER.search(text)) or s["kind"] in ("join", "follow") and ABOUT_NAMES.search(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "follow" and not (THANKS.search(text) and "follow" in text.lower()) or s["kind"] in ("join", "follow") and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
@@ -663,7 +681,7 @@ class Brain:
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else choppy(text) if s["kind"] == "chat" and not (real or song or taped) else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
-                         + (5 if hollow(text) else 0) + (worn(text, before, now, self.usual) if s["kind"] in ("quiet", "join", "chat") else 0) + (4 if s["kind"] == "quiet" and re.search(r"\bmods?\b|\bban", text, re.I) else 0) + (6 if untimely(text, s.get("stands")) else 0) + (2 * max(0, copied(once(text), [once(s["you"])]) - 1) + (4 if len(text.split()) < 9 else 0) if s.get("you") else 0) + (4 if other and other.lower() not in text.lower() else 0) + 9 * len(CURSES.findall(text)) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if s["kind"] != "chat" and not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
+                         + (5 if hollow(text) else 0) + (worn(text, before, now, self.usual) if s["kind"] in ("quiet", "join", "chat") else 0) + (4 if s["kind"] == "quiet" and re.search(r"\bmods?\b|\bban", text, re.I) else 0) + (6 if untimely(text, s.get("stands")) else 0) + (2 * max(0, copied(once(text), [once(s["you"])]) - 1) + (4 if len(text.split()) < 9 else 0) if s.get("you") else 0) + (4 if other and other.lower() not in text.lower() else 0) + 9 * len(CURSES.findall(text)) + 4 * stock(scene, text) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if s["kind"] != "chat" and not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
                          + (1.5 * max(0, copied(once(text), [once(scene)]) - 2) + (1.5 if len(text.split()) < 12 and not hurry else 0) if alone else 0))  # read out like a report, or over after the first shout
                 if real:
                     wrong += 2.5 * len(gags(text) & {g for j in self.jokes[-12:] for g in gags(j["said"])}) + 2 * max(0, copied(once(text), [once(j["said"]) for j in self.jokes] + [once(c[2]) for c in CAUGHT]) - 3)
@@ -774,7 +792,7 @@ class Brain:
         if not m:
             return None
         text, cut = re.sub(r"\s+", " ", m[3].replace("*", "")).strip(), choice["finish_reason"] == "length"
-        text = without_laughs(text)
+        text = not_forever(without_laughs(text))
         if not text:
             return None
         if cut and (whole := re.match(r".*[.!?]", text)):  # up to the last sentence that is complete

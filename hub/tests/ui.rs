@@ -954,3 +954,80 @@ fn events_can_be_priced_in_coins_or_turned_off() {
     click(&mut h, "Back to the usual prices");
     assert!(hub::games::Chat::read(h.state().lib.dir()).coins.is_empty());
 }
+
+#[test]
+fn live_collection_mode_excludes_dropper_and_shows_unified_training_buttons() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = app(dir.path());
+    std::fs::write(
+        h.state().lib.dir().join("live_comment_pairs.jsonl"),
+        "{\"user\":\"viewer1\",\"comment\":\"how's the game?\",\"reply\":\"super fun\"}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        h.state().lib.dir().join("live_gift_pairs.jsonl"),
+        "{\"user\":\"gifter1\",\"gift\":\"Rose\",\"reply\":\"yo thanks for the rose!\"}\n",
+    )
+    .unwrap();
+    h.state_mut().use_for_live(None, vec![speaker("CABLE Input (VB-Audio Virtual Cable)", false)]);
+
+    // 1. Live -> Stream -> "Me (Go Live & Collect Data)" hides Dropper, offers mic mixing, and shows My Lives counters & goals
+    click(&mut h, "Live");
+    assert!(h.query_by_label("My Lives Collection Progress & Goals").is_none());
+    click(&mut h, "Me (Go Live & Collect Data)");
+    assert!(h.query_by_label("Strimmer").is_some());
+    assert!(h.query_by_label("Leaf Blower").is_some());
+    assert!(h.query_by_label("Dropper").is_none());
+    assert!(h.query_by_label("Mix my mic into stream audio (CABLE Input)").is_some());
+    assert!(h.query_by_label("Start live collection stream").is_some());
+    assert!(h.query_by_label("My Lives Collection Progress & Goals").is_some());
+    assert!(h.query_by_label("Collection Mix & Readiness").is_some());
+    assert!(h.query_by_label("Voice Moods vs Goal").is_some());
+    assert!(h.query_all_by_label("Voice & Moods").next().is_some());
+    assert!(h.query_by_label("4 examples  ·  0:18 / 55:00").is_some());
+    // Toggle between Donut and Pie view & expand the 7-mood dropdown
+    click(&mut h, "Pie");
+    assert!(h.query_by_label("Mood breakdown (7 moods)").is_some());
+    click(&mut h, "Mood breakdown (7 moods)");
+    assert!(h.query_by_label("Live comment -> reply pairs").is_some());
+    assert!(h.query_by_label("1 / 150 examples").is_some());
+    assert!(h.query_by_label("Live gift -> thanks pairs").is_some());
+    assert!(h.query_by_label("1 / 40 examples").is_some());
+    assert!(h.query_by_label("Comment picker choices").is_some());
+    assert!(h.query_by_label("All 9 reaction categories").is_some());
+    assert!(h.query_by_label("1 / 120 ex  ·  0:05").is_some());
+    assert!(h.query_by_label("Strimmer (RL & maps)").is_some());
+    assert!(h.query_by_label("Leaf Blower (RL & maps)").is_some());
+
+    // Refresh counters updates immediately after new library items are added
+    let clip_id = h.state_mut().lib.add_line(&tone(2.0), 48_000, LineInfo {
+        groups: vec!["voice-chill".into(), "reaction-normal-chat".into()],
+        needs_review: true,
+        live_session: true,
+        clip_offset_ms: Some([1000, 3000]),
+        ..Default::default()
+    }).unwrap();
+    click(&mut h, "Refresh counters");
+    assert!(h.query_by_label("5 examples  ·  0:20 / 55:00").is_some());
+    assert!(h.query_by_label("2 / 120 ex  ·  0:07").is_some());
+
+    // 2. Games -> You play shows "Train all game AIs from collected data" without Dropper
+    click(&mut h, "Games");
+    click(&mut h, "You play");
+    assert!(h.query_by_label("Train all game AIs from collected data").is_some());
+    assert!(h.query_by_label("Play Strimmer").is_some());
+    assert!(h.query_by_label("Play Leaf Blower").is_some());
+    assert!(h.query_by_label("Play Dropper").is_none());
+
+    // 3. Train tab exposes unified all-collected-data buttons
+    click(&mut h, "Train");
+    assert!(h.query_by_label("Train EVERYTHING (Voice + Chat + Games)").is_some());
+    assert!(h.query_by_label("Train Game AIs from collected data").is_some());
+
+    // 4. Data -> Needs review queue works end-to-end
+    click(&mut h, "Data");
+    press(&mut h, egui::accesskit::Role::Button, "Needs review");
+    press(&mut h, egui::accesskit::Role::Button, &format!("Open line {clip_id}"));
+    click(&mut h, "Looks good (mark reviewed)");
+    assert!(h.query_by_label("No unreviewed live clips.").is_some());
+}

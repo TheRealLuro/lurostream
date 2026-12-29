@@ -10,10 +10,10 @@ from pathlib import Path
 from limits import allowed
 from spoken import number
 
-GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "strimmer": "cutting a huge lawn with a strimmer",
+GAMES = {"dropper": "falling really fast and trying not to hit a platform", "strimmer": "cutting a huge lawn with a strimmer",
          "leaf-blower": "blowing autumn leaves into shredders"}
 # What the owner's viewers see, in the words Luro reads. Without it he took a viewer for somebody who sits in the same room, and asked them what they were watching.
-PLAYS = {"dropper": "Dropper. You fall down an endless pipe and steer through the gaps in the platforms, faster with every level. Touch a platform and the streak is over",
+PLAYS = {"dropper": "Dropper. You fall, and every platform has a hole that you have to hit, faster with every level. Touch a platform and the streak is over",
          "strimmer": "Strimmer. You cut the grass of a whole football pitch before the time runs out, level after level. Too slow, and the streak is over",
          "leaf-blower": "Leaf Blower. You blow autumn leaves into shredders before the time runs out, level after level. Too slow, and the streak is over"}
 
@@ -333,12 +333,11 @@ def topics(file):
 
 # The same few ideas in the same few words came round every five minutes, and so did the lines about them. So there is another way to look at each.
 ANGLES = {"dare": ["Nobody has stopped you yet. Act a little disappointed about that.", "Say how sure you are that nobody in chat can end this run."],
-          "goal": ["You are at {run} right now. Say what you will do when you beat your record of {best} levels.", "You are at {run} levels in a row right now, and your record is {best}. Say if you believe in this run or not, and why."],
-          "play": ["Say that this game is way too easy for you right now.", "Admit that one of the last gaps scared you, and then act cool again.", "Give yourself a grade for how you play tonight."],
+          "goal": ["You are at {run} right now. Say what you will do when you beat your record of {best} levels.", "You are at {run} levels in a row right now, and your record is {best}. Say if you believe in this run or not, and why.", "Guess how many levels you get before somebody ends it."],
+          "play": ["Say that this game is way too easy for you right now.", "Admit that one of the last gaps scared you, and then act cool again.", "Give yourself a grade for how you play tonight.", "Say that you nearly lost it just now, and that you are fine."],
           "why": ["Say what the hardest part of this game is for you.", "Tell somebody who never played this the one thing they have to know."],
           "how": ["Tell new people what you are trying to do here."],
-          "fast": ["Say what falling this fast would do to a normal person.", "Say which is worse for you: a blurry screen, or falling too fast."],
-          "look": ["The level that you are in is called {name}. Say what you would call it."]}
+          "fast": ["Say which is worse for you: a blurry screen, or falling too fast."]}  # nothing about how a level looks: he only knows its name, and made up bowls of green jello
 ONCE = 25 * 60  # seconds until the same idea may come again
 
 
@@ -362,8 +361,6 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     if small:
         opinions = ()
         ideas = [i for i in ideas if i[0] != "ask"] + ([("fast", "The game gets faster with every level. Say how that feels for you right now.", ["hype", "shocked", "chill"])] if game == "dropper" else [])
-        if now.get("name"):
-            ideas += [("look", f"The level that you are in is called {now['name']}. Say what you think of how it looks.", ["chill", "laughing", "sarcastic"])]
         if there:
             names = [called(dice.choice(there))]
             ideas += [("ask", f"{names[0]} is watching. Ask {names[0]} one easy question about them or about your game, and stop there.", ["chill", "laughing"])] * 3

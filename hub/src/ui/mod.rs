@@ -143,6 +143,7 @@ impl HubApp {
         self.run_stream(ui.ctx());
         self.run_twin(ui.ctx());
         self.run_training(ui.ctx());
+        self.run_game_train(ui.ctx());
         self.run_session(ui);
         self.notice_bar(ui);
         match self.tab {
@@ -158,10 +159,16 @@ impl HubApp {
 
     fn tabs(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(theme::bold("lurostream").size(17.0));
-            ui.add_space(14.0);
+            ui.label(theme::bold("lurostream").size(17.5).color(theme::ACCENT));
+            ui.add_space(12.0);
             for (tab, name) in [(Tab::Checklist, "Checklist"), (Tab::Collect, "Collect"), (Tab::Data, "Data"), (Tab::Train, "Train"), (Tab::Games, "Games"), (Tab::Live, "Live"), (Tab::Twin, "Twin")] {
-                if ui.selectable_label(self.tab == tab, name).clicked() {
+                let selected = self.tab == tab;
+                let text = if selected {
+                    theme::bold(name).color(theme::TEXT)
+                } else {
+                    theme::muted(name)
+                };
+                if ui.selectable_label(selected, text).clicked() {
                     self.tab = tab;
                 }
             }
@@ -172,7 +179,15 @@ impl HubApp {
                         self.end_session();
                     }
                     ui.label(theme::small(theme::clock(seconds)));
-                    ui.label(egui::RichText::new("Session running").size(12.5).color(theme::RED));
+                    theme::pill(ui, "Session running", theme::RED);
+                });
+            } else if self.stream.collector.is_some() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    theme::pill(ui, "Live collecting", theme::ACCENT);
+                });
+            } else if self.stream.talk.is_some() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    theme::pill(ui, "Live streaming", theme::ACCENT);
                 });
             }
         });

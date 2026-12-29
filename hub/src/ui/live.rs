@@ -81,9 +81,15 @@ impl HubApp {
         let frame = |fill| egui::Frame::new().fill(fill).inner_margin(16);
         egui::Panel::left("live-left").exact_size(340.0).resizable(false).frame(frame(theme::PANEL)).show(ui, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
-                self.voice_section(ui);
-                ui.add_space(16.0);
-                self.obs_section(ui);
+                theme::card(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.voice_section(ui);
+                });
+                ui.add_space(10.0);
+                theme::card(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    self.obs_section(ui);
+                });
             });
         });
         egui::CentralPanel::default().frame(frame(theme::BG)).show(ui, |ui| {
@@ -120,8 +126,20 @@ impl HubApp {
     }
 
     fn voice_section(&mut self, ui: &mut Ui) {
-        let title = ui.label(theme::bold("Voice"));
         self.pick_voice();
+        let mut title_id = None;
+        ui.horizontal(|ui| {
+            title_id = Some(ui.label(theme::bold("Voice")).id);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                theme::help_tip(ui, "Runs the trained voice synthesizer on GPU (~3.4 GB VRAM).");
+                match &self.live.voice {
+                    Some(v) if v.ready => theme::pill(ui, "Ready", theme::ACCENT),
+                    Some(_) => theme::pill(ui, "Warming up", theme::WARN),
+                    None => theme::pill(ui, "Off", theme::MUTED),
+                }
+            });
+        });
+        ui.add_space(4.0);
         match &self.live.voice {
             None => {
                 let list = self.live.trained.clone().unwrap_or_default();
@@ -129,32 +147,37 @@ impl HubApp {
                     ui.label(theme::small("A stock voice, until yours is trained."));
                 } else {
                     let name = |p: Option<&Path>| p.and_then(Path::file_stem).map_or("Stock voice".into(), |n| n.to_string_lossy().into_owned());
-                    egui::ComboBox::from_id_salt("voice").width(ui.available_width() - 4.0).selected_text(name(self.live.picked.as_deref()))
+                    let resp = egui::ComboBox::from_id_salt("voice").width(ui.available_width() - 4.0).selected_text(name(self.live.picked.as_deref()))
                         .show_ui(ui, |ui| {
                             for p in list.iter().map(|p| Some(p.clone())).chain([None]) {
                                 let label = name(p.as_deref());
                                 ui.selectable_value(&mut self.live.picked, p, label);
                             }
-                        }).response.labelled_by(title.id);
+                        }).response;
+                    if let Some(id) = title_id {
+                        resp.labelled_by(id);
+                    }
                 }
-                ui.label(theme::small("Uses about 3.4 GB of graphics memory."));
+                ui.add_space(4.0);
                 let training = self.train.running.is_some();
-                if ui.add_enabled(!training, theme::primary("Start voice")).on_disabled_hover_text("Wait until the training is done.").clicked() {
-                    self.start_voice();
-                }
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!training, theme::primary("Start voice")).on_disabled_hover_text("Wait until the training is done.").clicked() {
+                        self.start_voice();
+                    }
+                    ui.label(theme::small("~3.4 GB VRAM"));
+                });
             }
             Some(v) if !v.ready => {
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label("Warming up");
                 });
-                ui.label(theme::small("The first time can take a few minutes, because it downloads what it needs."));
+                ui.label(theme::small("First run downloads needed voice weights."));
                 if ui.button("Cancel").clicked() {
                     self.live.voice = None;
                 }
             }
             Some(_) => {
-                ui.label(RichText::new("Ready").color(theme::ACCENT));
                 if ui.button("Turn voice off").clicked() {
                     self.turn_voice_off();
                 }
@@ -173,6 +196,12 @@ impl HubApp {
         self.live.speakers.iter().flatten().any(Speaker::is_cable)
     }
 
+    /// Returns the VB-CABLE playback device (`CABLE Input`) when installed.
+    pub(super) fn cable_speaker(&mut self) -> Option<Speaker> {
+        self.find_speakers();
+        self.live.speakers.iter().flatten().find(|s| s.is_cable()).cloned()
+    }
+
     fn find_speakers(&mut self) {
         if self.live.speakers.is_none() {
             let found = speakers();
@@ -181,18 +210,35 @@ impl HubApp {
     }
 
     fn obs_section(&mut self, ui: &mut Ui) {
-        ui.label(theme::bold("Microphone for OBS"));
-        if self.has_cable() {
-            ui.label(RichText::new("Connected").color(theme::ACCENT));
-            ui.label("In OBS, add an Audio Input Capture and pick:");
-            ui.label(theme::bold("CABLE Output"));
+        let cable = self.has_cable();
+        ui.horizontal(|ui| {
+            ui.label(theme::bold("Microphone for OBS"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                theme::help_tip(ui, "Routes generated voice and music into OBS / TikTok LIVE Studio as a virtual microphone.");
+                if cable {
+                    theme::pill(ui, "Connected", theme::ACCENT);
+                } else {
+                    theme::pill(ui, "Not set up yet", theme::WARN);
+                }
+            });
+        });
+        ui.add_space(4.0);
+        if cable {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(theme::small("OBS Audio Input:"));
+                ui.label(theme::bold("CABLE Output"));
+            });
         } else {
-            ui.label(RichText::new("Not set up yet").color(theme::WARN));
-            ui.label("Windows needs a small free driver to show the voice as a microphone.");
-            for step in ["1. Download the Windows version and unzip it.", "2. Right-click VBCABLE_Setup_x64 and pick Run as administrator.",
-                "3. Restart the PC."] {
-                ui.add(egui::Label::new(step).wrap());
-            }
+            ui.label(theme::small("Windows needs a free virtual cable driver to show the voice as a microphone."));
+            egui::CollapsingHeader::new("Setup steps (VB-CABLE)").default_open(false).show(ui, |ui| {
+                for step in [
+                    "1. Download the Windows version and unzip it.",
+                    "2. Right-click VBCABLE_Setup_x64 and pick Run as administrator.",
+                    "3. Restart the PC.",
+                ] {
+                    ui.add(egui::Label::new(theme::small(step)).wrap());
+                }
+            });
             ui.horizontal(|ui| {
                 if ui.button("Download VB-CABLE").clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(CABLE_PAGE));
@@ -221,9 +267,11 @@ impl HubApp {
     }
 
     fn react_section(&mut self, ui: &mut Ui) {
-        ui.heading("React like me");
-        ui.label(theme::muted("Something happens in the fake chat, and Luro answers it the way you answered things like it."));
-        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.heading("React like me");
+            theme::help_tip(ui, "Test how Luro responds to sample viewer events using your collected style and voice.");
+        });
+        ui.add_space(6.0);
         if self.live.event.is_none() {
             self.next_event();
         }
@@ -231,12 +279,12 @@ impl HubApp {
             ui.set_width(ui.available_width());
             let Some(event) = &mut self.live.event else { return };
             ui.horizontal_wrapped(|ui| {
-                ui.label(theme::small(event.reaction.name()));
+                theme::pill(ui, event.reaction.name(), theme::BLUE);
                 ui.label(RichText::new(&event.user).color(theme::ACCENT));
             });
             let label = ui.label(theme::small("What happens. You can change it."));
             ui.add(egui::TextEdit::singleline(&mut event.text).desired_width(f32::INFINITY).char_limit(200)).labelled_by(label.id);
-            ui.add_space(4.0);
+            ui.add_space(6.0);
             ui.horizontal(|ui| match &self.live.brain {
                 None => {
                     let training = self.train.running.is_some();
@@ -244,7 +292,8 @@ impl HubApp {
                         let started = Brain::start(self.lib.dir(), self.lib.dir().join("luro.log"));
                         self.live.brain = self.check(started);
                     }
-                    ui.label(theme::small("Uses about 6 GB of graphics memory."));
+                    ui.label(theme::small("~6 GB VRAM"));
+                    theme::help_tip(ui, "Uses about 6 GB of graphics memory to run the language model.");
                 }
                 Some(b) if !b.ready => {
                     ui.spinner();
@@ -323,9 +372,11 @@ impl HubApp {
     }
 
     fn say_section(&mut self, ui: &mut Ui) {
-        ui.heading("Say a line");
-        ui.label(theme::muted("Type a line and pick a mood. Write ... where it should pause."));
-        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.heading("Say a line");
+            theme::help_tip(ui, "Type a line and pick a mood. Use ... where the voice should pause.");
+        });
+        ui.add_space(6.0);
         let ready = self.live.voice.as_ref().is_some_and(|v| v.ready);
         theme::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -354,18 +405,25 @@ impl HubApp {
                 }
             });
         });
-        ui.add_space(10.0);
-        for s in self.live.said.iter().rev().take(20) {
-            ui.horizontal_wrapped(|ui| {
-                if let Some(to) = &s.to {
-                    ui.label(theme::muted(to));
-                }
-                if !s.text.is_empty() {
-                    ui.label(RichText::new(theme::title_case(s.mood)).color(theme::ACCENT));
-                    ui.label(&s.text);
-                }
-                ui.label(theme::small(&s.result));
-            });
+        if !self.live.said.is_empty() {
+            ui.add_space(8.0);
+            for s in self.live.said.iter().rev().take(20) {
+                theme::subtle_card(ui).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(to) = &s.to {
+                            ui.label(theme::small(to));
+                        }
+                        if !s.text.is_empty() {
+                            theme::pill(ui, theme::title_case(s.mood), theme::ACCENT);
+                            ui.label(&s.text);
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(theme::small(&s.result));
+                        });
+                    });
+                });
+            }
         }
     }
 

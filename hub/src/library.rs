@@ -28,6 +28,9 @@ pub struct LineInfo {
     pub session: String,
     pub filmed: String,
     pub warnings: Vec<String>,
+    pub needs_review: bool,
+    pub live_session: bool,
+    pub clip_offset_ms: Option<[u64; 2]>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -104,6 +107,12 @@ impl Library {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Reloads all items and groups from disk after an external worker (like live_ingest) updates metadata.
+    pub fn reload(&mut self) -> Result<()> {
+        *self = Self::open(&self.dir)?;
+        Ok(())
     }
 
     pub fn problems(&self) -> &[String] {
@@ -223,6 +232,9 @@ impl Library {
                 session: info.session,
                 filmed: info.filmed,
                 warnings: info.warnings,
+                needs_review: info.needs_review,
+                live_session: info.live_session,
+                clip_offset_ms: info.clip_offset_ms,
                 ..Default::default()
             }),
             groups: info.groups,
@@ -293,7 +305,12 @@ impl Library {
     }
 
     pub fn set_status(&mut self, id: &str, status: Status) -> Result<()> {
-        self.change(id, |item| item.status = status)
+        self.change(id, |item| {
+            item.status = status;
+            if let Some(line) = &mut item.line {
+                line.needs_review = false;
+            }
+        })
     }
 
     pub fn set_text(&mut self, id: &str, text: &str, checked: bool) -> Result<()> {
@@ -301,6 +318,18 @@ impl Library {
             if let Some(line) = &mut item.line {
                 line.text = text.trim().to_owned();
                 line.text_checked = checked;
+                if checked {
+                    line.needs_review = false;
+                }
+            }
+        })
+    }
+
+    /// Marks an auto-collected live clip as reviewed without changing its text.
+    pub fn mark_reviewed(&mut self, id: &str) -> Result<()> {
+        self.change(id, |item| {
+            if let Some(line) = &mut item.line {
+                line.needs_review = false;
             }
         })
     }
@@ -310,6 +339,7 @@ impl Library {
         self.change(id, |item| {
             if let Some(line) = &mut item.line {
                 line.sound_ok = true;
+                line.needs_review = false;
             }
         })
     }

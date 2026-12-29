@@ -320,6 +320,15 @@ pub struct LineDetails {
     pub warnings: Vec<String>,
     /// The owner listened and kept it despite the warnings.
     pub sound_ok: bool,
+    /// Captured automatically during live stream gameplay and queued for optional review.
+    #[serde(default)]
+    pub needs_review: bool,
+    /// Recorded live while actually streaming or practicing on stream.
+    #[serde(default)]
+    pub live_session: bool,
+    /// [start_ms, end_ms] offset inside the continuous session WAV file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_offset_ms: Option<[u64; 2]>,
 }
 
 impl LineDetails {
@@ -329,5 +338,9 @@ impl LineDetails {
 
     pub fn needs_listen(&self) -> bool {
         !self.warnings.is_empty() && !self.sound_ok
+    }
+
+    pub fn needs_review(&self) -> bool {
+        self.needs_review
     }
 }

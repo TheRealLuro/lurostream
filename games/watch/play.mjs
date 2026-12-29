@@ -5,6 +5,8 @@ import { controls } from "/_watch/controls.mjs";
 import { panel } from "/_watch/panel.mjs";
 import { badge } from "/_watch/streak.mjs";
 import { Levels } from "/_play/levels.mjs";
+import { LiveRewardTracker } from "/_play/reward.mjs";
+import { exportStaticMap } from "/_play/map_features.mjs";
 import { mirror, notebook } from "/_watch/mine.mjs";
 import { talk } from "/_watch/talk.mjs";
 import { stream } from "/_watch/stream.mjs";
@@ -12,10 +14,13 @@ import { phone } from "/_watch/phone.mjs";
 import { running } from "/_watch/running.mjs";
 
 const page = window.__harness, game = window.__game, ask = new URLSearchParams(location.search);
+const passive = ask.get("passive") === "1";
 const { Player, SENSES, EVERY } = await import(`/_play/${game}.mjs`);
-const mine = page.mine, nothing = () => {};
+const mine = page.mine && !passive, nothing = () => {};
 const me = new Player(page.tap, mine ? { now: () => performance.now(), key: nothing, turn: nothing } : controls()), senses = new Float32Array(SENSES.length);
-const brain = mine ? null : new Brain(await (await fetch("/_player.json")).json(), SENSES), hands = mine ? mirror(me) : null, book = mine ? notebook(game, SENSES, me.turns) : null;
+const brain = mine || passive ? null : new Brain(await (await fetch("/_player.json")).json(), SENSES), hands = mine ? mirror(me) : null;
+const book = mine ? notebook(game, SENSES, me.turns, undefined, { sessionId: ask.get("session"), isLiveStream: ask.has("live") }) : null;
+let rewardTracker = null, sentMap = false;
 const dice = (seed) => { let t = seed >>> 0; return () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; };
 const viewers = new Viewers(game, { crowd: ask.get("crowd") ?? "none", random: ask.has("seed") ? dice(Number(ask.get("seed")) + 7) : Math.random, skip: (ask.get("skip") ?? "").split(",") });
 const show = panel(page, me, book);
@@ -42,9 +47,13 @@ page.me = me;
 if (page.tap.camera) running(page.tap);
 const gifts = []; // what viewers have sent since the last moment that was written down
 function decide() {
+  if (passive) return;
   me.sense(senses);
   if (!mine) return me.act(brain.think(senses));
-  book.write(senses, hands(), { ...me.facts(), levels: levels?.facts(), gifts: gifts.splice(0) });
+  if (!sentMap && page.tap.field) { sentMap = true; book.writeMap(exportStaticMap(game, page.tap)); }
+  rewardTracker ??= new LiveRewardTracker(game, page.tap);
+  const rl = rewardTracker.step(me);
+  book.write(senses, hands(), { ...me.facts(), levels: levels?.facts(), gifts: gifts.splice(0) }, rl);
   me.decisions++;
 }
 if (mine) addEventListener("pagehide", () => book.send(true));
@@ -57,7 +66,7 @@ const levels = me.streak ? null : new Levels(game, page.tap);
 const over = ask.has("stream") ? stream(page, game, me, levels, ask.get("stream") === "tall") : null;
 const app = over && ask.has("phone") ? phone() : null; // what a phone would draw on top
 const streak = over ? nothing : levels ? badge(levels, `our-best-streak-${game}`, true) : badge(me.streak);
-if (levels) { const send = page.live; page.live = (g) => { levels.note(g); if (mine) gifts.push({ event: g.giftName, by: g.username }); send(g); }; }
+if (levels) { const send = page.live; page.live = (g) => { levels.note(g); if (mine) gifts.push({ event: g.giftName, by: g.username, coins: g.coins ?? 0 }); send(g); }; }
 page.levels = levels;
 const link = (page.link = talk(page, game, me, levels, (m) => { over?.happened(m); app?.gift(m); }));
 if (page.early) page.arrive(page.early); // the talker was there before the game was loaded
@@ -78,6 +87,6 @@ page.before = (t) => {
   app?.frame(dt);
   show();
   streak();
-  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify({ ...me.facts(), ...(levels ? { levels: levels.facts() } : {}), picture: smooth.facts() }) }).then((r) => r.text()).catch(() => {}); } // an answer that nobody reads stays open. Five a second, and after an hour the page died in the middle of a stream
+  if (!passive && !page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify({ ...me.facts(), ...(levels ? { levels: levels.facts() } : {}), picture: smooth.facts() }) }).then((r) => r.text()).catch(() => {}); } // an answer that nobody reads stays open. Five a second, and after an hour the page died in the middle of a stream
 };
 page.ready = true;

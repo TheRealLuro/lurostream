@@ -22,13 +22,35 @@ import PRICES from "./play/prices.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TYPES = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html; charset=utf-8", json: "application/json", jpg: "image/jpeg", png: "image/png", glb: "model/gltf-binary", woff2: "font/woff2", svg: "image/svg+xml" };
 
-/** Writes down what the owner did. Only this page can send it, and only to its own three files. */
+/** Writes down what the owner did. Only this page can send it, and only to its own recording files. */
 function keep(q, a, url, folder, give) {
   const file = url.searchParams.get("name") ?? "", kind = url.searchParams.get("kind") ?? "";
-  if (q.method !== "POST" || !/^[a-z-]+-\d{14}$/.test(file) || !["json", "bin", "jsonl"].includes(kind)) { a.writeHead(400); return a.end(); }
+  if (q.method !== "POST" || !/^[a-z-]+-\d{14}$/.test(file) || !["json", "bin", "jsonl", "tabular", "map"].includes(kind)) { a.writeHead(400); return a.end(); }
   const got = []; let size = 0;
   q.on("data", (d) => { if ((size += d.length) < 2e7) got.push(d); });
-  q.on("end", () => { fs.mkdirSync(folder, { recursive: true }); fs.appendFileSync(path.join(folder, `${file}.${kind}`), Buffer.concat(got)); give("ok"); });
+  q.on("end", () => {
+    const raw = Buffer.concat(got);
+    if (kind === "map") {
+      const mapsDir = path.join(path.dirname(folder), "maps");
+      fs.mkdirSync(mapsDir, { recursive: true });
+      let outName = `${file}.map.json`;
+      try {
+        const d = JSON.parse(raw.toString("utf8"));
+        if (d.game) outName = `${d.game}_${d.map || "default"}.json`;
+      } catch { /* fallback name */ }
+      fs.writeFileSync(path.join(mapsDir, outName), raw);
+      return give("ok");
+    }
+    if (kind === "tabular") {
+      const tabDir = path.join(path.dirname(folder), "tabular-raw");
+      fs.mkdirSync(tabDir, { recursive: true });
+      fs.appendFileSync(path.join(tabDir, `${file}.tabular.jsonl`), raw);
+      return give("ok");
+    }
+    fs.mkdirSync(folder, { recursive: true });
+    fs.appendFileSync(path.join(folder, `${file}.${kind}`), raw);
+    give("ok");
+  });
 }
 
 const text = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -44,12 +66,21 @@ export function serve(game, { port = GAME, player = path.join(HERE, "players", `
   /** One gift of so many coins. The event it sets off, or null. */
   const pay = (coins, username, sentGift) => {
     const giftName = eventFor(game, coins, chosen(settings).coins?.[game], Math.random, sentGift, wished(settings && path.join(path.dirname(settings), "gifts.json")));
-    if (giftName) send({ type: "gift", username: String(username || "A viewer").slice(0, 32), giftName, count: 1, coins, ...(sentGift ? { sentGift: String(sentGift).slice(0, 40) } : {}) });
+    if (giftName) {
+      const user = String(username || "A viewer").slice(0, 32);
+      send({ type: "gift", username: user, giftName, count: 1, coins, ...(sentGift ? { sentGift: String(sentGift).slice(0, 40) } : {}) });
+      emitCollect({ what: "gift", user, gift: giftName, event: giftName, coins, count: 1, ...(sentGift ? { sentGift: String(sentGift).slice(0, 40) } : {}) });
+    }
     return giftName;
   };
   let facts = "null";
   // The talker hears what happens here, and answers with what it says and which gifts may go ahead.
-  const talkers = new Set(), ears = new Set(), present = () => send({ type: "talk", listening: talkers.size > 0 });
+  // Collectors listen passively to the full live timeline without delaying gifts.
+  const talkers = new Set(), ears = new Set(), collectors = new Set(), present = () => send({ type: "talk", listening: talkers.size > 0 });
+  const emitCollect = (ev) => {
+    const msg = `data: ${JSON.stringify({ timestamp_ms: Date.now(), ...ev })}\n\n`;
+    for (const c of collectors) c.write(msg);
+  };
   const body = (q, then) => { let got = ""; q.on("data", (d) => { if (got.length < 1e5) got += d; }); q.on("end", () => then(got)); };
   /** What each price does, with the changes from the hub, the cheapest first. */
   const menu = () => {
@@ -78,8 +109,23 @@ export function serve(game, { port = GAME, player = path.join(HERE, "players", `
       if (name === "_live") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(`data: ${JSON.stringify({ type: "hello", boot })}\n\n`); live.add(a); present(); return void q.on("close", () => live.delete(a)); }
       if (name === "_menu") return give(JSON.stringify(menu()), "json");
       if (name === "events.mjs") return give(fs.readFileSync(path.join(HERE, "events.mjs")), "mjs");
-      if (name === "_moments" && q.method === "POST") return void body(q, (got) => { for (const t of talkers) t.write(`data: ${got.replaceAll("\n", " ")}\n\n`); give("ok"); });
+      if (name === "_moments" && q.method === "POST") return void body(q, (got) => {
+        const clean = got.replaceAll("\n", " ");
+        for (const t of talkers) t.write(`data: ${clean}\n\n`);
+        try { const m = JSON.parse(clean); emitCollect({ what: "moment", ...m }); } catch { emitCollect({ what: "moment", raw: clean }); }
+        give("ok");
+      });
       if (name === "_moments") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(`data: ${JSON.stringify({ what: "hello", game })}\n\n`); talkers.add(a); present(); return void q.on("close", () => { talkers.delete(a); present(); }); }
+      if (name === "_collect_events") { a.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" }); a.write(`data: ${JSON.stringify({ timestamp_ms: Date.now(), what: "hello", game })}\n\n`); collectors.add(a); return void q.on("close", () => collectors.delete(a)); }
+      if (name === "comment" || name === "_comment") {
+        if (q.method === "POST") return void body(q, (got) => {
+          let d = {}; try { d = JSON.parse(got); } catch { a.writeHead(400); return a.end(); }
+          server.comment({ user: String(d.user ?? "viewer").slice(0, 32), text: String(d.text ?? "").slice(0, 200) });
+          give(JSON.stringify({ ok: true }), "json");
+        });
+        server.comment({ user: String(url.searchParams.get("user") ?? "viewer").slice(0, 32), text: String(url.searchParams.get("text") ?? "").slice(0, 200) });
+        return give(JSON.stringify({ ok: true }), "json");
+      }
       if (name === "_talk" && q.method === "POST") return void body(q, (got) => { let d; try { d = JSON.parse(got); } catch { a.writeHead(400); return a.end(); } send({ type: "talk", release: d.release, caption: d.caption }); give("ok"); });
       // The voice goes from the talker to the page as it is made.
       if (name === "_voice" && q.method === "POST") { q.on("data", (d) => { for (const e of ears) e.write(d); }); return void q.on("end", () => give("ok")); }
@@ -106,6 +152,7 @@ export function serve(game, { port = GAME, player = path.join(HERE, "players", `
         const amount = Number(g.amount ?? g.seconds ?? g.blocks);
         if (Number.isFinite(amount) && amount > 0) out.amount = Math.min(10000, amount);
         send(out);
+        emitCollect({ what: "gift", user: out.username, gift: out.giftName, event: out.giftName, coins: PRICES.events[game]?.[out.giftName]?.coins ?? 0, count: out.count });
         return give(JSON.stringify({ sent: live.size > 0 }), "json");
       }
       if (held.has(name)) return give(held.get(name), name.split(".").pop());
@@ -115,10 +162,10 @@ export function serve(game, { port = GAME, player = path.join(HERE, "players", `
   server.pay = pay;
   /** A real comment, for the talker. */
   /** Somebody came in. */
-  server.joined = ({ user, viewers }) => { for (const t of talkers) t.write(`data: ${JSON.stringify({ what: "join", user, viewers })}\n\n`); };
+  server.joined = ({ user, viewers }) => { const p = { what: "join", user, viewers }; for (const t of talkers) t.write(`data: ${JSON.stringify(p)}\n\n`); emitCollect(p); };
   /** Somebody followed the owner. */
-  server.followed = ({ user, viewers }) => { for (const t of talkers) t.write(`data: ${JSON.stringify({ what: "follow", user, viewers })}\n\n`); };
-  server.comment = ({ user, text }) => { for (const t of talkers) t.write(`data: ${JSON.stringify({ what: "comment", kind: "chat", user, text })}\n\n`); };
+  server.followed = ({ user, viewers }) => { const p = { what: "follow", user, viewers }; for (const t of talkers) t.write(`data: ${JSON.stringify(p)}\n\n`); emitCollect(p); };
+  server.comment = ({ user, text }) => { const p = { what: "comment", kind: "chat", user, text }; for (const t of talkers) t.write(`data: ${JSON.stringify(p)}\n\n`); emitCollect({ ...p, what: "chat" }); };
   return new Promise((ok, bad) => server.once("error", bad).listen(port, "127.0.0.1", () => ok(server)));
 }
 
@@ -128,15 +175,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [game = "dropper", ...rest] = process.argv.slice(2), ask = new URLSearchParams();
   for (let i = 0; i < rest.length; i += 2) ask.set(rest[i].replace(/^--/, ""), rest[i + 1] ?? "");
   if (game === "dropper" && !ask.has("level")) ask.set("level", "1");
-  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen", "phone", "tiktok"]) shown.delete(k); // the stand-ins for TikTok are only for the window here
+  const shown = new URLSearchParams(ask); for (const k of ["port", "player", "mine", "noopen", "phone", "tiktok", "session", "live"]) shown.delete(k); // the stand-ins for TikTok are only for the window here
+  if (ask.has("mine")) shown.set("passive", "1");
   const port = Number(ask.get("port") ?? GAME);
-  const start = () => serve(game, { port, ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.get("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
+  const mineDir = ask.has("mine") ? ask.get("mine") : path.join(HERE, "../data/games/mine");
+  const start = () => serve(game, { port, ...(ask.has("player") ? { player: ask.get("player") } : {}), ...(ask.has("mine") ? { mine: ask.get("mine") } : {}), ...(ask.has("stream") ? { page: String(shown) } : {}) });
   const server = await start().catch(async (e) => {
     if (e.code !== "EADDRINUSE") throw e;
     await fetch(`http://127.0.0.1:${port}/_leave`, { method: "POST" }).catch(() => {}); // one that was left running must not stop the owner from going live
     for (let i = 0; ; i++) { await new Promise((r) => setTimeout(r, 250)); try { return await start(); } catch (again) { if (again.code !== "EADDRINUSE" || i > 20) throw again; } }
   });
-  server.on("leave", () => setTimeout(() => process.exit(0), 100));
+  const exportTabular = () => {
+    if (!ask.has("mine")) return;
+    try { spawn("uv", ["run", path.join(HERE, "../workers/game_export.py"), mineDir], { detached: true, stdio: "ignore" }).unref(); } catch { /* best-effort export */ }
+  };
+  server.on("leave", () => { exportTabular(); setTimeout(() => process.exit(0), 100); });
   if (!ask.has("port")) await door().catch(() => {}); // the hub has it open already
   if (nameOf(ask.get("tiktok"))) {
     const note = path.join(HERE, "../data/games/tiktok.json"); fs.mkdirSync(path.dirname(note), { recursive: true });
@@ -144,7 +197,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   ask.delete("tiktok");
   if (ask.has("mine")) ask.set("mine", "1"); // the page only has to know that the owner plays
-  const url = `http://127.0.0.1:${server.address().port}/${ask.has("stream") ? `stream?window=1${ask.has("phone") ? "&phone=1" : ""}` : `?${ask}`}`;
+  const url = `http://127.0.0.1:${server.address().port}/${ask.has("stream") && !ask.has("mine") ? `stream?window=1${ask.has("phone") ? "&phone=1" : ""}` : `?${ask}`}`;
   console.log(url);
   if (!ask.has("noopen")) spawn(CHROME, [`--app=${url}`, ask.get("stream") === "tall" ? "--window-size=576,1064" : "--window-size=1280,760", `--user-data-dir=${path.join(HERE, "../data/games/browser")}`, "--no-first-run", "--no-default-browser-check", ...(ask.has("stream") ? ["--autoplay-policy=no-user-gesture-required", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-features=CalculateNativeWinOcclusion"] : [])], { detached: true, stdio: "ignore" }).unref();
 }

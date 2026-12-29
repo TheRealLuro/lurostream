@@ -323,6 +323,29 @@ def test_in_a_small_live_everybody_who_comes_in_is_welcomed_once():
     assert d.top(201) is None  # already said hi in the chat
 
 
+def test_he_does_not_talk_like_a_streamer_in_an_advert():
+    from brain import WELCOMES, begging, not_forever, stock, whole_numbers
+    quiet = "Show off how good you are. You are falling down an endless pipe and steering through gaps."
+    assert stock(quiet, "Welcome to the chaos, you\u2019re in for a wild ride.") >= 2 and stock(quiet, "I'm steering through this endless pipe like a boss.") >= 3
+    assert stock(quiet, "Yo, Posty, what's up, bro?") == 0 and stock("Mia says: this is chaos", "Chaos? This is nothing, bro.") == 0 and stock("Mia says: hi", "Welcome to the chaos.") == 1
+    assert all(len(t.format(who="Mia").split()) <= 8 and not stock("", t) for _, t in WELCOMES)
+    assert not_forever("Ooh, ooh, ooh, ooh, ooh, this is it.") == "Ooh, ooh, ooh, this is it." and not_forever("Bro, bro, bro, no way.") == "Bro, bro, bro, no way."
+    assert whole_numbers("I'm not stopping until I hit that 128 mark!", "Your record is 128 levels.") == "I'm not stopping until I hit that hundred and twenty eight mark!"
+    assert begging(quiet, "Come on, start donating, everyone.")
+
+
+def test_he_makes_no_jokes_about_names_and_describes_no_level_that_he_cannot_see():
+    from brain import ABOUT_NAMES, CLEVER, WELCOMES, limp
+    for t in ("You got the name of a monkey or something?", "You got some serious names on that tag."):
+        assert ABOUT_NAMES.search(t)
+    assert not any(ABOUT_NAMES.search(t) or CLEVER.search(t) for _, t in WELCOMES) and CLEVER.search("It looks like a jungle party gone wrong.")
+    assert limp("You did it? You did it! But wait, seriously?!")
+    m, dice = Memory(), random.Random(4)
+    now = dict(streak=26, best=128, level=926, goal=dict(done=3, all=30, left=None), name="Mango Tango")
+    said = [situations.quiet(now, "dropper", m, dice, (), small=True)["message"] for _ in range(60)]
+    assert not any("Mango" in s or "endless" in s for s in said) and len(set(said)) > 7
+
+
 def test_the_next_live_is_a_new_stream():
     d = Director(Memory(), random.Random(1))
     stands = lambda viewers: {"what": "now", "game": "dropper", "viewers": viewers}

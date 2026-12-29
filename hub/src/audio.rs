@@ -92,6 +92,9 @@ pub fn to_mono(data: &[f32], channels: usize) -> Vec<f32> {
     }
 }
 
+/// Optional callback receiving raw unmixed mono mic frames as they are recorded.
+pub type AudioTap = Box<dyn FnMut(&[f32], u32) + Send>;
+
 /// Records the whole session to one file while also cutting out single takes.
 pub struct Recorder {
     stream: Option<cpal::Stream>,
@@ -106,6 +109,11 @@ pub struct Recorder {
 impl Recorder {
     /// `session_file` is None when only the level is needed: then nothing is written to disk.
     pub fn start(mic_id: &str, session_file: Option<&Path>) -> Result<Self> {
+        Self::start_with_tap(mic_id, session_file, None)
+    }
+
+    /// Starts recording raw mono audio to `session_file`, optionally forwarding copies of each clean chunk to `tap`.
+    pub fn start_with_tap(mic_id: &str, session_file: Option<&Path>, tap: Option<AudioTap>) -> Result<Self> {
         let host = cpal::default_host();
         let id = mic_id.parse().map_err(|_| anyhow!("That microphone is no longer known to Windows"))?;
         let device = host.device_by_id(&id).context("That microphone is not connected")?;
@@ -134,7 +142,7 @@ impl Recorder {
         };
         let writer = {
             let (buffer, level, received) = (buffer.clone(), level.clone(), received.clone());
-            std::thread::spawn(move || write_loop(rx, wav, buffer, level, received))
+            std::thread::spawn(move || write_loop(rx, wav, buffer, level, received, sample_rate, tap))
         };
         stream.play().context("Windows would not start the microphone")?;
         Ok(Self { stream: Some(stream), writer: Some(writer), buffer, level, received, error, sample_rate })
@@ -236,6 +244,8 @@ fn write_loop(
     buffer: Arc<Mutex<TakeBuffer>>,
     level: Arc<AtomicU32>,
     received: Arc<AtomicU64>,
+    sample_rate: u32,
+    mut tap: Option<AudioTap>,
 ) -> Result<()> {
     let mut since_flush = 0;
     for chunk in rx {
@@ -253,6 +263,9 @@ fn write_loop(
                 w.flush()?;
                 since_flush = 0;
             }
+        }
+        if let Some(cb) = tap.as_mut() {
+            cb(&chunk, sample_rate);
         }
     }
     if let Some(w) = wav {
@@ -341,6 +354,18 @@ impl VoiceOut {
     pub fn play(&mut self, rate: u32, samples: &[f32]) {
         let (Some(one), Some(rate)) = (std::num::NonZero::new(1), std::num::NonZero::new(rate)) else { return };
         self.queue.append(rodio::buffer::SamplesBuffer::new(one, rate, samples.to_vec()));
+    }
+
+    /// Streams low-latency mic chunks, trimming excess queued buffers so latency stays small.
+    pub fn play_live(&mut self, rate: u32, samples: &[f32]) {
+        if self.queue.len() > 6 {
+            self.stop();
+        }
+        self.play(rate, samples);
+    }
+
+    pub fn queue_len(&self) -> usize {
+        self.queue.len()
     }
 
     /// Silence at once. The next piece starts a new queue.

@@ -15,6 +15,7 @@ pub enum View {
     All,
     Group(String),
     SoundWarnings,
+    NeedsReview,
     Ungrouped,
 }
 
@@ -84,10 +85,16 @@ impl HubApp {
         }
         egui::CentralPanel::default().frame(frame(theme::BG)).show(ui, |ui| match self.data.view.clone() {
             View::All => {
-                ui.heading("Everything");
+                ui.horizontal(|ui| {
+                    ui.heading("Everything");
+                    theme::help_tip(ui, "All kept audio lines, photos, and videos in your library. Drag files anywhere onto the window to import.");
+                });
                 let items = self.kept(|_| true);
                 if items.is_empty() {
                     ui.label(theme::muted("Nothing here yet. The Checklist shows what to collect first."));
+                } else {
+                    data_overview_card(ui, &items);
+                    ui.add_space(8.0);
                 }
                 self.item_sections(ui, &items);
             }
@@ -95,6 +102,16 @@ impl HubApp {
                 ui.heading("Sound warnings");
                 let items = self.kept(needs_listen);
                 ui.label(theme::muted(if items.is_empty() { "None left." } else { "Open each one, play it, then keep it or reject it." }));
+                self.item_sections(ui, &items);
+            }
+            View::NeedsReview => {
+                ui.heading("Needs review");
+                let items = self.kept(needs_review);
+                ui.label(theme::muted(if items.is_empty() {
+                    "No unreviewed live clips."
+                } else {
+                    "Captured during your live stream. Check text, mood, and chat trigger, then keep or reject."
+                }));
                 self.item_sections(ui, &items);
             }
             View::Group(id) => match self.lib.group(&id).cloned() {
@@ -115,10 +132,16 @@ impl HubApp {
 
     fn group_list(&mut self, ui: &mut Ui) {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            let (all, noisy, loose) = (self.kept(|_| true).len(), self.kept(needs_listen).len(), self.lib.ungrouped().len());
+            let (all, noisy, review, loose) = (
+                self.kept(|_| true).len(),
+                self.kept(needs_listen).len(),
+                self.kept(needs_review).len(),
+                self.lib.ungrouped().len(),
+            );
             for (view, name, count) in [
                 (View::All, "Everything", all),
                 (View::SoundWarnings, "Sound warnings", noisy),
+                (View::NeedsReview, "Needs review", review),
                 (View::Ungrouped, "Not in a group", loose),
             ] {
                 let selected = self.data.view == view;
@@ -297,13 +320,16 @@ impl HubApp {
                 ui.add_sized([44.0, 18.0], egui::Label::new(theme::small(format!("{:.1} s", line.seconds))).selectable(false));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if item.status == Status::Rejected {
-                        ui.label(RichText::new("Rejected").size(12.5).color(theme::RED));
+                        theme::pill(ui, "Rejected", theme::RED);
                     }
                     if line.needs_listen() {
-                        ui.label(RichText::new("Check sound").size(12.5).color(theme::WARN)).on_hover_text(line.warnings.join("\n"));
+                        theme::pill(ui, "Check sound", theme::WARN).on_hover_text(line.warnings.join("\n"));
+                    }
+                    if line.live_session {
+                        theme::pill(ui, "Live", theme::BLUE);
                     }
                     if !line.filmed.is_empty() {
-                        ui.label(theme::small("On video"));
+                        theme::pill(ui, "On video", theme::ACCENT);
                     }
                     if line.held_out {
                         ui.label(theme::small("For testing")).on_hover_text("Kept out of training, so the finished voice can be tested fairly.");
@@ -379,6 +405,10 @@ impl HubApp {
             }
             if line.needs_listen() && item.status == Status::Kept && ui.button("Sounds fine, keep it").clicked() {
                 let result = self.lib.keep_despite_warnings(&item.id);
+                self.check(result);
+            }
+            if line.needs_review() && item.status == Status::Kept && ui.button("Looks good (mark reviewed)").clicked() {
+                let result = self.lib.mark_reviewed(&item.id);
                 self.check(result);
             }
         }
@@ -635,6 +665,10 @@ fn needs_listen(item: &Item) -> bool {
     item.line.as_ref().is_some_and(LineDetails::needs_listen)
 }
 
+fn needs_review(item: &Item) -> bool {
+    item.line.as_ref().is_some_and(LineDetails::needs_review)
+}
+
 /// One line in the list on the left. True when clicked.
 fn list_row(ui: &mut Ui, name: impl Into<egui::WidgetText>, amount: &str, color: Color32, selected: bool, label: &str) -> bool {
     let fill = if selected { theme::CARD } else { Color32::TRANSPARENT };
@@ -653,4 +687,59 @@ fn list_row(ui: &mut Ui, name: impl Into<egui::WidgetText>, amount: &str, color:
     let click = row.response.interact(Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     click.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     click.clicked()
+}
+
+fn data_overview_card(ui: &mut Ui, items: &[Item]) {
+    let lines = items.iter().filter(|i| i.kind == MediaKind::Line).count() as f32;
+    let photos = items.iter().filter(|i| i.kind == MediaKind::Photo).count() as f32;
+    let videos = items.iter().filter(|i| i.kind == MediaKind::Video).count() as f32;
+    let line_secs: f32 = items.iter().filter_map(|i| i.line.as_ref()).map(|l| l.seconds).sum();
+    let noisy = items.iter().filter(|i| needs_listen(i)).count();
+    let review = items.iter().filter(|i| needs_review(i)).count();
+    let live = items.iter().filter(|i| i.line.as_ref().is_some_and(|l| l.live_session)).count();
+
+    let slices = vec![
+        theme::ChartSlice {
+            label: "Voice & Lines".into(),
+            value: lines,
+            color: theme::ACCENT,
+            detail: format!("{} lines ({})", lines as u32, theme::clock(line_secs)),
+        },
+        theme::ChartSlice {
+            label: "Photos".into(),
+            value: photos,
+            color: theme::BLUE,
+            detail: format!("{} photos", photos as u32),
+        },
+        theme::ChartSlice {
+            label: "Videos".into(),
+            value: videos,
+            color: theme::VIOLET,
+            detail: format!("{} videos", videos as u32),
+        },
+    ];
+    theme::card(ui).inner_margin(12).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            theme::sector_chart(ui, 88.0, 0.58, &items.len().to_string(), "KEPT", &slices);
+            ui.add_space(10.0);
+            theme::chart_legend(ui, &slices);
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                ui.label(theme::bold("Library status"));
+                ui.horizontal_wrapped(|ui| {
+                    theme::pill(ui, format!("Audio: {}", theme::clock(line_secs)), theme::ACCENT);
+                    if live > 0 {
+                        theme::pill(ui, format!("{live} live captures"), theme::BLUE);
+                    }
+                    if review > 0 {
+                        theme::pill(ui, format!("{review} need review"), theme::WARN);
+                    }
+                    if noisy > 0 {
+                        theme::pill(ui, format!("{noisy} check sound"), theme::WARN);
+                    }
+                });
+            });
+        });
+    });
 }
