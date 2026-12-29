@@ -323,6 +323,26 @@ def test_in_a_small_live_everybody_who_comes_in_is_welcomed_once():
     assert d.top(201) is None  # already said hi in the chat
 
 
+def test_the_next_live_is_a_new_stream():
+    d = Director(Memory(), random.Random(1))
+    stands = lambda viewers: {"what": "now", "game": "dropper", "viewers": viewers}
+    def greets(at):
+        d.waiting.clear()
+        d.hear({"what": "join", "user": "mia", "viewers": 2}, at)
+        return bool(d.waiting)
+    d.hear(stands(None), 0), d.hear(stands(2), 5)
+    d.memory.chat("mia", "hi", "Hey!")
+    d.hear({"what": "follow", "user": "kai"}, 6)
+    assert not greets(7) and d.fans == {"kai"}
+    d.hear(stands(None), 100), d.hear(stands(None), 150), d.hear(stands(2), 100 + talker.OFF_AIR - 1)
+    assert not greets(700) and d.fans == {"kai"}  # only the connection was lost
+    d.hear(stands(None), 1000), d.hear(stands(None), 9000), d.hear(stands(1), 30000)
+    assert greets(30001) and not greets(30002) and not d.fans
+    alone = Director(Memory(), random.Random(1))  # never live, only a test on this PC
+    alone.greeted.add("mia"), alone.hear(stands(None), 0), alone.hear(stands(None), 9000), alone.hear(stands(1), 9002)
+    assert alone.greeted == {"mia"}
+
+
 def test_only_somebody_from_an_earlier_stream_is_welcomed_back():
     from brain import WELCOMES, stranger
     m = Memory()

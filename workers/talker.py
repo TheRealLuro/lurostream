@@ -64,12 +64,16 @@ HELLO = (20, 35)  # seconds between two welcomes. Whoever comes in meanwhile is 
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
 
+OFF_AIR = 600  # seconds without a LIVE. After that the next one is a new stream. A lost connection is back much sooner
+
+
 class Director:
     """Decides what the next line is about. It only sees moments and the time, so it can be tested without a game or a voice."""
 
     def __init__(self, memory, dice=None):
         self.memory, self.dice, self.waiting, self.game, self.now, self.levels, self.forms, self.gifts, self.opinions = memory, dice or random.Random(), [], None, None, 0, [], 0, ()
         self.joins, self.greeted, self.greet_at, self.fans, self.fan_at = [], set(), 0.0, set(), 0.0
+        self.live, self.off = False, None  # is a real LIVE on, and since when it is not any more
         self.lately, self.passed, self.pass_until, self.burst_at = [], [], 0.0, 0.0  # bad gifts of the last seconds, and gifts that happen without a word
 
     def hear(self, m, at):
@@ -79,6 +83,13 @@ class Director:
             return
         if what == "now":  # how it stands, all the time. Before, only gifts told that, and without gifts there was nothing to talk about
             self.now = m
+            if m.get("viewers") is not None:
+                if self.off is not None and at - self.off >= OFF_AIR:  # he went on all night without a LIVE, and in the morning he said hello to nobody he had seen the evening before
+                    self.greeted, self.fans, self.joins = set(), set(), []
+                    self.memory.today.clear()
+                self.live, self.off = True, None
+            elif self.live and self.off is None:
+                self.off = at
             return
         if "goal" in m:
             self.now = m
