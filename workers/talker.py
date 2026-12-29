@@ -75,6 +75,9 @@ class Director:
         if what == "hello":
             self.game = m["game"]
             return
+        if what == "now":  # how it stands, all the time. Before, only gifts told that, and without gifts there was nothing to talk about
+            self.now = m
+            return
         if "goal" in m:
             self.now = m
         elif self.now:
@@ -147,6 +150,11 @@ class Director:
         return way
 
     def choose(self, at, calm):
+        """The next thing to talk about with everything that Luro should know about the stream, or None."""
+        topic, n = self.pick(at, calm), self.now
+        return topic and {**topic, "game": self.game, **({"stands": f"Right now you are on level {n['level']} with {n['streak'] or 'no'} levels in a row. Your best is {n['best']}."} if n else {})}
+
+    def pick(self, at, calm):
         """The next thing to talk about, or None. `calm` allows it to talk about nothing in particular."""
         m = self.top(at)
         if m is None:
@@ -567,6 +575,17 @@ class Talker:
             self.stats[-1]["end"] = now + self.mixer.left()
 
 
+def watch(port, moments, stop):
+    """Asks the game every two seconds how it stands."""
+    while not stop.wait(2.0):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/_facts", timeout=2) as reply:
+                if now := situations.standing(json.load(reply) or {}):
+                    moments.put({"what": "now", **now})
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # the page is loading, or the game is on its menu
+
+
 def listen(port, moments, stop):
     """Everything that happens in the game, as it happens. Tries again whenever the game is opened anew."""
     while not stop.is_set():
@@ -640,6 +659,7 @@ def main():
         threading.Thread(target=into_page, args=(a.port, mixer, stop, a.wav), daemon=True).start()
     held = [] if a.wav or (a.page and not a.out and not a.hear) else speakers([*a.out, *([None] if a.hear or not a.out else [])], mixer)
     threading.Thread(target=listen, args=(a.port, moments, stop), daemon=True).start()
+    threading.Thread(target=watch, args=(a.port, moments, stop), daemon=True).start()
     if a.chat:
         threading.Thread(target=comments, args=(a.chat, moments, dice, stop), daemon=True).start()
 

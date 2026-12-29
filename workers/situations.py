@@ -10,6 +10,31 @@ from spoken import number
 
 GAMES = {"dropper": "falling down an endless pipe and steering through gaps", "strimmer": "cutting a huge lawn with a strimmer",
          "leaf-blower": "blowing autumn leaves into shredders"}
+# What the owner's viewers see, in the words Luro reads. Without it he took a viewer for somebody who sits in the same room, and asked them what they were watching.
+PLAYS = {"dropper": "Dropper. You fall down an endless pipe and steer through the gaps in the platforms, faster with every level. Touch a platform and the streak is over",
+         "strimmer": "Strimmer. You cut the grass of a whole football pitch before the time runs out, level after level. Too slow, and the streak is over",
+         "leaf-blower": "Leaf Blower. You blow autumn leaves into shredders before the time runs out, level after level. Too slow, and the streak is over"}
+
+
+def setting(game):
+    """Where the streamer is and who is listening. The same for every line of a stream."""
+    return (f"\nYou are live on TikTok right now and play {PLAYS[game]}. Your viewers are at home on their phones and watch you play. They see your game and hear your voice. There is no camera, and you cannot see or hear them: "
+            "all you get from them are their comments and their gifts, and every gift does something to your game. They do not play, you do. Some cheer for you, and some only wait for you to mess up and lose. So what they write is about you, your game or your stream, unless it clearly is about something else.") if game in PLAYS else ""
+
+
+ABOUT_PLAY = re.compile(r"\b(?:levels?|streak|record|best|score|win\w*|won|los[et]\w*|losing|lost|die[ds]?|dead|dying|crash\w*|mess\w*|fail\w*|game|play\w*|goal|far|skills?|trash|bad|good|suck\w*|noob|easy|hard|cheat\w*|fast|slow|fall\w*)\b", re.I)
+
+
+def standing(facts):
+    """How the game stands, from the numbers that its page reports all the time, or None."""
+    run, way = facts.get("levels") or {}, facts.get("progress") or {}
+    if run:
+        return {"level": run["level"], "streak": run["streak"], "best": run["best"], "goal": {"done": run["done"], "all": run["goal"], "left": run["seconds_left"]}}
+    if "level" in facts and "streak" in facts and "obstacles_total" in way:
+        return {"level": facts["level"], "streak": facts["streak"]["now"], "best": facts["streak"]["best"], "goal": {"done": way["obstacles_passed"], "all": way["obstacles_total"], "left": None}}
+    return None
+
+
 HURT, HELP, LOST = ["shocked", "annoyed", "sarcastic", "laughing"], ["hype", "laughing", "shocked"], ["shocked", "annoyed"]
 WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["chill", "laughing", "sarcastic", "hype"]
 # How much each moment matters, and for how many seconds it is still worth a word.
@@ -247,7 +272,7 @@ def welcome(ms, known=()):
     """People who just came in. `known` are the names of those who wrote or sent something on an earlier stream."""
     both = lambda some: some[0] if len(some) == 1 else ", ".join(some[:-1]) + " and " + some[-1]
     names, back = [called(m["user"]) for m in ms], [called(m["user"]) for m in ms if m["user"] in known]
-    return dict(kind="join", form="join", user="", message=f"{both(names)} just came into your stream." + (f" You know {both(back)} from before, so it is a welcome back." if back and len(back) == len(names) else "") + " Say hi with the name, like to a friend who walks in.",
+    return dict(kind="join", form="join", user="", message=f"{both(names)} just started watching your stream." + (f" You know {both(back)} from before, so it is a welcome back." if back and len(back) == len(names) else "") + " Say hi with the name.",
                 note="", names=names, moods=["hype", "chill", "laughing"], every=True)
 
 

@@ -311,7 +311,7 @@ def test_in_a_small_live_everybody_who_comes_in_is_welcomed_once():
     d.memory.people["kai.rose"] = {"seen": 1000.0}
     d.hear(come("mia.plays"), 1)
     s = d.choose(2, calm=False)
-    assert s["names"] == ["Mia"] and "Mia just came into your stream" in s["message"] and "from before" not in s["message"]
+    assert s["names"] == ["Mia"] and "Mia just started watching your stream" in s["message"] and "from before" not in s["message"]
     d.hear(come("mia.plays"), 3), d.hear(come("kai.rose"), 4)
     assert d.choose(7, calm=False) is None  # not one welcome after the other
     s = d.choose(2 + talker.HELLO[1], calm=False)
@@ -345,6 +345,28 @@ def test_a_welcome_waits_for_a_comment_and_stops_when_many_come_in():
     for i in range(20):
         d.hear({"what": "join", "user": f"viewer{i}", "viewers": None}, i)
     assert len(d.waiting) == talker.CROWD
+
+
+def test_without_a_single_gift_it_knows_the_game_and_talks_by_itself():
+    d = Director(Memory(), random.Random(3))
+    d.hear({"what": "hello", "game": "dropper"}, 0)
+    assert d.choose(9, calm=True) is None  # nothing known yet
+    facts = {"level": 5, "streak": {"now": 4, "best": 41}, "progress": {"obstacles_passed": 7, "obstacles_total": 21}}
+    d.hear({"what": "now", **situations.standing(facts)}, 10)
+    s = d.choose(11, calm=True)
+    assert s["kind"] == "quiet" and s["game"] == "dropper" and "level 5 with 4 levels in a row" in s["stands"] and not d.waiting
+    assert situations.standing({}) is None and situations.standing({"levels": {"level": 2, "streak": 1, "best": 3, "done": 5, "goal": 9, "seconds_left": 30}})["goal"]["left"] == 30
+
+
+def test_viewers_are_at_home_and_watch_this_stream():
+    from brain import ROOM, WELCOMES
+    for game in situations.GAMES:
+        assert "at home" in situations.setting(game) and "no camera" in situations.setting(game)
+    assert situations.setting(None) == ""
+    for text in ("Don't sit too close to the camera or you'll block my view.", "So, tell me, what are you watching?", "Come sit next to me."):
+        assert ROOM.search(text), text
+    assert not any(ROOM.search(t) for _, t in WELCOMES) and not ROOM.search("You're watching me cook right now.")
+    assert situations.ABOUT_PLAY.search("mess up already") and not situations.ABOUT_PLAY.search("how old are you")
 
 
 def test_a_finished_level_is_not_celebrated():
@@ -649,7 +671,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+    made = lambda sense: SimpleNamespace(game=None, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot, warmth: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]

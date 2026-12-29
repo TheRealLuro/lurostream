@@ -29,7 +29,7 @@ import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, DENIES, MACHINE, LIVE as SAYS_LIVE, PROMISES, REFUSES, TAPE, allowed, asks_for_song, asks_if_real, asks_if_recorded
 from tied import tied
-from situations import BIG, EVENTS, RUSH, called, comments, hail, named, welcome
+from situations import ABOUT_PLAY, BIG, EVENTS, RUSH, called, comments, hail, named, setting, welcome
 from spoken import spoken
 from streamer import KNOWN, ROWS, SHARE, offer, overdone, used
 from style import Style, flat, once, punch, repeats, words
@@ -74,14 +74,18 @@ TAPED = [("this is a recording", "laughing", "A recording? {who}, I just said yo
 BACK = re.compile(r"\b(?:welcome back|(?:good|great|nice) to (?:see|have) you (?:back|again)|you(?:'re| are) back|(?:is|'s) back|back again|long time no see|miss(?:ed|ing) (?:you|y'all)|where (?:have|were) you been)\b", re.I)
 
 
+# The viewers are at home. Nobody sits next to the streamer, nobody is seen, and what they are watching is this stream.
+ROOM = re.compile(r"\bwhat (?:are you|you|y'all|are y'all) (?:watching|playing)\b|\b(?:close to|in front of|behind|into|look at|on) (?:the|my) (?:camera|cam|screen|monitor)\b|\bblock(?:ing)? my (?:view|screen)\b|\b(?:sit|sitting|stand|standing) (?:next to|beside|behind) me\b|\bi (?:can )?see you (?:sitting|standing|there|in)\b|\b(?:have|take|grab) a seat\b|\bclose the door\b", re.I)
+
+
 def stranger(scene, text):
     """Whether a line treats somebody like an old friend, and nothing says that they are one."""
     return bool(BACK.search(text.replace("\u2019", "'"))) and not re.search(r"\b(?:back|miss\w*)\b", scene, re.I)
 
 
 WELCOMES = [("hype", "Yo, {who}! Welcome in, welcome in. You came just in time to watch chat ruin my run."), ("chill", "{who}, what's up, welcome to the stream. Get comfortable, because I'm about to beat this level."),
-            ("laughing", "Oh, {who} just walked in! Welcome, welcome. Okay, now I have to play good, because somebody is watching."), ("chill", "Hey, {who}, good to see you. So, how's your day going?"),
-            ("hype", "{who} just pulled up! Welcome, welcome. Sit down and stay a while."), ("chill", "Welcome in, {who}. I'm just trying to stay alive over here, so wish me luck.")]
+            ("laughing", "Oh, {who} just joined! Welcome, welcome. Okay, now I have to play good, because somebody is watching."), ("chill", "Hey, {who}, good to see you. So, how's your day going?"),
+            ("hype", "{who} just pulled up! Welcome, welcome. Stay a while, this run is going places."), ("chill", "Welcome in, {who}. I'm just trying to stay alive over here, so wish me luck.")]
 PLAIN_NO = [REQUESTS[2], REQUESTS[5], ("", "sarcastic", "Nah, bro, nobody touches the music but me."), ("", "laughing", "You guys can break my game, but the music is mine!")]  # these fit however somebody asks
 CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
           ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
@@ -322,6 +326,7 @@ class Brain:
         from picker import MiniLM
 
         everything = build(data)
+        self.game = None  # what is being played on this stream
         self.address, self.answers = address, [a for a in everything if a["about"] != PRIVATE]
         self.own = own(data)
         # Longer answers in chat where the owner explains something. Without them Luro learned the words and not how one thought leads to the next.
@@ -489,6 +494,7 @@ class Brain:
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
         what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
+        self.game = s.get("game") or self.game
         if s.get("form") in ("mess", "huge"):
             return self.outburst(s, recent)
         politics, real, song, taped = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real, asks_for_song, asks_if_recorded))
@@ -501,7 +507,8 @@ class Brain:
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "",
                  "They want to pick the music. Say no and tease them a little." if song else "",
-                 f"They say this is a recording. It is not, it is live. Say so with their name, {s.get('user', '')}, and tease them: you are reading their comment right now." if taped else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 f"They say this is a recording. It is not, it is live. Say so with their name, {s.get('user', '')}, and tease them: you are reading their comment right now." if taped else "", "One short sentence, ten words or less." if hurry else "",
+                 s["stands"] if s["kind"] == "chat" and s.get("stands") and ABOUT_PLAY.search(s["message"]) else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
         near = [(welcome([{"user": who}])["message"], mood, said.format(who=who)) for (mood, said), who in zip((WELCOMES[i] for i in self.dice.permutation(len(WELCOMES))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if s["kind"] == "join" else [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
         began = time.time()
@@ -528,7 +535,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
-                if not text or s["kind"] in ("join", "chat") and stranger(scene, text) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
+                if not text or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
@@ -622,7 +629,7 @@ class Brain:
 
     def go_on(self, recent, now, near, moods, speeds, most, slot=0, warmth=WARMTH):
         """One line from Luro as {mood, speed, text, cut}, or None."""
-        messages = [{"role": "system", "content": LIVE}]
+        messages = [{"role": "system", "content": LIVE + setting(self.game)}]
         for scene, mood, text in [*self.examples(), *near]:
             messages += [{"role": "user", "content": scene}, {"role": "assistant", "content": f"({mood}, fast) {text}"}]
         for r in recent:
