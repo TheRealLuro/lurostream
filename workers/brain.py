@@ -78,6 +78,15 @@ BACK = re.compile(r"\b(?:welcome back|(?:good|great|nice) to (?:see|have) you (?
 ROOM = re.compile(r"\bwhat (?:are you|you|y'all|are y'all) (?:watching|playing)\b|\b(?:close to|in front of|behind|into|look at|on) (?:the|my) (?:camera|cam|screen|monitor)\b|\bblock(?:ing)? my (?:view|screen)\b|\b(?:sit|sitting|stand|standing) (?:next to|beside|behind) me\b|\bi (?:can )?see you (?:sitting|standing|there|in)\b|\b(?:have|take|grab) a seat\b|\bclose the door\b", re.I)
 
 
+# When nobody has written anything, nobody has asked anything either.
+NOBODY = re.compile(r"\b(?:you|y'all|you guys|chat|everybody|everyone|somebody|someone|people)(?:'re| are| is| keep| keeps| just)? (?:all )?(?:ask(?:s|ed|ing|in'?)?|wonder(?:s|ed|ing|in'?)?|want(?:s|ed)? to know|said|told me)\b", re.I)
+
+
+def to_himself(text):
+    """Whether a line that nobody caused answers a question: one that nobody asked, or its own."""
+    return bool(NOBODY.search(text.replace("\u2019", "'")) or re.search(r"\?\s+\S", text))
+
+
 def stranger(scene, text):
     """Whether a line treats somebody like an old friend, and nothing says that they are one."""
     return bool(BACK.search(text.replace("\u2019", "'"))) and not re.search(r"\b(?:back|miss\w*)\b", scene, re.I)
@@ -535,7 +544,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
-                if not text or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
+                if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)

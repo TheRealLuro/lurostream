@@ -42,6 +42,8 @@ EARLY = 4.5  # the same when a gift is waiting, so that its reaction is ready th
 REACT = 0.3  # seconds between seeing something and the first sound, as with a person
 BREATH = (0.8, 1.4)  # seconds between two lines. With half of that one ran into the next, and nothing had time to land
 REST = (3.5, 9.0)  # seconds of silence before it starts talking by itself. Nobody talks all the time
+ALONE = (22, 40)  # the same in a small live where nobody writes. With one viewer, talking all the time was heard as talking to himself
+COMPANY = (10, 20)  # and in a small live where somebody wrote in the last minute
 READING = (0.8, 1.8)  # seconds it takes to look at chat before answering
 GLANCE = (0.8, 1.4)  # the same while something else is waiting
 TALKING = 0.1  # how loud normal talk is, before the page makes it louder
@@ -154,13 +156,20 @@ class Director:
         topic, n = self.pick(at, calm), self.now
         return topic and {**topic, "game": self.game, **({"stands": f"Right now you are on level {n['level']} with {n['streak'] or 'no'} levels in a row. Your best is {n['best']}."} if n else {})}
 
+    def small(self):
+        return ((self.now or {}).get("viewers") if (self.now or {}).get("viewers") is not None else FEW + 1) <= FEW
+
+    def rest(self):
+        """How long it is quiet before he says something that nobody caused."""
+        return self.dice.uniform(*(REST if not self.small() else COMPANY if self.memory.here(60) else ALONE))
+
     def pick(self, at, calm):
         """The next thing to talk about, or None. `calm` allows it to talk about nothing in particular."""
         m = self.top(at)
         if m is None:
             if not calm or not self.now or not self.game:
                 return None
-            return {**situations.quiet(self.now, self.game, self.memory, self.dice, self.opinions), "way": self.form("quiet"), "loud": situations.LOUD["quiet"], "weight": 0, "moments": []}
+            return {**situations.quiet(self.now, self.game, self.memory, self.dice, self.opinions, self.small()), "way": self.form("quiet"), "loud": situations.LOUD["quiet"], "weight": 0, "moments": []}
         if m["what"] == "gift":
             these = sorted((g for g in self.waiting if g["what"] == "gift"), key=lambda g: -g["weight"])
             bad = [g for g in these if g["kind"] == "hinder"]
@@ -484,7 +493,7 @@ class Talker:
                 mixer.more(new, done)
         speaking, left = mixer.busy(), mixer.left()
         if self.current and not speaking:
-            self.current, self.calm_at = None, now + d.dice.uniform(*REST)
+            self.current, self.calm_at = None, now + d.rest()
         top = d.top(now)
         # Something big: the line comes to an end at its next pause, and the first shout, made in advance, comes at once.
         if top and top["what"] in ("crash", "streak over") and top["weight"] >= 55 and not top.get("shouted"):
@@ -575,13 +584,17 @@ class Talker:
             self.stats[-1]["end"] = now + self.mixer.left()
 
 
-def watch(port, moments, stop):
-    """Asks the game every two seconds how it stands."""
+def watch(port, moments, stop, note):
+    """Asks the game every two seconds how it stands. `note` is where games/tiktok.mjs writes down how the real LIVE is doing."""
     while not stop.wait(2.0):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/_facts", timeout=2) as reply:
                 if now := situations.standing(json.load(reply) or {}):
-                    moments.put({"what": "now", **now})
+                    try:
+                        live = json.loads(note.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        live = {}  # no real LIVE, or it is being written right now
+                    moments.put({"what": "now", **now, "viewers": live.get("viewers", 0) if live.get("state") == "live" else None})
         except (OSError, ValueError, KeyError, TypeError):
             pass  # the page is loading, or the game is on its menu
 
@@ -659,7 +672,7 @@ def main():
         threading.Thread(target=into_page, args=(a.port, mixer, stop, a.wav), daemon=True).start()
     held = [] if a.wav or (a.page and not a.out and not a.hear) else speakers([*a.out, *([None] if a.hear or not a.out else [])], mixer)
     threading.Thread(target=listen, args=(a.port, moments, stop), daemon=True).start()
-    threading.Thread(target=watch, args=(a.port, moments, stop), daemon=True).start()
+    threading.Thread(target=watch, args=(a.port, moments, stop, a.data / "games/tiktok.json"), daemon=True).start()
     if a.chat:
         threading.Thread(target=comments, args=(a.chat, moments, dice, stop), daemon=True).start()
 

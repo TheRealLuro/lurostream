@@ -76,7 +76,7 @@ FORMS = {
              ("Make fun of them for asking, then answer anyway.", 8, 28), ("Answer it straight, like to a friend.", 8, 30)],
     "chats": [("Quick fire. A few words for each of them, with their names.", 6, 14), ("Answer each of them, and play them off against each other.", 8, 16)],
     "join": [("Just say hi and welcome them.", 3, 12), ("Welcome them and say what you are doing right now.", 6, 18), ("Welcome them and ask one easy question.", 6, 18), ("Welcome them and joke that now you have to play better.", 6, 18)],
-    "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence, half to yourself.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
+    "quiet": [("Two or three sentences, easy and relaxed.", 9, 20), ("One sentence to the people who are watching.", 3, 12), ("Start in the middle of a thought.", 6, 14)],
 }
 EVENTS = {"hurt", "help", "lost", "mess", "huge", "won", "close"}  # shouted as a reflex. Everything else is talking
 RUSH = 11  # the most words while more is waiting to be said
@@ -305,9 +305,10 @@ def topics(file):
     return [(a.strip(), b.strip()) for a, b in rows if a.strip() and b.strip() and allowed(a + " " + b)]
 
 
-def quiet(now, game, memory, dice, opinions=()):
+def quiet(now, game, memory, dice, opinions=(), small=False):
     """Something to talk about when nothing happens. `now` is how the game stands. `opinions` are (topic, what the owner thinks about it): about a third
-    of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up."""
+    of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up.
+    In a `small` live there is no crowd that such a topic could be for: there it was heard as somebody who talks to himself. So he talks about his run, or to somebody who is there."""
     run, best, level, goal = now["streak"], now["best"], now["level"], now["goal"]
     share = round(100 * goal["done"] / max(1, goal["all"]))
     ideas = [("tease", "Make fun of chat, because everything they sent so far was weak.", TEASE), ("dare", f"Dare chat to stop you. You have {run} levels in a row." if run > 1 else "Dare chat to stop you.", TEASE),
@@ -316,6 +317,13 @@ def quiet(now, game, memory, dice, opinions=()):
              ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work. {share} percent is done.", ["chill", "sarcastic"]),
              ("ask", "Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", ["chill", "laughing"])]
     ideas += [("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
+    names, there = [], memory.here()
+    if small:
+        opinions = ()
+        ideas = [i for i in ideas if i[0] in ("goal", "play", "why", "dare")]
+        if there:
+            names = [called(dice.choice(there))]
+            ideas += [("ask", f"{names[0]} is watching. Ask {names[0]} one easy question about them or about your game, and stop there.", ["chill", "laughing"])] * 3
     person = memory.somebody(dice)
     if person:
         ideas += [("person", f"About {called(person[0])}: {person[1]}", TEASE)] * 2
@@ -327,7 +335,7 @@ def quiet(now, game, memory, dice, opinions=()):
     memory.topics.append(what)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.
     life = any(what == o[0] for o in opinions) or what in ("ask", "how", "goal", "person")  # only the rest is about what happens in the game right now
-    return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet",
+    return dict(kind="quiet", message=note if life else f"{note} You are {GAMES[game]}.", note="", moods=moods, quiet=True, form="quiet", names=names if what == "ask" else [],
                 topic=[w[:5] for w in re.findall(r"[a-z]+", what.lower()) if len(w) > 3] if any(what == o[0] for o in opinions) else [],  # it has to say what it is talking about
                 check=f"Nothing much happens, so the streamer chats about something: {note if what in ('how', 'goal', 'person') else what}." if life else f"The streamer is {GAMES[game]} and talks to chat. {note}")
 

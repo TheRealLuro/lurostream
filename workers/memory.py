@@ -58,6 +58,10 @@ class Memory:
             out.append("said earlier: " + "; ".join(f'"{s["them"]}"' for s in p["said"][-2:]))
         return f"What you remember about {called(name)}: {', '.join(out)}." if out else ""
 
+    def here(self, within=300):
+        """Who wrote or sent something in the last minutes, so they are most likely still watching."""
+        return [name for name, t in self.today.items() if time.time() - t["at"] < within]
+
     def somebody(self, dice):
         """A viewer to bring up, with the reason. Only people who did something on this stream."""
         found = []

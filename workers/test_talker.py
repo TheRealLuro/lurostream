@@ -358,6 +358,28 @@ def test_without_a_single_gift_it_knows_the_game_and_talks_by_itself():
     assert situations.standing({}) is None and situations.standing({"levels": {"level": 2, "streak": 1, "best": 3, "done": 5, "goal": 9, "seconds_left": 30}})["goal"]["left"] == 30
 
 
+def test_in_a_small_live_he_does_not_talk_to_himself():
+    from brain import to_himself
+    d = Director(Memory(), random.Random(2))
+    d.opinions = [("ducks", "a hundred, easy"), ("controller or keyboard", "keyboard")]
+    d.hear({"what": "hello", "game": "dropper"}, 0)
+    now = {"what": "now", "level": 5, "streak": 4, "best": 41, "goal": {"done": 7, "all": 21, "left": None}}
+    d.hear({**now, "viewers": 1}, 1)
+    assert talker.ALONE[0] <= d.rest() <= talker.ALONE[1]
+    said = [d.choose(9, calm=True)["message"] for _ in range(40)]
+    assert not any("bring up something" in m or "Ask" in m for m in said)  # nobody is there to be asked
+    d.memory.chat("posty", "bro", "Yo!")
+    assert talker.COMPANY[0] <= d.rest() <= talker.COMPANY[1]
+    asked = [s for s in (d.choose(9, calm=True) for _ in range(40)) if "Ask Posty" in s["message"]]
+    assert asked and all(s["names"] == ["Posty"] for s in asked)
+    d.hear({**now, "viewers": 400}, 2)
+    assert d.rest() <= talker.REST[1] and any("bring up something" in d.choose(9, calm=True)["message"] for _ in range(40))
+    for text in ("You guys askin' about controls? Keyboard, simple.", "So, is AI overhyped? I think so, dude.", "Chat keeps asking about my setup."):
+        assert to_himself(text), text
+    for text in ("Ten levels in a row, bro, nobody is touching me.", "Posty, what are you eating right now?", "I said I would beat that record, and I will."):
+        assert not to_himself(text), text
+
+
 def test_viewers_are_at_home_and_watch_this_stream():
     from brain import ROOM, WELCOMES
     for game in situations.GAMES:
