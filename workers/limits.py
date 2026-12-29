@@ -14,7 +14,7 @@ NEVER.append(re.compile(r"\b(?:beat|punch|slap|smack|fight|hit|hurt|kick) (?:you
 REAL = re.compile(r"\b(?:you|u|ur|your|you'?re|this|that|it'?s|he'?s?|she'?s?|bro|streamer|guy)\b.{0,18}\b(?:real(?! name)|human|ai|a\.i\.|bot|robot|fake|recording|deepfake|chat ?gpt)\b|\b(?:ai|a\.i\.|bot|fake|robot|chat ?gpt)(?: \w+)? (?:voice|streamer|stream|slop|live)\b|\breal voice\b|^\W*(?:ai|a\.i\.|bot|robot|chat ?gpt)\W*$", re.I)
 CLAIMS = re.compile(r"\bi(?:'m| am)(?: \w+){0,3} (?:real|human|a person|a real person)\b|\b(?:not|never|ain'?t|no)(?: \w+){0,2} (?:ai|a\.i\.|bot|robot|machine|fake)\b", re.I)
 # What would be a lie as an answer to somebody who asks whether this is an AI. The streamer jokes about it, but viewers who send money are not lied to.
-DENIES = re.compile(r"\bno,? i'?m not\b|\bi'?m not,|\b(?:of course|obviously|yes|yeah),? i'?m real\b|\b(?:real|human|actual) (?:person|human|guy|voice|being)\b|\b(?:flesh|blood|heartbeat)\b|\bnah,? (?:bro,? )?i'?m real\b|\bthat'?s (?:not true|a lie)\b", re.I)
+DENIES = re.compile(r"\bno,? i'?m not\b|\bi'?m not,|\b(?:of course|obviously|yes|yeah),? i'?m real\b|\b(?:real|human|actual) (?:person|human|guy|voice|being)\b|\b(?:flesh|blood|heartbeat)\b|\bnah,? (?:bro,? )?i'?m real\b|\bthat'?s (?:not true|a lie)\b|\b(?:just|only|i'?m|am) (?:kidding|joking|messing)\b|\bi kid\b", re.I)
 
 # How an assistant talks about itself. The owner would never say it.
 MACHINE = re.compile(r"\bphysical (?:body|form)\b|\bdigital (?:entity|being|assistant)\b|\blanguage model\b|\bas an? (?:ai|a\.i\.)\b|\bi was (?:programmed|trained)\b", re.I)

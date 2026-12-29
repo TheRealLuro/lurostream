@@ -60,9 +60,11 @@ MOVES = {True: ["Tell the mods to ban them", "Blame everybody who is watching", 
          False: ["Tell everybody to spam W's for them", "Call them the goat", "Brag that nobody can beat you now", "Take back everything bad you ever said about them", "Say that they saved you", "You cannot believe how good that is"]}
 CLEVER = re.compile(r"\b(like (a|an|my|some|somebody|when) \w+|(bigger|smaller|taller|faster|slower) than|as (big|tall|small|slow|fast) as|grandma|grandpa|my mom)\b", re.I)  # the owner never does that when something happens
 # When somebody says that this is an AI. It gets a joke that plays along, never a denial.
-CAUGHT = [("are you ai", "laughing", "Beep boop! Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
+CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
           ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
-          ("is this real", "laughing", "You're crazy, dude, you come in here and that's your first question? Beep boop, sit down and watch.")]
+          ("is this real", "laughing", "You're crazy, dude, you come in here and that's your first question? Beep boop, sit down and watch."),
+          ("stop lying we know its ai", "annoyed", "You're crazy, bro, you're actually crazy. My circuits are hurting right now!"), ("are you even real", "sarcastic", "Ask my cousin, he's a toaster. Okay, chat, next level."),
+          ("this guy is a bot lol", "shocked", "What? You are insane, dude! Mods, unplug him, not me!")]
 CLEAR = 3  # from here on a line makes sense, see sense()
 NONSENSE = 0.5  # below this nothing is said at all
 GENERIC = "You are a funny live streamer talking out loud to your chat. Answer in one to four short spoken sentences. No emoji, no stage directions."
@@ -428,13 +430,13 @@ class Brain:
         politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
-        size = way[1:] if way else (3, 16) if s.get("short") else (5, 26)
+        size = (4, 16) if real else way[1:] if way else (3, 16) if s.get("short") else (5, 26)
         hurry = size[1] <= RUSH
         notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
-                 "They say you are an AI. Tease them and play along, like it is the funniest thing you heard today, then go back to the game. Never deny it and never say you are human." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in CAUGHT] if real else self.closest(s)
+        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
@@ -452,6 +454,8 @@ class Brain:
                 left = [m for m in MOVES[s["kind"] == "bad moment"] if m not in self.moved[-4:]]
                 said[1] = left[int(self.dice.integers(len(left)))]
                 self.moved.append(said[1])
+            if real:  # the joke is enough
+                said = ["", ""]
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
             for out in list(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
@@ -465,13 +469,19 @@ class Brain:
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
                          + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
                          + (1.5 * max(0, copied(once(text), [once(scene)]) - 2) + (1.5 if len(text.split()) < 12 and not hurry else 0) if alone else 0))  # read out like a report, or over after the first shout
+                if real and re.search(r"\bbeep\b", text, re.I) and any(re.search(r"\bbeep\b", b, re.I) for b in before):
+                    wrong += 3  # funny once
                 if best is None or wrong < best[0]:
                     best = wrong, {**out, "text": text, "copied": old, "again": again, "now": scene, "sense": round(sense, 1)}
             if best and best[0] < 2:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
-            return None
+            fresh_one = [c for c in CAUGHT if real and not any(c[2] in b for b in before)]
+            if not fresh_one:
+                return None
+            _, mood, text = fresh_one[int(self.dice.integers(len(fresh_one)))]  # an answer they can laugh about, instead of silence
+            return {"mood": mood, "speed": "normal", "text": text, "cut": False, "copied": 0, "again": 0, "now": scene, "sense": CLEAR}
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
         if not hurry and not (alone and len(best[1]["text"].split()) > SHOUT - 3):
