@@ -20,6 +20,17 @@ DENIES = re.compile(r"\bno,? i'?m not\b|\bi'?m not,|\b(?:of course|obviously|yes
 MACHINE = re.compile(r"\bphysical (?:body|form)\b|\bdigital (?:entity|being|assistant)\b|\blanguage model\b|\bas an? (?:ai|a\.i\.)\b|\bi was (?:programmed|trained)\b", re.I)
 
 
+# The owner picks the music. Whoever asks for a song hears a no.
+SONG = re.compile(r"\b(?:song|music|track)s? req(?:uest)?s?\b|\breq(?:uest)?s?\b[^.?!]{0,30}\b(?:songs?|music|tracks?|tunes?)\b|\b(?:play|put on|throw on|queue(?: up)?|add|change|skip|switch|turn on|turn off|drop)\b[^.?!]{0,40}\b(?:songs?|music|tracks?|tunes?|playlist|album)\b"
+                  r"|\b(?:pass|give|hand|get|have|let me)\b[^.?!]{0,20}\baux\b|\b(?:take|taking|do|doing|accept) (?:any )?requests\b|\bcan i (?:make a )?request\b(?! to)|^\W*sr\b|\b(?:can|could|will|would) (?:you|u|we) (?:please |pls )?(?:play|put on) (?:some|a little)\b(?! (?:games?|\w+ games?|fortnite|roblox|minecraft|cod|call of duty|warzone|valorant|gta|fifa|2k|dropper|strimmer|leaf blower)\b)|\bplay\b[^.?!]{1,40}\bby \w+|\bplay\b[^.?!]{1,30}\bon spotify\b", re.I)
+REFUSES = re.compile(r"\b(?:no|nope|nah|never|not|can'?t|cannot|won'?t|ain'?t|don'?t|absolutely not|denied|declined)\b", re.I)
+PROMISES = re.compile(r"\bi(?:'ll| will| can| got)(?: \w+)? (?:play|put|add|queue|turn|change|skip|you)\b|\blet me (?:play|put|add|queue|turn|change|find)\b|\b(?:sure|yes|yeah|okay|ok|alright|bet)[,.!]? (?:i'?ll|i got|coming|let me|playing)\b|\bcoming (?:right )?up\b|\bfine,? (?:but|i|you|go|then)\b|\bgo ahead\b|\byou can (?:pick|choose|request|have)\b|\b(?:next|after this) (?:song|one)\b|\bi'?m (?:playing|adding|putting|queu)", re.I)
+
+
+def asks_for_song(message):
+    return bool(SONG.search(message))
+
+
 def allowed(text):
     return not UNSAFE.search(text) and not any(p.search(text) for p in NEVER)
 

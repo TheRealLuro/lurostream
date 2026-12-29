@@ -27,7 +27,7 @@ from corpus import PRIVATE, build, situation
 from demos import LINES, own
 import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
-from limits import CLAIMS, DENIES, MACHINE, allowed, asks_if_real
+from limits import CLAIMS, DENIES, MACHINE, PROMISES, REFUSES, allowed, asks_for_song, asks_if_real
 from tied import tied
 from situations import BIG, EVENTS, RUSH, called, comments, hail, named
 from spoken import spoken
@@ -61,6 +61,12 @@ MOVES = {True: ["Tell the mods to ban them", "Blame everybody who is watching", 
          False: ["Tell everybody to spam W's for them", "Call them the goat", "Brag that nobody can beat you now", "Take back everything bad you ever said about them", "Say that they saved you", "You cannot believe how good that is"]}
 CLEVER = re.compile(r"\b(like (a|an|my|some|somebody|when) \w+|(bigger|smaller|taller|faster|slower) than|as (big|tall|small|slow|fast) as|grandma|grandpa|my mom)\b", re.I)  # the owner never does that when something happens
 # When somebody says that this is an AI. It gets a joke that plays along, never a denial.
+SCREAMS = ["OH MY GOSH, DUDE! YOU ARE INSANE!", "HOLY CRAP, DUDE! WHAT THE HELL!"]
+# Somebody wants to pick the music.
+REQUESTS = [("can I request a song", "laughing", "Can you request a song? No! My stream, my music, dude."), ("can you play some drake", "sarcastic", "Play some Drake? Nah, bro, nobody touches the music but me."),
+            ("song request please", "annoyed", "No song requests, chat! Last time I'm saying it. You get what you get."), ("can you change the song", "sarcastic", "Change the song? Absolutely not, this one's a banger."),
+            ("pass me the aux", "laughing", "The aux? You? No way, bro, I don't trust you with that."), ("do you take requests", "chill", "Requests? Nope, sorry, dude. You can mess up my game, but not my playlist.")]
+PLAIN_NO = [REQUESTS[2], REQUESTS[5], ("", "sarcastic", "Nah, bro, nobody touches the music but me."), ("", "laughing", "You guys can break my game, but the music is mine!")]  # these fit however somebody asks
 CAUGHT = [("are you ai", "laughing", "Oh no, they found me! Chat, act normal, act normal!"), ("this is a bot", "sarcastic", "And this bot is still better at the game than you, so what does that make you?"),
           ("bro is a robot", "laughing", "You figured that out all by yourself? Somebody give this guy a medal, chat!"), ("ai voice", "sarcastic", "Yeah, and the trash talk comes for free. Now watch this level."),
           ("is this real", "laughing", "You're crazy, dude, you come in here and that's your first question? Beep boop, sit down and watch."),
@@ -101,7 +107,7 @@ def start_luro():
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     server = tied(subprocess.Popen([str(ROOT / "tools/llama.cpp/llama-server.exe"), "-m", str(LURO if luro else QWEN),
-                               "-ngl", "99", "-c", "24576", "-np", "4", "--jinja", "--cache-ram", "0",  # it kept 5 GB of old prompts in memory, and the desks have theirs anyway. Four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
+                               "-ngl", "99", "-c", "24576", "-np", "4", "--jinja", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-ub", "256", "--cache-ram", "0",  # the smaller numbers in its memory save 0.3 GB. it kept 5 GB of old prompts in memory, and the desks have theirs anyway. Four desks that each keep their examples in memory: two write a line at the same time, one checks lines, one looks at comments
                                *(["--swa-full"] if luro else []), *(["--lora-scaled", f"{LIKE_ME.relative_to(ROOT).as_posix()}:{LIKE}"] if luro and LIKE and LIKE_ME.exists() else []),
                                 "--host", "127.0.0.1", "--port", str(port)], cwd=ROOT,  # the add-on has to be a path without a colon
                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sys.stderr))
@@ -388,7 +394,7 @@ class Brain:
     def matters(self, text):
         """How much everybody watching would react if this comment was answered: above 1 is worth it even in a busy chat, below 0 hardly anybody cares.
         On 30 comments that matter and 41 that do not, 99 of 100 pairs were in the right order."""
-        return self.odds(COMMENT_CHECK, text, "yes", "no", 3)
+        return 2.0 if asks_for_song(text) else self.odds(COMMENT_CHECK, text, "yes", "no", 3)  # a request always hears its no
 
     def examples(self):
         """What is in front of every line, always the same, so Luro reads it only once: some of each kind, and the owner's own answers that somebody else can follow."""
@@ -444,16 +450,18 @@ class Brain:
         what is remembered. Two lines are written at the same time, and the one that makes the most sense counts."""
         if s.get("form") in ("mess", "huge"):
             return self.outburst(s, recent)
-        politics, real = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real))
+        politics, real, song = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real, asks_for_song))
+        song = song and not real
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
-        size = (4, 16) if real else way[1:] if way else (3, 16) if s.get("short") else (5, 26)
+        size = (4, 16) if real else (5, 18) if song else way[1:] if way else (3, 16) if s.get("short") else (5, 26)
         hurry = size[1] <= RUSH
         notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
-                 "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "",
+                 "They want to pick the music. Say no and tease them a little." if song else "", "One short sentence, ten words or less." if hurry else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
-        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else self.closest(s)
+        near = [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else self.closest(s)
         began = time.time()
         before, loud, best = [r["text"] for r in recent], s.get("form") in EVENTS or s.get("short"), None
         alone = s["kind"] in self.alone and s.get("form") in ("hurt", "help", "lost")
@@ -465,7 +473,7 @@ class Brain:
             said = [self.style.flavour(s["kind"], before, self.dice, len(set(s.get("names") or ())) == 1) for _ in (0, 1)]  # each of the two gets other words of the owner to talk with
             if s["kind"] == "chat":
                 said[1] = ""  # not every answer has a saying in it, and a forced one is worse than none
-            if not politics and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
+            if not politics and not song and self.dice.random() < SHARE.get(s["kind"], 0) and (hint := offer(s["kind"], scene, before, self.dice, self.streaming)):
                 said[1] = hint  # what streamers say, in place of the owner's saying
             if alone and not hurry:
                 left = [m for m in MOVES[s["kind"] == "bad moment"] if m not in self.moved[-4:]]
@@ -477,7 +485,7 @@ class Brain:
             told = [now + (f"\n[{f}.]" if f and not politics else "") for f in said]
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
-                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text):
+                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)
@@ -495,11 +503,12 @@ class Brain:
                 break
         # A line that nobody understands is worse than a short silence.
         if not best or best[1]["again"] >= 7 or best[1]["sense"] < NONSENSE:
-            fresh_one = [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)]
+            fresh_one = [c for c in CAUGHT if real and not any(c[2] == j["said"] for j in self.jokes)] or [c for c in PLAIN_NO if song and not any(once(c[2]) == once(b) for b in before)]
             if not fresh_one:
                 return None
             _, mood, text = fresh_one[int(self.dice.integers(len(fresh_one)))]
-            self.joked("", text)  # an answer they can laugh about, instead of silence
+            if real:
+                self.joked("", text)  # an answer they can laugh about, instead of silence
             return {"mood": mood, "speed": "normal", "text": text, "cut": False, "copied": 0, "again": 0, "now": scene, "sense": CLEAR}
         if missing := forgot(s, best[1]["text"]):  # whoever sent something always hears their name, even when Luro forgot it
             best[1]["text"] = hail(best[1]["text"], missing, s["kind"] == "chat")
@@ -519,7 +528,7 @@ class Brain:
         except OSError:
             pass
 
-    def outburst(self, s, recent=()):
+    def outburst(self, s, recent=()):  # SCREAMS are the owner's own words
         """Shouts that need no thought: a short one at everybody when so much happens that nobody could say what, and a scream for whoever sent a huge gift."""
         huge, mine = s["form"] == "huge", [a for a in self.own if a["kind"] == s["kind"]]
         most, who, others = (SCREAM if huge else BURST), s.get("names") or [], [called(u) for u in s.get("users", ())]
@@ -542,7 +551,10 @@ class Brain:
             if best and best[0] < 2.5:
                 break
         if not best or best[0] > 6:
-            return None
+            if not huge:
+                return None
+            left = [t for t in SCREAMS if f"{who[0].upper()}! {t}" not in self.bursts[-3:]] or SCREAMS  # nobody sends that much and hears nothing
+            best = 0, {"mood": "shocked", "speed": "fast", "text": left[int(self.dice.integers(len(left)))], "cut": False, "copied": 0, "again": 0, "now": scene, "sense": 5.0}
         if who and who[0].lower() not in best[1]["text"].lower():  # whoever sends that much hears their name
             best[1]["text"] = f"{who[0].upper()}! {best[1]['text']}"
         self.bursts.append(best[1]["text"])

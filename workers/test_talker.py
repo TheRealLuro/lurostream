@@ -9,7 +9,7 @@ import pytest
 
 import talker
 from brain import fresh
-from limits import allowed, asks_if_real
+from limits import allowed, asks_for_song, asks_if_real
 import situations
 from memory import Memory
 from situations import WEIGHT, called, moment
@@ -260,11 +260,59 @@ def test_a_comment_is_only_left_after_a_whole_sentence():
     assert mix.wrap_up(most=1.1, polite=True) == pytest.approx(0.96, abs=0.02)
 
 
+def test_small_gifts_leave_the_chat_its_turn():
+    d = director()
+    say = {"what": "chat", "user": "lena", "text": "do you have a dog", "at": 0, "weight": WEIGHT["chat"][0], "id": None}
+    d.hear(gift(1, coins=5, kind="help"), 0)
+    assert d.choose(0.1, calm=False)["moments"][0]["what"] == "gift"
+    d.pass_until = 0  # even when the next small gift would get a word again
+    d.waiting = [{**say, "at": 1}]
+    d.hear(gift(2, coins=30, kind="help"), 2)
+    assert [m["id"] for m in d.passed] == [2]  # it happens at once, without a word
+    assert d.choose(3, calm=False)["moments"][0]["what"] == "chat" and d.gifts == 0
+    # A gift that was there before the comment happens while the comment gets its answer.
+    d.passed, d.gifts, d.pass_until = [], 1, 0
+    d.hear(gift(3, coins=1, kind="help"), 30)
+    d.waiting.append({**say, "at": 31})
+    t = d.choose(32, calm=False)
+    assert t["kind"] == "chat" and t["turn"] and [m["id"] for m in d.passed] == [3] and not d.waiting
+    # Something big still goes first, and gets its scream.
+    d.gifts, d.waiting = 1, [{**say, "at": 40}]
+    d.hear(gift(4, "raincheck", coins=1000), 41)
+    t = d.choose(41.1, calm=False)
+    assert t["form"] == "huge" and "raincheck" in t["user"].lower() and [m["what"] for m in d.waiting] == ["chat"]
+
+
+def test_a_huge_gift_in_the_middle_of_a_mess_still_gets_its_scream():
+    d = director()
+    for k in range(3):
+        d.hear(gift(k, f"user{k}", coins=5), 0.2 * k)
+    d.hear(gift(9, "raincheck", coins=1000), 0.8)
+    t = d.choose(0.9, calm=False)
+    assert t["form"] == "huge" and [m["id"] for m in t["moments"]] == [9]
+
+
+@pytest.mark.parametrize("text, song", [("can I request a song", True), ("can you play some fortnite", False), ("can you play some drake", True), ("song request: blinding lights", True), ("bro play blinding lights by the weeknd", True), ("skip this song", True),
+                                        ("pass me the aux", True), ("do you take requests", True), ("can you put on some music", True), ("change the music bro", True), ("what song is this", False), ("this song slaps", False), ("can you play fortnite", False),
+                                        ("can you play some fortnite games", False), ("i request to be a mod", False), ("add me to the queue", False), ("do you play guitar", False), ("i love this music", False)])
+def test_song_requests_are_noticed(text, song):
+    assert asks_for_song(text) == song
+
+
+def test_a_no_is_a_no():
+    from limits import PROMISES, REFUSES
+    from brain import REQUESTS
+    for asked, _, said in REQUESTS:
+        assert REFUSES.search(said) and not PROMISES.search(said) and allowed(said) and asks_for_song(asked)
+    for bad in ("Sure, I'll play it next.", "Okay, let me find it.", "I got you, bro, coming right up.", "Yeah, I can play that.", "You want to pick the music? Fine, but if it sucks, I'm turning it off."):
+        assert PROMISES.search(bad)
+
+
 def test_a_late_gift_goes_before_a_comment_and_old_comments_are_let_go():
     d = director()
     say = {"what": "chat", "user": "lena", "text": "hi", "weight": WEIGHT["chat"][0], "id": None}
     d.gifts, d.waiting = 2, [{**say, "at": 0}]
-    d.hear(gift(1), 1)
+    d.hear(gift(1, coins=199), 1)
     assert d.choose(5, calm=False)["moments"][0]["what"] == "gift"  # the gift has waited four seconds
     d.waiting = [{**say, "at": 0}]
     assert not d.choose(20, calm=False)  # nobody answers something from twenty seconds ago

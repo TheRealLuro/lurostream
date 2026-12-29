@@ -21,6 +21,9 @@ const viewers = new Viewers(game, { crowd: ask.get("crowd") ?? "none", random: a
 const show = panel(page, me, book);
 
 let last = null, since = EVERY, told = 0;
+// How evenly the picture really comes in whatever program shows it, over the last five seconds.
+const smooth = { gaps: [], at: 0, drawn: [], facts() { const g = [...this.gaps].sort((a, b) => a - b), all = g.reduce((a, b) => a + b, 0), d = [...this.drawn].sort((a, b) => a - b); return g.length ? { per_second: Math.round(1000 * g.length / all), usual_ms: +g[g.length >> 1].toFixed(1), slow_ms: +g[Math.floor(g.length * 0.99)].toFixed(1), longest_ms: +g.at(-1).toFixed(1), work_ms: +(d[d.length >> 1] ?? 0).toFixed(1), size: [innerWidth, innerHeight, devicePixelRatio, document.getElementById("game")?.width ?? 0, parent.innerWidth, parent.innerHeight], chip: (this.chip ??= (() => { const g = document.createElement("canvas").getContext("webgl"), e = g?.getExtension("WEBGL_debug_renderer_info"), n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : "?"; g?.getExtension("WEBGL_lose_context")?.loseContext(); return n; })()) } : null; } };
+if (!page.steady) { const tick = (t) => { if (smooth.at) { smooth.gaps.push(t - smooth.at); while (smooth.gaps.length > 20 && smooth.gaps.reduce((a, b) => a + b, 0) > 5000) smooth.gaps.shift(); } smooth.at = t; smooth.drawn.push(performance.now() - t); if (smooth.drawn.length > 300) smooth.drawn.shift(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
 // The walking games open on a menu. Its Start button wakes up once everything is loaded, and the first time it
 // shows how to play, which has a Start of its own.
 if (page.tap.play && !mine) {
@@ -75,6 +78,6 @@ page.before = (t) => {
   app?.frame(dt);
   show();
   streak();
-  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify(levels ? { ...me.facts(), levels: levels.facts() } : me.facts()) }).catch(() => {}); }
+  if (!page.steady && (told += dt) > 0.2) { told = 0; fetch("/_facts", { method: "POST", body: JSON.stringify({ ...me.facts(), ...(levels ? { levels: levels.facts() } : {}), picture: smooth.facts() }) }).catch(() => {}); }
 };
 page.ready = true;

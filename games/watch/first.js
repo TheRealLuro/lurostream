@@ -47,7 +47,7 @@
     if (g.type === "talk" && !page.arrive) return void (page.early = g); // the talker was there before the game was loaded
     if (g.type !== "hello") return (page.arrive ?? page.live)(g);
     // Another game was started at the same address. A stream program keeps its page open, so the page changes by itself.
-    if (page.boot && page.boot !== g.boot && ask.has("stream")) (window.parent === window ? location : window.parent.location).replace("/stream" + (ask.has("sound") ? "?sound=game" : ""));
+    if (page.boot && page.boot !== g.boot && ask.has("stream") && window.parent === window) location.replace("/stream" + (ask.has("sound") ? "?sound=game" : "")); // in the frame of door.mjs, that one sees to it
     page.boot = g.boot;
   };
   // While the player is on, your own mouse and keys must not push its hand.

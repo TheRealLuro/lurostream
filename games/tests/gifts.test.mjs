@@ -56,7 +56,7 @@ test("the best known gifts each do one thing, the same every time, and the list 
   assert.equal(eventFor("strimmer", 10, {}, () => 0, "Rose"), "Triple Strimmer"); // ten roses at once count as ten coins
   const server = await serve("strimmer", { port: 0 }), home = `http://127.0.0.1:${server.address().port}`;
   const [stream, gifts] = await Promise.all(["/stream", "/gifts"].map(async (p) => (await fetch(home + p)).text()));
-  assert.match(stream, /<iframe src="\/\?stream=tall/); assert.match(gifts, /Paper Crane.*Flamethrower/s); assert.match(gifts, /Leaf Blower/);
+  assert.match(stream, /<iframe.*\/_up/s); assert.match((await (await fetch(home + "/_up")).json()).src, /^\/\?stream=tall/); assert.match(gifts, /Paper Crane.*Flamethrower/s); assert.match(gifts, /Leaf Blower/);
   for (const [origin, status] of [["http://localtest.me", 200], ["http://evil.example", 403]]) assert.equal((await fetch(home + "/_facts", { method: "POST", body: "{}", headers: { origin: `${origin}:${server.address().port}` } })).status, status);
   server.closeAllConnections(); server.close();
 });
