@@ -539,6 +539,8 @@ fn the_stream_shows_what_it_says_and_takes_comments() {
     h.get_by_label("Train your voice first. The stream talks with your own voice.");
     click(&mut h, "Dismiss");
     h.get_by_label("1. Click Add source, then Link.");
+    h.get_by_label("Your TikTok name:"); // never made-up viewers in a LIVE
+    click(&mut h, "Made up, to practice");
     click(&mut h, "A window");
     // Without a trained voice it says so, and opens nothing.
     click(&mut h, "Start the stream");

@@ -59,7 +59,7 @@ impl HubApp {
             if !on {
                 let free = self.train.running.is_none();
                 quick = ui.add_enabled(free, theme::primary("Quick start for TikTok").min_size(vec2(220.0, 40.0))).on_disabled_hover_text("Wait until the voice training is done.").clicked();
-                ui.label(theme::small("Starts the game you pick below with your voice, and copies the link for TikTok LIVE Studio. Nothing goes online until you press Go LIVE there."));
+                ui.label(theme::small("Starts the game you pick below with your voice, your real viewers and the music you picked, and copies the link for TikTok LIVE Studio. Nothing goes online until you press Go LIVE there."));
                 ui.add_space(6.0);
             }
             ui.add_enabled_ui(!on, |ui| {
@@ -155,10 +155,14 @@ impl HubApp {
         if quick {
             self.stream.picture = Picture { tall: true, buttons: false, elsewhere: true };
             self.stream.mic = false; // one link carries everything
+            self.stream.real = true; // made-up gifts and comments have no place in a LIVE
             ui.ctx().copy_text(TIKTOK_LINK.into());
         }
         if start || quick {
             self.start_stream();
+        }
+        if quick && self.stream.talk.is_some() && self.stream.music.is_none() && !self.settings.music.is_empty() && self.has_cable() {
+            self.play_music();
         }
         if stop {
             self.stop_stream();
