@@ -6,6 +6,7 @@ from pathlib import Path
 from situations import called
 
 KEEP = 5  # messages from each viewer
+AWAY = 3 * 3600  # seconds. Whoever was here less than that ago was here on this stream, even when the voice was started again in between
 
 
 class Memory:
@@ -20,8 +21,12 @@ class Memory:
         if name not in self.today:
             self.today[name] = {"new": new, "gifts": 0, "at": 0}
             p["visits"] += 1
-        self.today[name]["at"] = time.time()
+        self.today[name]["at"] = p["seen"] = time.time()
         return p
+
+    def old_friends(self):
+        """Who wrote or sent something on an earlier stream. When it is not known when somebody was here, they are new: a wrong "welcome back" is worse than none."""
+        return {name for name, p in self.people.items() if 0 < p.get("seen", 0) < time.time() - AWAY}
 
     def gift(self, m):
         p = self.person(m["user"])

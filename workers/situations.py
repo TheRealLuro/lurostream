@@ -247,7 +247,7 @@ def welcome(ms, known=()):
     """People who just came in. `known` are the names of those who wrote or sent something on an earlier stream."""
     both = lambda some: some[0] if len(some) == 1 else ", ".join(some[:-1]) + " and " + some[-1]
     names, back = [called(m["user"]) for m in ms], [called(m["user"]) for m in ms if m["user"] in known]
-    return dict(kind="join", form="join", user="", message=f"{both(names)} just came into your stream." + (f" You know {both(back)} from before, so it is a welcome back." if back else "") + " Say hi with the name, like to a friend who walks in.",
+    return dict(kind="join", form="join", user="", message=f"{both(names)} just came into your stream." + (f" You know {both(back)} from before, so it is a welcome back." if back and len(back) == len(names) else "") + " Say hi with the name, like to a friend who walks in.",
                 note="", names=names, moods=["hype", "chill", "laughing"], every=True)
 
 

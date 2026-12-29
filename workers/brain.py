@@ -70,7 +70,15 @@ REQUESTS = [("can I request a song", "laughing", "Can you request a song? No! My
 TAPED = [("this is a recording", "laughing", "A recording? {who}, I just said your name, dude! How would a recording know that?"), ("is this live", "hype", "Is this live? {who}, I'm talking to you right now! Yes, it's live, bro."),
          ("bro this is prerecorded", "sarcastic", "Prerecorded? You're crazy, {who}! Send a gift and watch my game fall apart, live."), ("its just a loop", "annoyed", "A loop? {who}, are we serious? This is not a recording, type something and I'll read it."),
          ("old video", "sarcastic", "An old video? {who}, how would a video know your name? We're live, bro."), ("ur not live", "laughing", "Not live? {who}, I'm literally reading your comment, dude! It's not a recording.")]
-# Somebody comes in.
+# Somebody comes in. "Welcome back" is only for people who really were here before, and then the scene says so.
+BACK = re.compile(r"\b(?:welcome back|(?:good|great|nice) to (?:see|have) you (?:back|again)|you(?:'re| are) back|(?:is|'s) back|back again|long time no see|miss(?:ed|ing) (?:you|y'all)|where (?:have|were) you been)\b", re.I)
+
+
+def stranger(scene, text):
+    """Whether a line treats somebody like an old friend, and nothing says that they are one."""
+    return bool(BACK.search(text.replace("\u2019", "'"))) and not re.search(r"\b(?:back|miss\w*)\b", scene, re.I)
+
+
 WELCOMES = [("hype", "Yo, {who}! Welcome in, welcome in. You came just in time to watch chat ruin my run."), ("chill", "{who}, what's up, welcome to the stream. Get comfortable, because I'm about to beat this level."),
             ("laughing", "Oh, {who} just walked in! Welcome, welcome. Okay, now I have to play good, because somebody is watching."), ("chill", "Hey, {who}, good to see you. So, how's your day going?"),
             ("hype", "{who} just pulled up! Welcome, welcome. Sit down and stay a while."), ("chill", "Welcome in, {who}. I'm just trying to stay alive over here, so wish me luck.")]
@@ -520,7 +528,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(recent[-2:], told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(HANGING.sub("", ended(fresh(out["text"], before))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
-                if not text or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
+                if not text or s["kind"] in ("join", "chat") and stranger(scene, text) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
                 old = max((copied(once(text), [once(a["said"])]) for a in self.answers), default=0)

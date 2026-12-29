@@ -308,19 +308,32 @@ def test_calling_it_a_recording_is_not_calling_it_an_ai(text, taped, real):
 def test_in_a_small_live_everybody_who_comes_in_is_welcomed_once():
     d = Director(Memory(), random.Random(1))
     come = lambda user, viewers=3: {"what": "join", "user": user, "viewers": viewers}
-    d.memory.people["kai.rose"] = {}
+    d.memory.people["kai.rose"] = {"seen": 1000.0}
     d.hear(come("mia.plays"), 1)
     s = d.choose(2, calm=False)
     assert s["names"] == ["Mia"] and "Mia just came into your stream" in s["message"] and "from before" not in s["message"]
-    d.hear(come("mia.plays"), 3), d.hear(come("kai.rose"), 4), d.hear(come("zuzu"), 6)
+    d.hear(come("mia.plays"), 3), d.hear(come("kai.rose"), 4)
     assert d.choose(7, calm=False) is None  # not one welcome after the other
     s = d.choose(2 + talker.HELLO[1], calm=False)
-    assert s["names"] == [called("kai.rose"), "Zuzu"] and f"You know {called('kai.rose')} from before" in s["message"]
+    assert s["names"] == [called("kai.rose")] and f"You know {called('kai.rose')} from before" in s["message"]
     d.hear(come("lena", viewers=400), 80)
     assert d.top(81) is None  # a big live
     d.hear(come("noah"), 200)
     d.memory.chat("noah", "hi", "Hey, Noah!")
     assert d.top(201) is None  # already said hi in the chat
+
+
+def test_only_somebody_from_an_earlier_stream_is_welcomed_back():
+    from brain import WELCOMES, stranger
+    m = Memory()
+    m.chat("lena", "hi", "Hey!")  # a moment ago, on this stream
+    m.people["zuzu"], m.people["kai"] = {"visits": 4}, {"seen": 1000.0}  # nobody knows when zuzu was here
+    assert m.old_friends() == {"kai"}
+    new, old, mixed = (situations.welcome([{"user": u} for u in who], m.old_friends())["message"] for who in (["lena"], ["kai"], ["kai", "zuzu"]))
+    assert "back" not in new and "welcome back" in old and "back" not in mixed
+    for text in ("Hottred! Welcome back, bro.", "Hey, I missed you, bro.", "Lena, good to see you again!", "Oh, you\u2019re back!"):
+        assert stranger(new, text) and not stranger(old, text), text
+    assert not stranger("Lena says: im back", "Welcome back, Lena!") and not any(stranger(new, t) for _, t in WELCOMES)
 
 
 def test_a_welcome_waits_for_a_comment_and_stops_when_many_come_in():

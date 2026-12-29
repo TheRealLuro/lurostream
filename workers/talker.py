@@ -167,7 +167,7 @@ class Director:
             self.waiting = [g for g in self.waiting if g not in small]
         elif m["what"] == "join":
             these = [g for g in self.waiting if g["what"] == "join"][:3]
-            s = situations.welcome(these, self.memory.people)
+            s = situations.welcome(these, self.memory.old_friends())
             self.greet_at = at + self.dice.uniform(*HELLO)
         else:
             # A crash and the streak that ended with it are one story.
