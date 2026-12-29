@@ -305,6 +305,17 @@ def test_calling_it_a_recording_is_not_calling_it_an_ai(text, taped, real):
     assert (asks_if_recorded(text), asks_if_real(text)) == (taped, real)
 
 
+def test_whoever_says_it_is_a_recording_goes_first(monkeypatch):
+    from types import SimpleNamespace as E
+    from talker import accused
+    a, b, c = E(at=1, text="this is a recording"), E(at=3, text="prerecorded lol"), E(at=5, text="whats your dream car")
+    assert accused([a, c, b]) is b and accused([c]) is None
+    d = World(monkeypatch).t.director
+    d.waiting += [{"what": "chat", "user": "Zuzu", "text": "this is a recording", "at": 0.0, "weight": talker.ACCUSED, "id": None}]
+    d.hear(gift(1, "Mia", coins=20), 0.0)
+    assert d.top(1.0)["what"] == "chat"
+
+
 def test_what_is_said_against_a_recording_is_true():
     from brain import TAPED
     from limits import CLAIMS, DENIES, LIVE

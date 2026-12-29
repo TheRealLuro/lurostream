@@ -55,6 +55,7 @@ BIG = 99  # coins. Whoever sends that much always gets an answer
 PASS = (9, 18)  # seconds after a reaction in which small gifts just happen. A streamer who comments on every single one never plays
 MANY, WITHIN = 3, 9.0  # so many bad ones in so many seconds are too much at once, and get one short outburst together
 CALMER = (14, 26)  # seconds until the next outburst
+ACCUSED = 65  # how much it matters when somebody says that this is a recording: more than a gift, less than a mess or a lost streak
 SWITCH = 30  # so much more important must something be to push a line aside that has not started yet
 
 
@@ -566,6 +567,11 @@ def listen(port, moments, stop):
         time.sleep(0.7)
 
 
+def accused(waiting):
+    """The latest comment that says this is a recording."""
+    return max((e for e in waiting if asks_if_recorded(e.text)), key=lambda e: e.at, default=None)
+
+
 def comments(file, moments, dice, stop, every=(5, 16)):
     """The fake chat: somebody writes something every now and then."""
     lines, names, now = [], [], ""
@@ -677,7 +683,8 @@ def main():
             if now > look and not any(m["what"] == "chat" for m in director.waiting):
                 look, busy = now + 0.3, picker.a_minute(time.time())
                 choice = picker.pick(time.time(), least=bar(busy))
-                e = next((e for e in picker.events if e.id == choice["id"]), None)
+                e = accused(picker.waiting.values()) if now >= refused + CAUGHT_AGAIN / 3 else None  # nobody gets to call this a recording and hear nothing
+                e = e or next((e for e in picker.events if e.id == choice["id"]), None)
                 if e and (asks_if_real(e.text) and now < caught + CAUGHT_AGAIN or (asks_for_song(e.text) or asks_if_recorded(e.text)) and now < refused + CAUGHT_AGAIN / 3):  # everybody writes it at once, and one answer is enough
                     picker.events.remove(e)
                 elif e:
@@ -685,7 +692,7 @@ def main():
                     caught = now if asks_if_real(e.text) else caught
                     refused = now if asks_for_song(e.text) or asks_if_recorded(e.text) else refused
                     picker.answered(e.id, time.time())
-                    director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": WEIGHT["chat"][0], "id": None})
+                    director.waiting.append({"what": "chat", "user": e.user, "text": e.text, "at": now, "weight": ACCUSED if asks_if_recorded(e.text) else WEIGHT["chat"][0], "id": None})  # that goes before a normal gift, too
             talker.finished(now)
             talker.step(now)
             if time.time() - saved > 20:

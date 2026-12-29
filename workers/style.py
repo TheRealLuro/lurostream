@@ -55,6 +55,9 @@ def habits(texts):
             "asks": round(sum("?" in t for t in texts) / n, 2), "shouts": round(sum("!" in t for t in texts) / n, 2), "different": round(len({w for ws in lines for w in ws}) / max(1, sum(map(len, lines))), 2)}
 
 
+STANCE = re.compile(r"(?:it's|it is|that's|i'm|i am|i don't|i do|i never|i can't|you're|you are|they're|nope|nah|no|yes|yeah|both|never|always|not|there's no)\b", re.I)  # says where they stand
+
+
 def once(text):
     """Without words that are said again and again: "bro, bro, bro, stop" is "bro stop". For comparing what lines say."""
     ws = words(text)
@@ -149,7 +152,10 @@ class Style:
         if repeats(words(text)) or (before and repeats(words(before[-1]))) or dice.random() > self.twice.get(kind, 0):
             return text
         for i, p in enumerate(parts):
-            if p[-1:] in "!?" and len(p.split()) < 5 and not any(n in p for n in names) and (said_in(p, SAYINGS) & self.sayings or SHOUT.match(p)):
+            shout = p[-1:] in "!?" and len(p.split()) < 5 and (said_in(p, SAYINGS) & self.sayings or SHOUT.match(p))
+            # In chat the owner says what they mean twice: "Both. Both." or "It's not worth it. It's not worth it."
+            meant = kind == "chat" and i > 0 and p[-1:] in ".!" and p[-3:] != "..." and 2 <= len(p.split()) < 7 and STANCE.match(p)
+            if (shout or meant) and not any(n in p for n in names):
                 return " ".join([*parts[:i], p, p, *parts[i + 1:]])
         return text
 
