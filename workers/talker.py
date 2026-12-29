@@ -485,7 +485,9 @@ class Talker:
                     self.later = line  # a shout goes first
                 else:
                     self.next = line
-            elif topic["moments"]:
+            elif left := [m for m in topic["moments"] if m["what"] in ("chat", "join") and m.get("tries", 0) < 2]:  # none of the lines was good enough. Somebody still waits for an answer
+                d.waiting += [{**m, "tries": m.get("tries", 0) + 1} for m in left]
+            if not out and topic["moments"]:
                 self.post(release=[m["id"] for m in topic["moments"] if m["what"] == "gift"])
         if self.current:  # the sound of the line that is playing may still be coming in
             new, done = self.current.take()

@@ -380,6 +380,13 @@ def test_in_a_small_live_he_does_not_talk_to_himself():
         assert not to_himself(text), text
 
 
+def test_hoping_that_he_loses_is_not_a_gift():
+    for text in ("someone donate to reset him", "bro shut up we want you to lose", "please mess up", "end the small streak", "or someone donate", "end his streak"):
+        assert situations.WISH.search(text), text
+    for text in ("who are you talking to?", "how old are you", "what happens when I send a rose", "do you ever lose", "wow this guy sucks", "nice run"):
+        assert not situations.WISH.search(text), text
+
+
 def test_viewers_are_at_home_and_watch_this_stream():
     from brain import ROOM, WELCOMES
     for game in situations.GAMES:
@@ -388,7 +395,7 @@ def test_viewers_are_at_home_and_watch_this_stream():
     for text in ("Don't sit too close to the camera or you'll block my view.", "So, tell me, what are you watching?", "Come sit next to me."):
         assert ROOM.search(text), text
     assert not any(ROOM.search(t) for _, t in WELCOMES) and not ROOM.search("You're watching me cook right now.")
-    assert situations.ABOUT_PLAY.search("mess up already") and not situations.ABOUT_PLAY.search("how old are you")
+    assert situations.ABOUT_PLAY.search("what level are you on") and not situations.ABOUT_PLAY.search("wow this guy sucks") and not situations.ABOUT_PLAY.search("how old are you")
 
 
 def test_a_finished_level_is_not_celebrated():

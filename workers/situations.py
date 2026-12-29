@@ -22,7 +22,14 @@ def setting(game):
             "all you get from them are their comments and their gifts, and every gift does something to your game. They do not play, you do. Some cheer for you, and some only wait for you to mess up and lose. So what they write is about you, your game or your stream, unless it clearly is about something else.") if game in PLAYS else ""
 
 
-ABOUT_PLAY = re.compile(r"\b(?:levels?|streak|record|best|score|win\w*|won|los[et]\w*|losing|lost|die[ds]?|dead|dying|crash\w*|mess\w*|fail\w*|game|play\w*|goal|far|skills?|trash|bad|good|suck\w*|noob|easy|hard|cheat\w*|fast|slow|fall\w*)\b", re.I)
+ABOUT_PLAY = re.compile(r"\b(?:levels?|streak|records?|best|high ?score|score|how far|how long|how many|percent)\b", re.I)  # who asks for a number gets it. With the numbers in every answer he recited them like a scoreboard
+
+
+# Somebody asks the others for a gift that ends the run, or just hopes that it goes wrong. Luro thanked them for a reset that never came.
+WISH = re.compile(r"\b(?:donate|gift|send|somebody|someone|any(?:one|body))\b.*\b(?:reset\w*|end\w*|stop\w*|kill\w*|ruin\w*|mess\w*|lose|loses|streak|him|run)\b|\b(?:someone|somebody|please|pls|just|or) (?:donate|gift|send)\b"
+                  r"|\b(?:we|i|everybody|everyone|chat) (?:all )?(?:want|wants|wanna|hope|hopes|need|needs)\b.*\b(?:lose|die|fail|crash|mess up|choke|end)\b|^\W*(?:please |pls |just )*(?:mess up|lose|die|choke|crash|fail|end (?:the|his|your|that|this))\b", re.I)
+WISHED = "They want to see you lose, and maybe hope that somebody sends a gift against you. Nobody has sent one, nothing has happened to you, and your run is still going. So there is nothing to thank for."
+WISHES = ["Tell them that they have to do better than that.", "Laugh at them, because you are doing great.", "Ask them what you ever did to them.", "Say that you are not going anywhere.", "Act hurt for a second, and then tease them back.", "Tell them that you play even better when they talk like that."]
 
 
 def standing(facts):

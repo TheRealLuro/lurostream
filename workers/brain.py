@@ -29,7 +29,7 @@ import lingo
 from judge import COMMENT_CHECK, LINE_CHECK, line_question
 from limits import CLAIMS, DENIES, MACHINE, LIVE as SAYS_LIVE, PROMISES, REFUSES, TAPE, allowed, asks_for_song, asks_if_real, asks_if_recorded
 from tied import tied
-from situations import ABOUT_PLAY, BIG, EVENTS, RUSH, called, comments, hail, named, setting, welcome
+from situations import ABOUT_PLAY, WISH, WISHED, WISHES, BIG, EVENTS, RUSH, called, comments, hail, named, setting, welcome
 from spoken import spoken
 from streamer import KNOWN, ROWS, SHARE, offer, overdone, used
 from style import Style, flat, once, punch, repeats, words
@@ -508,6 +508,7 @@ class Brain:
             return self.outburst(s, recent)
         politics, real, song, taped = (s["kind"] == "chat" and f(s["message"]) for f in (self.is_politics, asks_if_real, asks_for_song, asks_if_recorded))
         song = song and not real
+        wish = s["kind"] == "chat" and not (real or taped) and bool(WISH.search(s["message"]))
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
         size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 34) if s["kind"] == "chat" else (5, 26)
@@ -517,7 +518,8 @@ class Brain:
                  "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "",
                  "They want to pick the music. Say no and tease them a little." if song else "",
                  f"They say this is a recording. It is not, it is live. Say so with their name, {s.get('user', '')}, and tease them: you are reading their comment right now." if taped else "", "One short sentence, ten words or less." if hurry else "",
-                 s["stands"] if s["kind"] == "chat" and s.get("stands") and ABOUT_PLAY.search(s["message"]) else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
+                 f"{WISHED} {WISHES[int(self.dice.integers(len(WISHES)))]}" if wish else "",
+                 s["stands"] if s["kind"] == "chat" and s.get("stands") and not wish and ABOUT_PLAY.search(s["message"]) else ""]  # the idea of `way` stays out: it pulled lines to things that nobody asked about
         now = scene + "".join(f"\n[{n}]" for n in [" ".join(n for n in notes if n)] if n)
         near = [(welcome([{"user": who}])["message"], mood, said.format(who=who)) for (mood, said), who in zip((WELCOMES[i] for i in self.dice.permutation(len(WELCOMES))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if s["kind"] == "join" else [] if politics else [(situation("chat", "", asked), mood, said) for asked, mood, said in (CAUGHT[i] for i in self.dice.permutation(len(CAUGHT)))] if real else [(situation("chat", "", asked), mood, said) for asked, mood, said in (REQUESTS[i] for i in self.dice.permutation(len(REQUESTS)))] if song else [(situation("chat", who, asked), mood, said.format(who=who)) for (asked, mood, said), who in zip((TAPED[i] for i in self.dice.permutation(len(TAPED))), ("Mia", "Jayden", "Lena", "Kai", "Noah", "Zoe"))] if taped else self.closest(s)
         began = time.time()
