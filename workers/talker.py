@@ -96,10 +96,8 @@ class Director:
             return
         if what == "streak over" and m.get("by"):
             self.memory.ended(m["by"]["user"], m["levels"])
-        if what == "level":  # not every level is news, or it would say the same thing all day
-            self.levels += 1
-            if not (m.get("close") or m.get("despite") or self.levels % 4 == 1):
-                return
+        if what == "level" or what == "record" and m.get("streak", 0) % 10:  # nobody celebrates every level. Every tenth of a record run is news
+            return
         weight = WEIGHT[what][0] + (12 * min(3, np.log10(max(1, m["coins"] * m["count"]))) if what == "gift" else 0) + (60 if what == "gift" and situations.worth(m) >= situations.HUGE else 0) + (min(20, m["levels"]) if what == "streak over" else 0)
         self.waiting.append({**m, "at": at, "weight": weight})
 

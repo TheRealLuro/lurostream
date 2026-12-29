@@ -305,6 +305,16 @@ def test_calling_it_a_recording_is_not_calling_it_an_ai(text, taped, real):
     assert (asks_if_recorded(text), asks_if_real(text)) == (taped, real)
 
 
+def test_a_finished_level_is_not_celebrated():
+    d = Director(Memory(), random.Random(1))
+    for n in range(1, 30):
+        d.hear({"what": "level", "level": n, "streak": n, "best": 40}, n)
+    assert not d.waiting and d.top(30) is None
+    for n in range(41, 60):
+        d.hear({"what": "record", "level": n, "streak": n, "best": n}, n)
+    assert [m["streak"] for m in d.waiting] == [50]
+
+
 def test_whoever_says_it_is_a_recording_goes_first(monkeypatch):
     from types import SimpleNamespace as E
     from talker import accused
