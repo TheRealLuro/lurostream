@@ -153,7 +153,7 @@ class Style:
             return text
         for i, p in enumerate(parts):
             shout = p[-1:] in "!?" and len(p.split()) < 5 and (said_in(p, SAYINGS) & self.sayings or SHOUT.match(p))
-            # In chat the owner says what they mean twice: "Both. Both." or "It's not worth it. It's not worth it."
+            # In chat the owner says what they mean twice: "Never. Never." or "That's a bad idea. That's a bad idea."
             meant = kind == "chat" and i > 0 and p[-1:] in ".!" and p[-3:] != "..." and 2 <= len(p.split()) < 7 and STANCE.match(p)
             if (shout or meant) and not any(n in p for n in names):
                 return " ".join([*parts[:i], p, p, *parts[i + 1:]])

@@ -111,7 +111,7 @@ def test_what_was_told_to_a_friend_never_reaches_the_stream():
 
 
 def test_the_friend_drops_a_topic_when_the_owner_has_had_enough():
-    for enough in ("I feel like you're not listening, so, next topic, next topic.", "I don't have anything crazy, ask the next question.", "It was annoying. That's it.", "I have no clue, ask me something else."):
+    for enough in ("You were not listening at all, can we do another topic.", "Nothing comes to mind, ask the next question.", "It was annoying. That's it.", "I have no clue, ask me something else."):
         f = friend.Friend(["ana", "rob"], [], lambda m, most: "wait, a taco did that? how", 1)
         first, f.until = f.open(), 99
         assert f.answer(enough)["say"] != "wait, a taco did that? how" and f.answers() == 0, enough

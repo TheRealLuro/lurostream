@@ -121,6 +121,8 @@ which the lawn looks different from what you saw, because viewers let grass grow
 
 **Two inputs in OBS**, so that each has its own volume and music can go next to them: one browser source with `http://127.0.0.1:7410/stream?sound=game` (picture and game sound) and one with `http://127.0.0.1:7410/voice` (only the voice, no picture). Tick "Control audio via OBS" for both. Dropper comes without sound, so `watch/sound.mjs` adds a whoosh for each ring, a thud for a crash and a splash. Nothing sounds all the time: wind was heard as a drone.
 
+**TikTok LIVE Studio through OBS** is what works best. As a link, the page froze in LIVE Studio about once a second; as OBS's camera it is smooth. In OBS, make a profile and a scene collection that are both called `lurostream`, 1080 x 1920 at 60 pictures a second, with the two inputs above set to "Monitor and Output", the cable ("CABLE Input") as the monitoring device, and the folder for recordings at `stream` in the hub's data folder (that is how the hub knows they belong together). **Quick start** then opens OBS with its camera on. In LIVE Studio, add a camera, pick "OBS Virtual Camera", and pick "CABLE Output" as the microphone. Do not add the link as well: it would play a second game.
+
 **Music** comes from the hub (**Live**, **Music**): it takes the sound of one program, like Spotify, and plays it into VB-CABLE. Pick "CABLE Output" as the microphone in the stream program, with noise reduction off.
 
 **Strimmer is always on the football pitch**, on the stream, when you play and in practice (`map` in `lib/files.mjs`). Whatever is picked in the menu changes nothing.
