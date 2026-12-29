@@ -801,6 +801,7 @@ def test_a_conversation_goes_on_and_ideas_do_not_come_round(monkeypatch):
         clock[0] += 30
         said.append(situations.quiet({**now, "streak": 4 + k}, "dropper", m, dice, small=True)["message"])
     assert len({"".join(c for c in t if not c.isdigit()) for t in said}) == 18, said
+    assert all("right now" in t for t in said if "60" in t), said  # with only the record in front of him, he said that this run is the record
 
 
 def test_a_saying_that_belongs_to_nothing_is_cut_from_the_end():

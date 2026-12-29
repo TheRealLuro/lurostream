@@ -333,7 +333,7 @@ def topics(file):
 
 # The same few ideas in the same few words came round every five minutes, and so did the lines about them. So there is another way to look at each.
 ANGLES = {"dare": ["Nobody has stopped you yet. Act a little disappointed about that.", "Say how sure you are that nobody in chat can end this run."],
-          "goal": ["Say what you will do when you beat your record of {best} levels.", "Your record is {best} levels in a row. Say if you believe in this run or not, and why."],
+          "goal": ["You are at {run} right now. Say what you will do when you beat your record of {best} levels.", "You are at {run} levels in a row right now, and your record is {best}. Say if you believe in this run or not, and why."],
           "play": ["Say that this game is way too easy for you right now.", "Admit that one of the last gaps scared you, and then act cool again.", "Give yourself a grade for how you play tonight."],
           "why": ["Say what the hardest part of this game is for you.", "Tell somebody who never played this the one thing they have to know."],
           "how": ["Tell new people what you are trying to do here."],
@@ -373,7 +373,7 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     if left := [o for o in opinions if o[0] not in memory.topics[-30:]]:
         asked, said = dice.choice(left)
         ideas += [(asked, f"You bring up something to talk about: {asked}. What you think: {said}.", ["chill", "laughing", "sarcastic"])] * (len(ideas) // 2)
-    ideas += [(what, a.format(best=best, name=now.get("name")), moods) for what, _, moods in dict((i[0], i) for i in ideas).values() for a in ANGLES.get(what, ()) if small or what != "ask"]
+    ideas += [(what, a.format(best=best, run=run, name=now.get("name")), moods) for what, _, moods in dict((i[0], i) for i in ideas).values() for a in ANGLES.get(what, ()) if small or what != "ask"]
     left = [i for i in ideas if i[0] not in memory.topics[-3:]] or ideas
     said = lambda i: time.time() - memory.used.get((i[0], re.sub(r"\d+", "#", i[1])), -ONCE)
     fresh = [i for i in left if said(i) >= ONCE] or sorted(left, key=said)[-3:]
