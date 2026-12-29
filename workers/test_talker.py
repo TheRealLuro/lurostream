@@ -804,6 +804,17 @@ def test_a_conversation_goes_on_and_ideas_do_not_come_round(monkeypatch):
     assert all("right now" in t for t in said if "60" in t), said  # with only the record in front of him, he said that this run is the record
 
 
+def test_a_number_is_never_read_digit_by_digit():
+    from brain import whole_numbers
+    told = "Your best ever is 106 levels in a row, and right now you have 27. You are on level 230."
+    assert whole_numbers("My record is one zero six levels, and I'm at seven.", told) == "My record is a hundred and six levels, and I'm at seven."
+    assert whole_numbers("I hit one-oh-six. One oh six!", told) == "I hit a hundred and six. A hundred and six!"
+    assert whole_numbers("I'm not stopping at 106, bro, 106.5 is not a thing.", told) == "I'm not stopping at a hundred and six, bro, 106.5 is not a thing."
+    assert whole_numbers("Level two three zero, and two seven in a row.", told).lower() == "level two hundred thirty, and twenty seven in a row."
+    for t in ("Call nine one one!", "One two three, go!", "I need one, two more.", "Give me 150 dollars."):
+        assert whole_numbers(t, told) == t
+
+
 def test_a_laugh_is_never_read_out():
     from brain import without_laughs
     assert without_laughs("BWHAHAHAHA! You're trolling me so hard! Posty, you cracked the code!") == "You're trolling me so hard! Posty, you cracked the code!"

@@ -334,6 +334,24 @@ def without_laughs(text):
 
 
 CURSES = re.compile(r"\b(?:\w*fuck\w*|\w*shit\w*|bitch\w*|asshole\w*|dick\w*|pussy|cunt|whore|slut\w*)\b", re.I)  # hell and crap are fine
+DIGIT = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine".split())} | {"oh": "0", "o": "0"}
+BY_DIGIT = re.compile(rf"\b(?:one|two|three|four|five|six|seven|eight|nine)(?:[ -](?:{'|'.join(DIGIT)})){{1,3}}\b", re.I)
+
+
+def whole_numbers(text, told):
+    """"My record is one zero six levels": a number that he was told, read digit by digit. Then it is one number again."""
+    known = set(re.findall(r"\d+", told))
+
+    def one(m):
+        n = "".join(DIGIT[w.lower()] for w in re.split(r"[ -]", m[0]))
+        if n not in known:
+            return m[0]
+        n, a = int(n), "A" if m[0][0].isupper() else "a"
+        return spoken(str(n)) if not 100 < n < 200 else f"{a} hundred and {spoken(str(n - 100)).lower()}"
+    text = BY_DIGIT.sub(one, text)
+    return re.sub(r"(?<![\d,.$])1(0[1-9]|[1-9]\d)(?![\d%]|[,.]\d)", lambda m: "a hundred and " + spoken(str(int(m[1]))).lower() if "1" + m[1] in known else m[0], text)
+
+
 OTHER = re.compile(r"^@?([^\W\d_][\w.]{2,}) (?:is|isn'?t|does|doesn'?t|can'?t|won'?t|didn'?t|said|says|has|was|wants|thinks|likes|hates|left|speaks|plays)\b", re.I)
 NOBODY_ELSE = set("bro bruh dude man guy streamer luro chat game stream live video audio sound music voice mic screen lag wifi internet phone ping level this that there here what who she they you nobody everybody everyone someone somebody anyone tiktok".split())
 
@@ -636,7 +654,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(talk, told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(ended(HANGING.sub("", ended(fresh(out["text"], before)))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
-                text = TAIL.sub("", text) or text
+                text = whole_numbers(TAIL.sub("", text) or text, f"{now} {s.get('stands', '')}")
                 if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "follow" and not (THANKS.search(text) and "follow" in text.lower()) or s["kind"] in ("join", "follow") and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
