@@ -377,6 +377,15 @@ def test_a_lost_streak_is_shouted_at_once_and_explained_right_after(monkeypatch,
     assert told < 3.4 and max(w.gaps(since=at)[:2], default=0) < 1.6, (after, w.gaps(since=at))
 
 
+@pytest.mark.parametrize("at", [3.0, 4.0, 5.2, 6.0, 7.5, 9.3, 14.4])
+def test_a_huge_gift_is_screamed_at_soon_even_in_the_middle_of_a_long_line(monkeypatch, at):
+    """The line was cut short for it, but the scream still waited until that line would have ended: 6.8 seconds, most of it silence."""
+    w = World(monkeypatch, words=26)
+    w.run(at + 7, [(0.2, gift(1)), (at, gift(2, user="raincheck", event="Restart Game", coins=1000))])
+    told = [round(t - at, 2) for t, m in w.said if t >= at and m["said"]["about"] == "gift"]
+    assert told and told[0] < 3.2, (told, [(round(t, 1), m["said"]["about"]) for t, m in w.said])
+
+
 def test_there_is_a_shout_ready_even_on_a_busy_stream(monkeypatch):
     w = World(monkeypatch)
     w.run(25, [(k * 3 + 0.5, gift(k, f"viewer{k}", coins=5)) for k in range(8)])

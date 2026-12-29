@@ -456,8 +456,7 @@ class Talker:
         if top and top["what"] in ("crash", "streak over") and top["weight"] >= 55 and not top.get("shouted"):
             top["shouted"] = True
             if speaking and self.current and self.current.topic["weight"] < top["weight"] - SWITCH / 2:
-                left, self.current = mixer.wrap_up(), None
-                self.calm_at = now
+                left = self.cut(mixer.wrap_up(), now)
             self.drop()
             if self.spare and self.spare.whole and left < 1.3:
                 self.next, self.spare = self.spare, None
@@ -465,12 +464,12 @@ class Talker:
         fresh = self.next and self.next.whole and any(m["what"] in ("gift", "survived", "level", "record", "close", "mess") for m in self.next.topic["moments"])
         if fresh and speaking and self.current and left > 1.4 and self.current.topic["weight"] < self.next.topic["weight"]:
             if (ends := mixer.wrap_up(most=1.1, polite=True)) is not None:
-                left, self.current, self.calm_at = ends, None, now
+                left = self.cut(ends, now)
         # A huge gift: whatever is being said ends at its next pause, and the scream is written meanwhile.
         if top and top["what"] == "gift" and situations.worth(top) >= situations.HUGE and not top.get("shouted"):
             top["shouted"] = True
             if speaking and self.current and left > 1.4:
-                left, self.current, self.calm_at = mixer.wrap_up(), None, now
+                left = self.cut(mixer.wrap_up(), now)
             self.drop()
         ahead = max(AHEAD, 1.3 * self.takes + 0.6)
         shout = self.next is not None and self.next.topic.get("short")
@@ -490,6 +489,13 @@ class Talker:
                 self.ask(situations.spare(d.now, d.game) | {"weight": 0, "moments": []})
         if self.next and not speaking:
             self.begin(now)
+
+    def cut(self, left, now):
+        """The line that is playing ends early, `left` seconds from now. Without noting that, the next one waited until the whole line would have been over."""
+        self.current, self.calm_at = None, now
+        if self.stats:
+            self.stats[-1]["end"] = now + left
+        return left
 
     def drop(self):
         """Puts aside what was going to be said next."""
