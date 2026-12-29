@@ -1,4 +1,5 @@
 """The talker's decisions with a made-up clock, a made-up Luro and a made-up voice. Needs no graphics card."""
+import json
 import random
 import re
 import time
@@ -620,3 +621,19 @@ def test_help_is_told_as_help_and_not_blamed():
     assert ungrateful("good moment", "A tornado and a mower are hitting me at the same time, stop it!") > 0
     assert ungrateful("good moment", "A mower? Ana, you are the goat, look at this grass go!") == 0
     assert ungrateful("bad moment", "Why would you do that, stop it!") == 0
+
+
+@pytest.mark.parametrize("wide", [2, 3, 4])
+def test_how_loud_a_mood_is_comes_out_the_same_for_every_kind_of_recording(tmp_path, wide):
+    import wave
+    from talker import loudness
+    (tmp_path / "lines").mkdir()
+    for i in range(10):
+        loud, n = i % 2, 48000 + i  # an odd number of samples, too: with 24 bits this once stopped the talker
+        x = np.sin(np.arange(n) / 20) * (0.4 if loud else 0.2)
+        raw = (x * (2 ** (8 * wide - 1) - 1)).astype("<i8").reshape(-1, 1).view(np.uint8)[:, :wide].tobytes()
+        with wave.open(str(tmp_path / f"lines/{i}.wav"), "wb") as w:
+            w.setnchannels(1), w.setsampwidth(wide), w.setframerate(96000), w.writeframes(raw)
+        (tmp_path / f"lines/{i}.json").write_text(json.dumps({"status": "kept", "groups": ["voice-hype" if loud else "voice-chill"]}), encoding="utf-8")
+    got = loudness(tmp_path)
+    assert 20 * np.log10(got["hype"] / got["chill"]) == pytest.approx(6, abs=0.3)

@@ -376,10 +376,13 @@ def loudness(data):
         if item["status"] != "kept" or not mood or not sound.exists():
             continue
         with wave.open(str(sound), "rb") as w:
-            wide, x = w.getsampwidth(), w.readframes(w.getnframes())
-        x = np.frombuffer(x, {2: "<i2", 4: "<i4"}.get(wide, "<i2")).astype(np.float32) / 2 ** (8 * wide - 1)
-        k = len(x) // 1200
-        level = np.sqrt((x[:k * 1200].reshape(k, 1200) ** 2).mean(1))
+            wide, step, x = w.getsampwidth(), w.getframerate() * w.getnchannels() // 40, w.readframes(w.getnframes())
+        # The two highest bytes of every sample say enough, whether it has 16, 24 or 32 bits. The hub records 24, and read as 16 that was only noise.
+        x = np.frombuffer(x[:len(x) // wide * wide], np.uint8).reshape(-1, wide)[:, -2:].copy().view("<i2")[:, 0].astype(np.float32) / 32768
+        k = len(x) // step
+        if not k:
+            continue
+        level = np.sqrt((x[:k * step].reshape(k, step) ** 2).mean(1))
         found.setdefault(mood, []).append(20 * np.log10(level[level > level.max() * 0.1].mean() + 1e-6))
     if not found:
         return {}
