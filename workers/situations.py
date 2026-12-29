@@ -331,6 +331,17 @@ def topics(file):
     return [(a.strip(), b.strip()) for a, b in rows if a.strip() and b.strip() and allowed(a + " " + b)]
 
 
+# The same few ideas in the same few words came round every five minutes, and so did the lines about them. So there is another way to look at each.
+ANGLES = {"dare": ["Nobody has stopped you yet. Act a little disappointed about that.", "Say how sure you are that nobody in chat can end this run."],
+          "goal": ["Say what you will do when you beat your record of {best} levels.", "Your record is {best} levels in a row. Say if you believe in this run or not, and why."],
+          "play": ["Say that this game is way too easy for you right now.", "Admit that one of the last gaps scared you, and then act cool again.", "Give yourself a grade for how you play tonight."],
+          "why": ["Say what the hardest part of this game is for you.", "Tell somebody who never played this the one thing they have to know."],
+          "how": ["Tell new people what you are trying to do here."],
+          "fast": ["Say what falling this fast would do to a normal person.", "Say which is worse for you: a blurry screen, or falling too fast."],
+          "look": ["The level that you are in is called {name}. Say what you would call it."]}
+ONCE = 25 * 60  # seconds until the same idea may come again
+
+
 def quiet(now, game, memory, dice, opinions=(), small=False):
     """Something to talk about when nothing happens. `now` is how the game stands. `opinions` are (topic, what the owner thinks about it): about a third
     of the talk is the game and the rest is life, and what the streamer thinks about life must be what the owner thinks, not something made up.
@@ -342,7 +353,12 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
              ("why", f"Think out loud: what you are going to do next in the game, and why you think it will work.", ["chill", "sarcastic"]),
              ("ask", "Ask chat one easy question about them, like what they are eating or why they are still awake, and make fun of what they will say.", ["chill", "laughing"])]
     ideas += [("how", "Tell new people how this works: every gift changes the game. Small ones annoy you, big ones can end the run.", ["chill", "hype"])]
-    names, there = [], memory.here()
+    names, there, talk = [], memory.here(), memory.talk
+    if small and talk and 20 < time.time() - talk["at"] < 240 and dice.random() < 0.75:  # a conversation goes on, in place of the next thing about the game
+        memory.talk = None
+        who = called(talk["user"])
+        return dict(kind="quiet", message=f'{who} wrote "{talk["them"]}" a moment ago, and you said: "{talk["you"]}" Go on with that: one more thought about it, or one easy question to {who} about it.', note="",
+                    moods=["chill", "laughing"], quiet=True, small=small, form="quiet", names=[who], topic=[], check=f'The streamer goes on talking with {who}, who wrote "{talk["them"]}".')
     if small:
         opinions = ()
         ideas = [i for i in ideas if i[0] != "ask"] + ([("fast", "The game gets faster with every level. Say how that feels for you right now.", ["hype", "shocked", "chill"])] if game == "dropper" else [])
@@ -357,9 +373,13 @@ def quiet(now, game, memory, dice, opinions=(), small=False):
     if left := [o for o in opinions if o[0] not in memory.topics[-30:]]:
         asked, said = dice.choice(left)
         ideas += [(asked, f"You bring up something to talk about: {asked}. What you think: {said}.", ["chill", "laughing", "sarcastic"])] * (len(ideas) // 2)
-    fresh = [i for i in ideas if i[0] not in memory.topics[-max(3, len({i[0] for i in ideas}) - 2):]] or ideas
+    ideas += [(what, a.format(best=best, name=now.get("name")), moods) for what, _, moods in dict((i[0], i) for i in ideas).values() for a in ANGLES.get(what, ()) if small or what != "ask"]
+    left = [i for i in ideas if i[0] not in memory.topics[-3:]] or ideas
+    said = lambda i: time.time() - memory.used.get((i[0], re.sub(r"\d+", "#", i[1])), -ONCE)
+    fresh = [i for i in left if said(i) >= ONCE] or sorted(left, key=said)[-3:]
     what, note, moods = dice.choice(fresh)
     memory.topics.append(what)
+    memory.used[(what, re.sub(r"\d+", "#", note))] = time.time()
     if what == "person":
         memory.brought_up(person)
     # The idea itself is the scene. When Luro was told that it is quiet, it said so out loud.

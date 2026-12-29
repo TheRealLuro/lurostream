@@ -469,7 +469,7 @@ class Talker:
         while (topic := self.jobs.get()) is not None:
             try:
                 began = time.perf_counter()
-                self.results.put((topic, self.brain.lines(topic, self.recent[-8:], self.director.memory.about)))
+                self.results.put((topic, self.brain.lines(topic, self.recent[-40:], self.director.memory.about)))
                 self.takes += 0.3 * (time.perf_counter() - began - self.takes)
             except Exception as e:
                 self.tell(error=str(e) or type(e).__name__)
@@ -593,7 +593,7 @@ class Talker:
         self.recent.append({**line.out, "at": time.time()})
         who = next((m for m in line.topic["moments"] if m["what"] == "chat"), None)
         for who in (m for m in line.topic["moments"] if m["what"] == "chat"):
-            self.director.memory.chat(who["user"], who["text"], line.text)
+            self.director.memory.chat(who["user"], who["text"], line.text, open=not line.out.get("closed"))
         self.post(caption={"text": line.text, "seconds": round(line.seconds(), 2), **({"to": {"user": who["user"], "text": who["text"]}} if who else {})})
         self.tell(said={"id": line.id, "mood": line.mood, "speed": line.speed, "text": line.text, "about": line.topic["moments"][0]["what"] if line.topic["moments"] else "a shout" if line.topic.get("short") else "just talking",
                         "to": line.topic["message"], "waited": self.stats[-1]["after"], "wrote": round(self.takes, 1)})

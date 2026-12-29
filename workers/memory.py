@@ -17,6 +17,7 @@ class Memory:
     def __init__(self, file=None):
         self.file, self.topics, self.today, self.lines = Path(file) if file else None, [], {}, []
         self.people = json.loads(self.file.read_text(encoding="utf-8")) if self.file and self.file.exists() else {}
+        self.used, self.talk = {}, None  # ideas for small talk and when they came up, and the last thing that somebody wrote with the answer to it
         self.began, self.told = time.time(), {}  # `told`: what was brought up about whom, and when
 
     def person(self, name):
@@ -43,8 +44,9 @@ class Memory:
         p = self.person(name)
         p["ended"] = max(p["ended"], levels)
 
-    def chat(self, name, text, answer=None):
+    def chat(self, name, text, answer=None, open=True):
         p = self.person(name)
+        self.talk = {"user": name, "them": text, "you": answer, "at": time.time()} if answer and open else None
         p["said"] = (p["said"] + [{"them": text, "you": answer}])[-KEEP:]
 
     def about(self, name, gift=False, text=""):

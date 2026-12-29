@@ -742,7 +742,7 @@ def test_a_line_that_makes_no_sense_is_not_said():
     from brain import Brain
     from concurrent.futures import ThreadPoolExecutor
     says = ["The slow player hit me yeah, Mia.", "Why am I so slow, Mia?"]
-    made = lambda sense: SimpleNamespace(game=None, prepare=lambda game: None, same_talk=Brain.same_talk, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
+    made = lambda sense: SimpleNamespace(game=None, prepare=lambda game: None, same_talk=Brain.same_talk, alone=set(), moved=[], both=ThreadPoolExecutor(2), answers=[], shown=[], streaming=[], vocabulary=set(), usual=set(), asked=Brain.asked, is_politics=lambda m: False, beside=lambda s, t: 0, style=Style([]), dice=np.random.default_rng(1),
                                          closest=lambda m: [], go_on=lambda recent, now, near, moods, speeds, most, slot, warmth: {"mood": "hype", "speed": "fast", "text": says[slot], "cut": False}, sense=lambda scene, text: sense[says.index(text)])
     told = situations.gifts([gift(1, event="Slow Player")])
     assert Brain.line(made([-4.0, 6.0]), told)["text"] == says[1]
@@ -767,10 +767,53 @@ def test_only_what_belongs_to_the_same_talk_is_in_front_of_a_line():
     at = talker.time.time()
     r = [{"now": "Posty says: watch out", "text": "Out of what?", "at": at - 400}, {"now": "Posty says: games frozen", "text": "It is moving here.", "at": at - 60},
          {"now": "You talk while you play. Dare chat.", "text": "Come on, chat!", "at": at - 5}]
-    assert Brain.same_talk({"kind": "chat", "user": "Posty", "message": "ayo?"}, r) == r[1:2]
-    assert Brain.same_talk({"kind": "chat", "user": "Lena", "message": "hi"}, r) == []
+    assert Brain.same_talk({"kind": "chat", "user": "Posty", "message": "ayo?"}, r) == r[1:]  # with them, and what they just heard
+    assert Brain.same_talk({"kind": "chat", "user": "Lena", "message": "hi"}, r) == r[2:] and Brain.same_talk({"kind": "chat", "user": "Lena", "message": "hi"}, r[:2]) == []
     assert Brain.same_talk({"kind": "quiet", "message": "Dare chat."}, r) == [] and Brain.same_talk({"kind": "join", "message": "Kai just started watching."}, r) == []
     assert Brain.same_talk({"kind": "bad moment", "message": "fell"}, r) == r[2:] and Brain.same_talk({"kind": "bad moment", "message": "fell"}, r[:2]) == []
+
+
+def test_an_answer_to_his_own_question_is_heard_as_one():
+    from brain import Brain
+    at = talker.time.time()
+    r = [{"now": "You talk while you play. Posty is watching.", "text": "Posty, you're watching right now. What are you eating?", "at": at - 30}]
+    chat = lambda text, who="Posty": {"kind": "chat", "user": who, "message": text}
+    assert Brain.asked(chat("nothing"), r) == "What are you eating?" and Brain.same_talk(chat("nothing"), r) == r
+    assert Brain.asked(chat("nothing", "Lena"), r) == Brain.asked(chat("what?"), r) == Brain.asked(chat("why do you ask"), r) == ""
+    assert Brain.asked(chat("nice"), [*r, {"now": "Posty says: nothing", "text": "Nothing? Go get a snack, Posty.", "at": at - 5}]) == ""  # that was answered already
+    assert Brain.asked(chat("nothing"), [{**r[0], "at": at - 400}]) == ""
+
+
+def test_a_conversation_goes_on_and_ideas_do_not_come_round(monkeypatch):
+    import random
+    clock = [1000.0]
+    monkeypatch.setattr(talker.time, "time", lambda: clock[0])
+    m, now = Memory(), dict(streak=4, best=60, level=5, goal=10, name="Candy Rush")
+    m.chat("Posty", "i am eating pizza", "Pizza? Save me a slice, Posty.")
+    clock[0] += 60
+    first = [situations.quiet(now, "dropper", m, random.Random(1), small=True) for _ in range(2)]
+    assert "eating pizza" in first[0]["message"] and first[0]["names"] == ["Posty"] and "pizza" not in first[1]["message"]
+    m.chat("Posty", "are you a bot", "Beep boop.", open=False)
+    clock[0] += 60
+    assert "bot" not in situations.quiet(now, "dropper", m, random.Random(1), small=True)["message"]
+    m, said, dice = Memory(), [], random.Random(3)
+    for k in range(18):  # nine minutes in which nobody writes
+        clock[0] += 30
+        said.append(situations.quiet({**now, "streak": 4 + k}, "dropper", m, dice, small=True)["message"])
+    assert len({"".join(c for c in t if not c.isdigit()) for t in said}) == 18, said
+
+
+def test_a_saying_that_belongs_to_nothing_is_cut_from_the_end():
+    from brain import TAIL
+    assert TAIL.sub("", "Nobody else touches me. Whatever, whatever, whatever, guys.") == "Nobody else touches me."
+    assert TAIL.sub("", "You do you, whatever.") == "You do you, whatever." and TAIL.sub("", "Alright, alright, let's go.") == "Alright, alright, let's go."
+
+
+def test_phrases_from_ten_minutes_ago_count_as_worn():
+    from brain import worn
+    before = ["Look at that steering, I'm weaving through those gaps like nobody's business.", *["Nice one."] * 12, "Lena, welcome! Watch me cook this game."]
+    assert worn("Bro, I'm weaving through those gaps like nobody's business.", before, "", set()) > 5
+    assert worn("Kai, welcome! Now watch me cook this game for you.", before, "", {"welcome", "watch"}) > 2.5 and worn("This tunnel looks like candy.", before, "", {"like", "this"}) == 0
 
 
 def test_a_memory_is_one_thing_and_comes_up_once():

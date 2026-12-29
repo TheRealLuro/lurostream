@@ -149,12 +149,12 @@ class Style:
     def twice_over(self, kind, text, before, dice, names=()):
         """Says a short shout twice, like "Are we serious? Are we serious?", if the owner does that and as often as they do. Asked for it, Luro wrote "I'm gonna say it twice"."""
         parts = re.split(r"(?<=[.!?])\s+", text)
-        if repeats(words(text)) or (before and repeats(words(before[-1]))) or dice.random() > self.twice.get(kind, 0):
+        if repeats(words(text)) or any(repeats(words(b)) for b in before[-6:]) or dice.random() > self.twice.get(kind, 0):
             return text
         for i, p in enumerate(parts):
             shout = p[-1:] in "!?" and len(p.split()) < 5 and (said_in(p, SAYINGS) & self.sayings or SHOUT.match(p))
             # In chat the owner says what they mean twice: "Never. Never." or "That's a bad idea. That's a bad idea."
-            meant = kind == "chat" and i > 0 and p[-1:] in ".!" and p[-3:] != "..." and 2 <= len(p.split()) < 7 and STANCE.match(p)
+            meant = kind == "chat" and i > 0 and p[-1:] in ".!" and p[-3:] != "..." and 2 <= len(p.split()) < 5 and STANCE.match(p)
             if (shout or meant) and not any(n in p for n in names):
                 return " ".join([*parts[:i], p, p, *parts[i + 1:]])
         return text

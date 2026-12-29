@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import zip_longest
 from pathlib import Path
@@ -172,6 +173,7 @@ def opening(text):
     return re.findall(r"[a-z']+", text.lower())[:2]
 
 
+TAIL = re.compile(r"(?<=[.!?])\s+(?:whatever|alright)(?:,? (?:whatever|alright|bro|guys|chat|man))*[.!]*$", re.I)  # a saying stuck on the end that belongs to nothing
 HANGING = re.compile(r"(?:(?:(?<=[.!?])|,)\s*(?:and |but |so |like,? )*you know what[.!?]+)+$", re.I)  # announces something that never comes
 
 
@@ -319,6 +321,15 @@ def echo(text, before, names=()):
     return 4 * max((max(0.0, len(here & of(b)) / max(4, min(len(here), len(of(b)))) - 0.45) for b in before[-4:]), default=0)
 
 
+def worn(text, before, scene, usual):
+    """Phrases and words that came a while ago already: "weaving through those gaps like nobody's business" twice, and "watch me cook" for everybody who
+    came in. Whoever stays for ten minutes hears that. `usual` are words that the owner uses all the time."""
+    known = usual | set(words(scene))
+    old = [set(words(b)) for b in before[-16:]]
+    often = sum(min(2, sum(w in o for o in old)) for w in set(words(text)) if len(w) > 3 and w not in known)
+    return min(5, 0.7 * often) + 1.5 * max(0, min(3, copied(once(text), [once(b) for b in before]) - 3))
+
+
 def fresh(text, before):
     """Without whole sentences that were just said."""
     said = {re.sub(r"\W+", " ", part).strip().lower() for line in before[-4:] for part in re.split(r"(?<=[.!?])\s+", line)}
@@ -371,6 +382,7 @@ class Brain:
             self.jokes = []
         self.moved, self.bursts = [], []  # the last of the MOVES, and of the shouts when it is all too much
         self.both, self.dice = ThreadPoolExecutor(2), np.random.default_rng()
+        self.usual = {w for w, _ in Counter(w for a in self.answers for w in words(a["said"])).most_common(220)}
         self.vocabulary = {w for a in self.answers for w in words(a["said"])} | {w for d in LINES for w in words(d["said"])} | set(words(KNOWN))
         self.alone = {k for k in ("bad moment", "good moment", "gift", "chat") if sum(a["kind"] == k for a in self.own) >= OWN}
         self.lines_near = [*LINES, *self.own]
@@ -520,10 +532,25 @@ class Brain:
         """What he said before that belongs to this line, for the language model to go on from. With his last two lines in front of everything, he kept
         coming back to them, however little they had to do with it. What he should not repeat is checked with all of them, see `before`."""
         now = time.time()
-        if s["kind"] == "chat":  # what was said to the same person
-            who = f"{called(s['user'])} says:" if s.get("user") else None
-            return [r for r in recent if who and r["now"].startswith(who) and now - r.get("at", now) < 300][-1:]
+        if s["kind"] == "chat":  # what was said to the same person, asked or answered, and what everybody just heard, because that is what people write about
+            who, old = s.get("user"), lambda r: now - r.get("at", now)
+            mine = [r for r in recent if who and old(r) < 300 and (r["now"].startswith(f"{who} says:") or re.search(rf"\b{re.escape(who)}\b", r["text"]))][-2:]
+            return [*mine, *(r for r in recent[-1:] if r not in mine and old(r) < 45)]
         return [] if s["kind"] in ("quiet", "join", "follow") else [r for r in recent if now - r.get("at", now) < 12][-1:]  # the same moment goes on
+
+    @staticmethod
+    def asked(s, recent):
+        """The question he asked this person, if the comment can be the answer. "Nothing" to "what are you eating" was answered as if nobody had asked."""
+        who, now = s.get("user"), time.time()
+        if s["kind"] != "chat" or not who or "?" in s["message"] or re.match(r"(?:what|why|how|who|when|where|are|is|do|did|can|will)\b", s["message"], re.I):
+            return ""
+        for r in reversed(recent):
+            q = [x.strip() for x in re.findall(r"[^.!?]+\?", r["text"]) if len(x.split()) > 2]  # "Nothing?" only repeats the comment
+            if now - r.get("at", now) > 150 or r["now"].startswith(f"{who} says:") and not q:
+                return ""
+            if q and re.search(rf"\b{re.escape(who)}\b", r["text"]):
+                return q[-1]
+        return ""
 
     def line(self, s, recent=(), about="", without=(), tries=3):
         """The next line of the streamer. `s` is a situation (see situations.py), `recent` what came out of here before, oldest first, and `about`
@@ -537,9 +564,10 @@ class Brain:
         scene = situation(s["kind"], s.get("user", ""), s["message"])
         way = s.get("way")  # an idea for this one, see FORMS in situations.py
         size = (4, 16) if real else (5, 18) if song or taped else way[1:] if way else (3, 16) if s.get("short") else (5, 16 if len(s["message"].split()) < 3 else 34) if s["kind"] == "chat" else (5, 26)  # nobody holds a speech about "ayo?"
-        talk = self.same_talk(s, recent)
+        talk, asked = self.same_talk(s, recent), self.asked(s, recent)
         hurry = size[1] <= RUSH
         notes = ["" if s["kind"] in self.alone and s.get("note") == BIG else s.get("note", ""), about,  # the owner never thanks anybody who just hurt them
+                  f'You asked {s["user"]}: "{asked}" This is the answer, so react to it.' if asked else "",
                   "This is politics. Dodge it like you always do and give no opinion." if politics else "",
                  "They say you are an AI. Do not agree politely and do not explain anything: tease them with one short joke and play the robot, like in the examples. Never deny it, never say you are human, and never say that you are kidding." if real else "",
                  "They want to pick the music. Say no and tease them a little." if song else "",
@@ -572,6 +600,7 @@ class Brain:
             for slot, out in enumerate(self.both.map(lambda slot: self.go_on(talk, told[slot], near, s.get("moods") or MOODS, ("fast",) if loud else ("normal", "fast"), size[1], slot, CALM if alone else WARMTH), (0, 1))):
                 text = steady(ended(HANGING.sub("", ended(fresh(out["text"], before)))), 0 if loud else 1) if out else ""
                 text = answered(text) if s["kind"] == "chat" else text
+                text = TAIL.sub("", text) or text
                 if not text or s["kind"] == "quiet" and to_himself(text) or s["kind"] in ("quiet", "join", "chat") and begging(scene, text) or s["kind"] == "follow" and not (THANKS.search(text) and "follow" in text.lower()) or s["kind"] in ("join", "follow") and AWKWARD.search(text.replace("\u2019", "'")) or s["kind"] in ("join", "chat", "quiet") and (stranger(scene, text) or ROOM.search(text.replace("\u2019", "'")) and not re.search(r"\b(?:cam\w*|face|screen)\b", scene, re.I)) or not allowed(text) or CLAIMS.search(text) or MACHINE.search(text) or real and DENIES.search(text) or song and (PROMISES.search(text) or not REFUSES.search(text)) or taped and (DENIES.search(text) or not SAYS_LIVE.search(text)):
                     continue
                 sense = self.sense(s.get("check") or scene, text)
@@ -580,7 +609,7 @@ class Brain:
                 again = copied(once(text), [once(b) for b in before]) if before else 0
                 wrong = (1.5 * max(0, CLEAR + 1 - sense) + parrot(scene, text) + 2 * max(0, sum(len(re.findall(rf"\b{re.escape(n)}\b", text)) for n in s.get("names") or ()) - max(1, len(s.get("names") or ()))) + 2 * max(0, old - COPIED + 2) + 2 * max(0, demo - 5) + (8 if again > 4 else 0) + (3 if opening(text) in [opening(b) for b in before[-3:]] else 0)
                          + 3 * miscounts(text, now) + 2 * len(forgot(s, text)) + (4 if out["cut"] else 0) + habits(text, before, now) + 2 * echo(text, before, s.get("names") or ()) + (limp(text) if loud else choppy(text) if s["kind"] == "chat" and not (real or song or taped) else 0) + (0.7 if not hurry else 0.4) * max(0, len(text.split()) - size[1] - 2) + 3 * mixed_up(text, now) + stiff(text, now, self.vocabulary) + (3 if s.get("thanks") and not THANKS.search(text) else 0)
-                         + (5 if hollow(text) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if s["kind"] != "chat" and not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
+                         + (5 if hollow(text) else 0) + (worn(text, before, now, self.usual) if s["kind"] in ("quiet", "join", "chat") else 0) + (4 if s["kind"] == "quiet" and re.search(r"\bmods?\b|\bban", text, re.I) else 0) + self.beside(s, text) + (self.style.dry(s["kind"], text, before) if s["kind"] != "chat" and not used(text) else 0) + overdone(s["kind"], text, before) + ungrateful(s["kind"], text) + 2.5 * piled(text, s.get("names") or ())
                          + (1.5 * max(0, copied(once(text), [once(scene)]) - 2) + (1.5 if len(text.split()) < 12 and not hurry else 0) if alone else 0))  # read out like a report, or over after the first shout
                 if real:
                     wrong += 2.5 * len(gags(text) & {g for j in self.jokes[-12:] for g in gags(j["said"])}) + 2 * max(0, copied(once(text), [once(j["said"]) for j in self.jokes] + [once(c[2]) for c in CAUGHT]) - 3)
@@ -606,7 +635,7 @@ class Brain:
             best[1]["text"] = self.style.loose(best[1]["text"], before, self.dice)
         if real:
             self.joked(best[1]["idea"], best[1]["text"])
-        return best[1]
+        return {**best[1], "closed": bool(politics or real or song or taped)}  # nobody goes back to that later
 
     def joked(self, idea, said):
         """Kept for the next streams, too."""
