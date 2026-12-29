@@ -172,3 +172,17 @@ def test_the_same_question_from_many_people_counts_more_and_is_answered_once():
 
 def test_a_quiet_chat_gets_more_answers_than_a_busy_one():
     assert P.bar(1) < 0 < P.bar(15) < P.bar(100)
+    assert judged([("a", "hi", -4.0)], least=P.bar(1))[1]["id"]  # a small live: nobody is ignored
+
+
+def test_one_person_alone_in_a_small_live_is_not_ignored_after_a_while():
+    from dataclasses import replace
+    for patient in (True, False):
+        p = None
+        got = []
+        for i, text in enumerate(("hi", "what game is this", "how old are you", "do you like pizza", "nice shirt", "where are you from", "what is your record")):
+            if p is not None:
+                p.settings = replace(p.settings, patient=patient, same_person=(5, 8))
+            p, g = judged([("a", text, 0.0)], P.bar(1), now=100.0 + 40 * i, p=p)
+            got.append(bool(g["id"]))
+        assert all(got) == patient, got

@@ -360,7 +360,7 @@ def test_a_late_gift_goes_before_a_comment_and_old_comments_are_let_go():
     d.hear(gift(1, coins=199), 1)
     assert d.choose(5, calm=False)["moments"][0]["what"] == "gift"  # the gift has waited four seconds
     d.waiting = [{**say, "at": 0}]
-    assert not d.choose(20, calm=False)  # nobody answers something from twenty seconds ago
+    assert not d.choose(32, calm=False)  # nobody answers something from twenty seconds ago
 
 
 class World:

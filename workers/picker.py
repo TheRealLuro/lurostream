@@ -51,6 +51,7 @@ class Settings:
     window: float = 20.0         # seconds of chat an answer is judged on
     earnings: float = 0.4        # 0 = only reactions count, 1 = only gifts count
     max_age: float = 45.0        # older comments are no longer answered
+    patient: bool = False        # in a quiet chat comments wait longer, and one person alone may write all of them
     same_person: tuple = (2, 8)  # at most 2 of the last 8 answers
     risky: tuple = (1, 10)       # trolls and politics: at most 1 of the last 10, however well they do
 
@@ -136,9 +137,12 @@ def wanted(batch: list[Event]) -> np.ndarray:
     return np.array([e.worth for e in batch], float) + 0.7 * np.log2(1 + np.array(others, float))
 
 
+QUIET = 5  # comments a minute. Up to here everybody who writes something gets an answer: in a small live, silence is what chases people away
+
+
 def bar(a_minute: float) -> float:
-    """What a comment has to be worth to be answered. In a quiet chat nearly everybody who says something gets an answer, in a busy one only the best."""
-    return float(np.interp(a_minute, (3, 8, 20, 60), (-0.8, 0.0, 0.8, 1.4)))
+    """What a comment has to be worth to be answered. In a quiet chat everybody who says something gets an answer, in a busy one only the best."""
+    return float("-inf") if a_minute <= QUIET else float(np.interp(a_minute, (3, 8, 20, 60), (-0.8, 0.0, 0.8, 1.4)))
 
 
 def describe(batch: list[Event], topic: np.ndarray | None) -> np.ndarray:
@@ -248,11 +252,12 @@ class Picker:
     def allowed(self, now: float) -> list[Event]:
         """Rules that results can never overrule."""
         s = self.settings
-        self.waiting = {k: e for k, e in self.waiting.items() if now - e.at <= s.max_age}
+        quiet = self.a_minute(now) <= QUIET and s.patient
+        self.waiting = {k: e for k, e in self.waiting.items() if now - e.at <= (max(s.max_age, 45.0) if quiet else s.max_age)}
         lately = Counter(a.user for a in self.answers[-(s.same_person[1] - 1):])
         risky = sum(a.kind in RISKY for a in self.answers[-(s.risky[1] - 1):])
         return [e for e in self.waiting.values()
-                if lately[e.user] < s.same_person[0] and not (e.kind in RISKY and risky >= s.risky[0])]
+                if (quiet or lately[e.user] < s.same_person[0]) and not (e.kind in RISKY and risky >= s.risky[0])]
 
     def a_minute(self, now: float) -> float:
         return sum(now - e.at < 60 and e.kind in CHOICES for e in self.events)

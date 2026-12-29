@@ -601,7 +601,7 @@ def main():
             print(json.dumps(m, ensure_ascii=False), flush=True)
 
     from brain import Brain, start_luro
-    from picker import Event, Picker, Settings, bar
+    from picker import QUIET, Event, Picker, Settings, bar
 
     stop, moments, dice, server = threading.Event(), queue.Queue(), random.Random(a.seed), None
     speech = Speech(a.voice, sys.stderr)
@@ -613,7 +613,7 @@ def main():
     director, mixer = Director(memory, dice), Mixer()
     director.opinions = situations.topics(a.data / "topics.txt")
     talker = Talker(brain, speech, mixer, director, a.port, tell, loudness(a.data))
-    picker = Picker(brain.embed, Settings(max_age=20, same_person=(5, 8), risky=(5, 10)), log=a.data / "picked.jsonl")
+    picker = Picker(brain.embed, Settings(max_age=20, same_person=(5, 8), risky=(5, 10), patient=True), log=a.data / "picked.jsonl")
     brain.line(dict(kind="chat", message="are we live", user="chat"))  # the first answer is slow, so nobody has to wait for it
     brain.matters("hello")
     brain.line(dict(kind="good moment", message="You are live.", user="", form="help"))  # and so is the first shout
@@ -668,12 +668,13 @@ def main():
                     mixer.hush()
                     talker.drop()
                 elif m["what"] == "comment":
-                    if not allowed(m["text"]) or situations.says_nothing(m["text"]):  # "yes it is", "there u go": they mean something to their writer only
+                    if not allowed(m["text"]) or situations.says_nothing(m["text"]) and picker.a_minute(time.time()) > QUIET:  # "yes it is", "there u go": they mean something to their writer only
                         continue
                     if judging.qsize() < 24:  # more than a chat of several hundred comments a minute
                         judging.put((time.time(), m))
                 elif m["what"] == "judged":
                     number += 1
+                    print(f"comment worth {m['worth']:.1f}: {m['text'][:80]}", file=sys.stderr, flush=True)  # only in the log on this PC, to see why one got no answer
                     picker.event(Event(id=str(number), at=m["at"], user=m["user"], text=m["text"], kind=m["kind"], worth=m["worth"]))
                 else:
                     director.hear(m, now)

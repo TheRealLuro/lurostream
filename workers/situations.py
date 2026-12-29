@@ -15,7 +15,7 @@ WON, TEASE, CALM = ["hype", "laughing"], ["laughing", "sarcastic", "hype"], ["ch
 # How much each moment matters, and for how many seconds it is still worth a word.
 HUGE = 1000  # coins. The streamer loses it, whatever the gift does in the game
 WEIGHT = {"streak over": (100, 14), "record": (85, 9), "mess": (72, 5), "crash": (55, 6), "close": (45, 5), "gift": (40, 12), "survived": (30, 6),
-          "chat": (25, 15), "level": (20, 5), "quiet": (0, 8)}
+          "chat": (25, 30), "level": (20, 5), "quiet": (0, 8)}
 
 # How a line is built: what to do, the fewest and the most words. The same way never comes twice within a few lines, because
 # answers that are all built alike are what gives a robot away.
